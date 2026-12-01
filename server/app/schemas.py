@@ -365,6 +365,8 @@ class PaymentOut(BaseModel):
     status: str
     wx_id: str | None
     created_at: datetime
+    # WeChat reported this refund successful after it was marked refunded offline.
+    wechat_after_offline: bool = False
 
 
 class OrderAdminOut(OrderOut):
@@ -373,6 +375,9 @@ class OrderAdminOut(OrderOut):
     out_trade_no: str | None = None
     transaction_id: str | None = None
     payments: list[PaymentOut] = []
+    # Server-computed operator actions on a `refunding` order's latest refund.
+    refund_retryable: bool = False
+    refund_offline_allowed: bool = False
 
 
 class ProductAdminIn(BaseModel):
@@ -428,7 +433,7 @@ class StatsOut(BaseModel):
     flowers_today: int  # sum of today's positive ledger rows
     likes_today: int  # valid likes made today
     risk_pending: int  # works flagged for review
-    refund_abnormal: int  # refunding orders whose latest refund failed or ended abnormal
+    refund_abnormal: int  # refunding orders whose latest refund failed, ended abnormal or is stuck
 
 
 class AdminAccountOut(BaseModel):

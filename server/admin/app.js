@@ -425,21 +425,20 @@
   /** Yuan text input -> integer fen (rounded so 19.9 * 100 float error cannot leak through); NaN when not a number. */
   const toFen = (v) => (/^\s*\d+(\.\d{0,2})?\s*$/.test(v) ? Math.round(parseFloat(v) * 100) : NaN);
   const PAY_KIND = { pay: "支付", refund: "退款" };
-  const PAY_STATUS = { pending: "处理中", success: "成功", failed: "失败", abnormal: "异常", closed: "已关闭" };
+  const PAY_STATUS = { pending: "处理中", processing: "微信处理中", success: "成功", failed: "失败", abnormal: "异常", closed: "已关闭" };
   const REFUNDABLE = ["pending_shipment", "shipped", "completed"];
+  const REFUND_FAILED = "退款失败：请稍后重试或线下退款";
 
+  /** The order's newest refund row (payments come ordered by id). */
   function latestRefund(o) {
-    let last = null;
-    (o.payments || []).forEach((p) => {
-      if (p.kind === "refund" && (!last || new Date(p.created_at) >= new Date(last.created_at))) last = p;
-    });
-    return last;
+    const refunds = (o.payments || []).filter((p) => p.kind === "refund");
+    return refunds.length ? refunds[refunds.length - 1] : null;
   }
 
   function cashOrderInfo(o) {
     const pays = (o.payments || []).map((p) => `<div class="pay-row"><span>${PAY_KIND[p.kind] || esc(p.kind)} ${yuan(p.amount)}</span>
       <span class="pay-st ${esc(p.status)}">${PAY_STATUS[p.status] || esc(p.status)}</span><span>${esc(p.out_no)}${p.wx_id ? ` · 微信 ${esc(p.wx_id)}` : ""}</span>
-      <span>${fmtTime(p.created_at)}</span></div>`).join("");
+      <span>${fmtTime(p.created_at)}</span>${p.wechat_after_offline ? `<span class="pay-st abnormal">微信也已退款，可能重复退款</span>` : ""}</div>`).join("");
     return `<p class="feed-info">实付 <b>${yuan(o.pay_amount)}</b> · 抵扣 <b>${o.deduct_flowers}</b> 朵 · 商户单号 ${esc(o.out_trade_no || "—")}${o.transaction_id ? ` · 微信单号 ${esc(o.transaction_id)}` : ""}
       ${o.paid_at ? ` · 支付于 ${fmtTime(o.paid_at)}` : o.expire_at ? ` · 超时 ${fmtTime(o.expire_at)}` : ""}</p>${pays ? `<div class="pay-list">${pays}</div>` : ""}`;
   }
@@ -460,25 +459,28 @@
       const acts = document.createElement("div");
       acts.className = "actions";
       acts.style.marginTop = "10px";
-      const row = latestRefund(o);
       if (REFUNDABLE.includes(o.status)) {
         acts.innerHTML = `<button class="btn small danger" type="button" data-act="refund">全额退款</button>`;
-      } else if (o.status === "refunding" && row && ["failed", "abnormal"].includes(row.status)) {
-        acts.innerHTML = `<button class="btn small" type="button" data-act="retry">重试退款</button><button class="btn small danger" type="button" data-act="offline">标记已线下退款</button>`;
+      } else {
+        // The server decides (failed / abnormal / stuck); offline only when WeChat cannot still pay out.
+        acts.innerHTML = (o.refund_retryable ? `<button class="btn small" type="button" data-act="retry">重试退款</button>` : "")
+          + (o.refund_offline_allowed ? `<button class="btn small danger" type="button" data-act="offline">标记已线下退款</button>` : "");
       }
       acts.addEventListener("click", async (e) => {
         const btn = e.target.closest("[data-act]");
         if (!btn) return;
         const act = btn.dataset.act;
-        const done = (msg) => { toast(msg); loadOrders(); refreshCounts(); };
+        const done = (msg, isErr = false) => { toast(msg, isErr); loadOrders(); refreshCounts(); };
+        // 200 with the refund failed / abnormal (offline allowed) means WeChat refused it.
+        const refunded = (res, msg) => (res.refund_offline_allowed ? done(REFUND_FAILED, true) : done(msg));
         if (act === "refund") {
           if (!confirm(`确定对订单 #${o.id} 全额退款 ${yuan(o.pay_amount)}？抵扣的 ${o.deduct_flowers} 朵小红花会退回用户。`)) return;
           const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/refund`, { method: "POST" }));
-          if (res) done(`#${o.id} 已发起退款`);
+          if (res) refunded(res, `#${o.id} 已发起退款`);
         } else if (act === "retry") {
           if (!confirm(`确定重试订单 #${o.id} 的退款？`)) return;
           const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/refund/retry`, { method: "POST" }));
-          if (res) done(`#${o.id} 已重试退款`);
+          if (res) refunded(res, `#${o.id} 已重试退款`);
         } else if (act === "offline") {
           offlineRefundDialog(o, () => done(`#${o.id} 已标记为线下退款`));
         }
@@ -503,8 +505,10 @@
 
   function offlineRefundDialog(o, onDone) {
     const dlg = $("#dialog");
+    const refund = latestRefund(o);
     dlg.innerHTML = `<form method="dialog">
       <h2>标记已线下退款 · #${o.id}</h2>
+      <p class="hint" style="margin:0">标记前请先在微信支付商户平台按退款单号 ${esc(refund ? refund.out_no : "—")} 查询，确认这笔退款没有成功（建议先点「重试退款」，微信按同一单号处理，不会重复退）。</p>
       <p class="hint" style="margin:0">仅在已通过其他渠道把 ${yuan(o.pay_amount)} 退给用户后使用。标记后订单变为「已退款」，无法撤销。</p>
       <label>备注（必填，说明如何退的）<input name="note" maxlength="200" required></label>
       <p class="error" hidden></p>

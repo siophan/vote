@@ -1,13 +1,17 @@
+import logging
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app import pay
 from app.config import get_settings
 from app.models import FlowerLedger, Order, Payment, Product, User
 from app.pay import PayError
 from app.pay.mock import MockPayClient
+from app.pay.wechat import WechatPayClient
 from app.services.ledger import apply_delta, lock_user
-from app.services.payments import on_refund_result
+from app.services.payments import on_refund_result, refund_order, retry_refund
 from tests.conftest import ADMIN, balance, fund, login
 from tests.test_cash_shop import cash_product
 from tests.test_pay_notify import signed_notify
@@ -274,7 +278,7 @@ def test_mark_offline_rejected_while_refund_in_flight(client, db, refund_process
     order = _order(db, o["id"])
     assert order.status == "refunding" and order.refunded_at is None
     [row] = _rows(db, o["id"], "refund")
-    assert (row.status, row.notify_raw) == ("pending", None)
+    assert (row.status, row.notify_raw) == ("processing", None)
     assert balance(client, h) == 2300 and _stock(db, p.id) == 9  # user_a's order still holds one
 
 
@@ -286,7 +290,7 @@ def test_retry_rejected_when_not_failed(client, db, refund_processing):
 
     _, h, o = _paid(client, db, "user_b", p)
     assert _cancel(client, h, o["id"]).json()["status"] == "refunding"
-    assert [x.status for x in _rows(db, o["id"], "refund")] == ["pending"]
+    assert [x.status for x in _rows(db, o["id"], "refund")] == ["processing"]
     assert _stats(client)["refund_abnormal"] == 0
     r = _admin(client, o["id"], "refund/retry")
     assert r.status_code == 400 and r.json()["detail"] == NOT_RETRYABLE
@@ -306,7 +310,7 @@ def test_late_payment_after_close_auto_refunds(client, db, refund_processing):
     assert r.json()["status"] == "refunding"
     assert [x.status for x in _rows(db, o["id"], "pay")] == ["success"]
     [row] = _rows(db, o["id"], "refund")
-    assert (row.status, row.amount) == ("pending", 2490)
+    assert (row.status, row.amount) == ("processing", 2490)
     assert refund_processing == [(_order(db, o["id"]).out_trade_no, row.out_no, 2490)]
 
     on_refund_result(db, row.out_no, "SUCCESS", "wx_refund_1", {"refund_status": "SUCCESS"})
@@ -374,7 +378,7 @@ def test_refund_notify_success_and_abnormal(client, db, wx_refund):
         r = _cancel(client, hh, oo["id"])
         assert r.status_code == 200 and r.json()["status"] == "refunding", r.text
     assert [req.url.path for req in wx_refund] == ["/v3/refund/domestic/refunds"] * 2
-    assert all(x.status == "pending" for oid in (o["id"], o2["id"]) for x in _rows(db, oid, "refund"))
+    assert all(x.status == "processing" for oid in (o["id"], o2["id"]) for x in _rows(db, oid, "refund"))
 
     # Bad signature: rejected, nothing changes.
     r = _post_refund_notify(client, _refund_resource(db, o["id"]), {"key": WRONG_KEY})
@@ -440,3 +444,170 @@ def test_ledger_consistent_after_refunds(client, db):
     [back] = _refunds(db, uid)
     assert (back.delta, back.ref_type, back.ref_id) == (1500, "order", o["id"])
     assert user.flower_balance == 1000 and _stock(db, p.id) == 10
+
+
+# ---------- stuck refunds (pending: WeChat never answered; processing: no notify) ----------
+
+
+@pytest.fixture()
+def refund_crash(monkeypatch):
+    """MockPayClient.refund dies with a non-PayError, as when the process is killed mid-request."""
+
+    def crash(self, out_trade_no, out_refund_no, amount):
+        raise RuntimeError("worker killed")
+
+    monkeypatch.setattr(MockPayClient, "refund", crash)
+    return monkeypatch
+
+
+def _crashed_refund(client, db, refund_crash, openid="user_a", p=None):
+    """A paid order whose refund started (committed `refunding` + a `pending` row) and then crashed."""
+    p, h, o = _paid(client, db, openid, p)
+    with pytest.raises(RuntimeError):
+        refund_order(db, o["id"])
+    db.rollback()
+    assert _order(db, o["id"]).status == "refunding"
+    [row] = _rows(db, o["id"], "refund")
+    assert row.status == "pending"
+    return p, h, o
+
+
+def _age_refund(db, order_id, delta: timedelta) -> None:
+    """Back-date the order's refund row (its age counts from `updated_at`)."""
+    db.execute(
+        update(Payment).where(Payment.order_id == order_id, Payment.kind == "refund")
+        .values(updated_at=datetime.now(UTC) - delta)
+    )
+    db.commit()
+
+
+def _admin_row(client, order_id) -> dict:
+    r = client.get(f"{API}/admin/orders", params={"status": "refunding"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    [row] = [x for x in r.json()["items"] if x["id"] == order_id]
+    return row
+
+
+def test_retry_stuck_pending_refund(client, db, refund_crash):
+    p, h, o = _crashed_refund(client, db, refund_crash)
+    first_no = _rows(db, o["id"], "refund")[0].out_no
+    _age_refund(db, o["id"], timedelta(minutes=11))
+    assert _stats(client)["refund_abnormal"] == 1
+    row = _admin_row(client, o["id"])
+    assert (row["refund_retryable"], row["refund_offline_allowed"]) == (True, False)
+
+    # A retry that crashes again restarts the 10-minute clock.
+    with pytest.raises(RuntimeError):
+        retry_refund(db, o["id"])
+    db.rollback()
+    assert [x.status for x in _rows(db, o["id"], "refund")] == ["pending"]
+    assert _stats(client)["refund_abnormal"] == 0
+    assert _admin_row(client, o["id"])["refund_retryable"] is False
+
+    _age_refund(db, o["id"], timedelta(minutes=11))
+    refund_crash.undo()
+    calls = []
+    real = MockPayClient.refund
+
+    def spy(self, out_trade_no, out_refund_no, amount):
+        calls.append(out_refund_no)
+        return real(self, out_trade_no, out_refund_no, amount)
+
+    refund_crash.setattr(MockPayClient, "refund", spy)
+    r = _admin(client, o["id"], "refund/retry")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "refunded"
+    assert (body["refund_retryable"], body["refund_offline_allowed"]) == (False, False)
+    assert calls == [first_no]
+    [row] = _rows(db, o["id"], "refund")
+    assert (row.out_no, row.status) == (first_no, "success")
+    assert _stats(client)["refund_abnormal"] == 0
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    assert len(_refunds(db, _uid(client, h))) == 1
+
+
+def test_retry_rejected_recent_pending(client, db, refund_crash):
+    _, _, o = _crashed_refund(client, db, refund_crash)
+    _age_refund(db, o["id"], timedelta(minutes=9))
+    assert _stats(client)["refund_abnormal"] == 0
+    assert _admin_row(client, o["id"])["refund_retryable"] is False
+    r = _admin(client, o["id"], "refund/retry")
+    assert r.status_code == 400 and r.json()["detail"] == NOT_RETRYABLE
+    assert [x.status for x in _rows(db, o["id"], "refund")] == ["pending"]
+
+
+def test_mark_offline_rejected_on_stuck_pending(client, db, refund_crash):
+    _, _, o = _crashed_refund(client, db, refund_crash)
+    _age_refund(db, o["id"], timedelta(minutes=11))
+    r = _admin(client, o["id"], "refund/mark-offline", note="商户平台手工退款")
+    assert r.status_code == 400 and r.json()["detail"] == NOT_MARKABLE
+    order = _order(db, o["id"])
+    assert order.status == "refunding" and order.refunded_at is None
+    [row] = _rows(db, o["id"], "refund")
+    assert (row.status, row.notify_raw) == ("pending", None)
+
+
+def test_processing_not_stuck_until_72h(client, db, refund_processing):
+    _, h, o = _paid(client, db)
+    assert _cancel(client, h, o["id"]).json()["status"] == "refunding"
+    [row] = _rows(db, o["id"], "refund")
+    assert row.status == "processing"
+    assert _stats(client)["refund_abnormal"] == 0
+    assert _admin_row(client, o["id"])["refund_retryable"] is False
+    assert _admin(client, o["id"], "refund/retry").status_code == 400
+
+    _age_refund(db, o["id"], timedelta(hours=71))
+    assert _stats(client)["refund_abnormal"] == 0
+    assert _admin(client, o["id"], "refund/retry").status_code == 400
+
+    _age_refund(db, o["id"], timedelta(hours=73))
+    assert _stats(client)["refund_abnormal"] == 1
+    flags = _admin_row(client, o["id"])
+    assert (flags["refund_retryable"], flags["refund_offline_allowed"]) == (True, False)
+    r = _admin(client, o["id"], "refund/mark-offline", note="x")
+    assert r.status_code == 400 and r.json()["detail"] == NOT_MARKABLE
+    r = _admin(client, o["id"], "refund/retry")
+    assert r.status_code == 200 and r.json()["status"] == "refunding", r.text
+    # WeChat accepted it again: the same refund number, back on the 72-hour clock.
+    assert [c[1] for c in refund_processing] == [row.out_no, row.out_no]
+    assert [x.status for x in _rows(db, o["id"], "refund")] == ["processing"]
+    assert _stats(client)["refund_abnormal"] == 0
+
+
+def test_failed_refund_flags(client, db, refund_error):
+    _, h, o = _paid(client, db)
+    _cancel(client, h, o["id"])
+    flags = _admin_row(client, o["id"])
+    assert (flags["refund_retryable"], flags["refund_offline_allowed"]) == (True, True)
+    r = _admin(client, o["id"], "refund/retry")
+    assert r.status_code == 200
+    assert (r.json()["refund_retryable"], r.json()["refund_offline_allowed"]) == (True, True)
+
+
+def test_refund_success_notify_after_mark_offline_is_flagged(client, db, wx_refund, monkeypatch, caplog):
+    def timeout(self, out_trade_no, out_refund_no, amount):
+        raise PayError("refund: network error: ReadTimeout")  # WeChat may have accepted it
+
+    monkeypatch.setattr(WechatPayClient, "refund", timeout)
+    _, h, o = _paid(client, db)
+    assert _cancel(client, h, o["id"]).json()["status"] == "refunding"
+    assert [x.status for x in _rows(db, o["id"], "refund")] == ["failed"]
+    r = _admin(client, o["id"], "refund/mark-offline", note="商户平台手工退款")
+    assert r.status_code == 200 and r.json()["status"] == "refunded", r.text
+
+    res = _refund_resource(db, o["id"])
+    with caplog.at_level(logging.ERROR, logger="app.services.payments"):
+        assert _post_refund_notify(client, res).status_code == 204
+    assert any(rec.levelno == logging.ERROR and "possible double refund" in rec.getMessage()
+               for rec in caplog.records)
+    order = _order(db, o["id"])
+    assert order.status == "refunded"
+    [row] = _rows(db, o["id"], "refund")
+    assert row.status == "success" and row.wx_id == res["refund_id"]
+    assert row.notify_raw["offline"] is True and row.notify_raw["note"] == "商户平台手工退款"
+    assert row.notify_raw["wechat_after_offline"]["out_refund_no"] == row.out_no
+    r = client.get(f"{API}/admin/orders", params={"status": "refunded"}, headers=ADMIN)
+    [pay_row] = [p for p in r.json()["items"][0]["payments"] if p["kind"] == "refund"]
+    assert pay_row["wechat_after_offline"] is True
+    assert balance(client, h) == 2300 and len(_refunds(db, _uid(client, h))) == 1

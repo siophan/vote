@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     def _live_pay_needs_merchant_config(self) -> "Settings":
         if self.WECHAT_PAY_MODE == "live":
             required = (
+                "WECHAT_APPID",  # prepay, paySign and the notify appid check
                 "WECHAT_PAY_MCHID",
                 "WECHAT_PAY_APIV3_KEY",
                 "WECHAT_PAY_CERT_SERIAL",

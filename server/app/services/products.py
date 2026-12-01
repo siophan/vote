@@ -10,10 +10,14 @@ from app.models import Product
 from app.schemas import ProductAdminIn, ProductAdminPatch
 
 BAD_PRICE = "商品价格设置不正确"
+BAD_KIND = "商品类型不正确"
+KINDS = frozenset({"goods", "charity"})
 
 
 def validate_product(fields: dict) -> None:
     """`fields` is the full merged product state. Raises 400 on a rule violation."""
+    if fields["kind"] not in KINDS:
+        raise bad_request(BAD_KIND)
     price, cash, cap = fields["price"], fields["cash_price"], fields["max_deduct_cash"]
     if cash > 0:  # cash product
         if fields["kind"] != "goods" or price != 0:

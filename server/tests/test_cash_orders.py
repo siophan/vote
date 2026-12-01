@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.models import FlowerLedger, Order, Payment, Product, User
 from app.services.ledger import apply_delta, lock_user
@@ -103,6 +103,17 @@ def test_duplicate_pending_order_rejected(client, db):
     r = _order(client, h, p.id)
     assert r.status_code == 400 and r.json()["detail"] == "你有一笔该商品的待付款订单，请先去支付或取消"
     assert balance(client, h) == 800 and _stock(db, p.id) == 9
+
+
+def test_expired_pending_order_does_not_block_reorder(client, db):
+    p, h, old = _placed(client, db)
+    db.execute(update(Order).where(Order.id == old["id"]).values(expire_at=datetime.now(UTC) - timedelta(seconds=5)))
+    db.commit()
+    fund(client, h, 1500)  # the expired order still holds its 1500 flowers until the job closes it
+    r = _order(client, h, p.id)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "pending_payment" and r.json()["id"] != old["id"]
+    assert _stock(db, p.id) == 8
 
 
 def test_create_uses_current_balance_not_quote(client, db):

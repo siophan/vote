@@ -35,6 +35,9 @@ def test_admin_product_validation(client, db):
     assert r.status_code == 400 and r.json()["detail"] == "商品价格设置不正确"
     r = _post(client, price=10)  # cash product must have price 0
     assert r.status_code == 400 and r.json()["detail"] == "商品价格设置不正确"
+    for kind in ("foo", "Goods"):
+        r = _post(client, kind=kind)
+        assert r.status_code == 400 and r.json()["detail"] == "商品类型不正确", kind
     assert _post(client).status_code in (200, 201)
     r = _post(client)
     assert r.status_code == 400 and r.json()["detail"] == "商品名称已存在"

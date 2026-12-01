@@ -44,8 +44,8 @@ def _fail(status: int, message: str) -> JSONResponse:
 def _handle_notify(db: Session, headers, body: bytes) -> Response:
     try:
         resource = pay.pay_client_for(db).parse_notify(headers, body)
-    except NotifyError:
-        log.warning("wechat pay notify rejected: bad signature or payload")
+    except NotifyError as exc:
+        log.warning("wechat pay notify rejected: %s", exc)
         return _fail(401, "签名错误")
     try:
         out_trade_no = resource["out_trade_no"]
@@ -85,8 +85,8 @@ async def wechat_notify(request: Request, db: DB) -> Response:
 def _handle_refund_notify(db: Session, headers, body: bytes) -> Response:
     try:
         resource = pay.pay_client_for(db).parse_notify(headers, body)
-    except NotifyError:
-        log.warning("wechat refund notify rejected: bad signature or payload")
+    except NotifyError as exc:
+        log.warning("wechat refund notify rejected: %s", exc)
         return _fail(401, "签名错误")
     try:
         out_refund_no = resource["out_refund_no"]

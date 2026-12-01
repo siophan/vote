@@ -1,7 +1,8 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.config import get_settings
 from app.deps import DB, get_current_admin
@@ -28,6 +29,12 @@ from app.schemas import (
 from app.services.events import get_event_or_404
 from app.services.ledger import apply_delta, lock_user
 from app.services.orders import ship_order
+from app.services.payments import (
+    REFUND_PROCESSING_STUCK_AFTER,
+    REFUND_STUCK_AFTER,
+    refund_offline_allowed,
+    refund_retryable,
+)
 from app.services.presenters import aware, event_out, ledger_out, order_out, submission_out, user_out
 from app.services.submissions import review_submission, update_feed_info
 
@@ -81,7 +88,10 @@ def admin_stats(db: DB) -> StatsOut:
 
 
 def _refund_abnormal_count():
-    """Orders stuck in `refunding` whose latest refund row is `failed` / `abnormal`."""
+    """`refunding` orders an operator should look at: the latest refund row failed, ended
+    abnormal, or is stuck (`pending` for 10 minutes / `processing` for 72 hours since its last
+    change). The SQL twin of `payments.refund_retryable`."""
+    now = datetime.now(UTC)
     latest = (
         select(func.max(Payment.id))
         .where(Payment.order_id == Order.id, Payment.kind == "refund")
@@ -90,7 +100,14 @@ def _refund_abnormal_count():
     return (
         select(func.count()).select_from(Order)
         .join(Payment, Payment.id == latest)
-        .where(Order.status == "refunding", Payment.status.in_(("failed", "abnormal")))
+        .where(
+            Order.status == "refunding",
+            or_(
+                Payment.status.in_(("failed", "abnormal")),
+                and_(Payment.status == "pending", Payment.updated_at <= now - REFUND_STUCK_AFTER),
+                and_(Payment.status == "processing", Payment.updated_at <= now - REFUND_PROCESSING_STUCK_AFTER),
+            ),
+        )
     )
 
 
@@ -126,6 +143,8 @@ def admin_patch_submission(submission_id: int, data: FeedPatch, db: DB) -> Submi
 
 
 def order_admin_out(o: Order) -> OrderAdminOut:
+    refunds = [p for p in o.payments if p.kind == "refund"]
+    latest = max(refunds, key=lambda p: p.id) if refunds and o.status == "refunding" else None
     return OrderAdminOut(
         **order_out(o).model_dump(),
         user_id=o.user_id,
@@ -136,9 +155,12 @@ def order_admin_out(o: Order) -> OrderAdminOut:
             PaymentOut(
                 kind=p.kind, out_no=p.out_no, amount=p.amount, status=p.status, wx_id=p.wx_id,
                 created_at=aware(p.created_at),
+                wechat_after_offline=isinstance(p.notify_raw, dict) and "wechat_after_offline" in p.notify_raw,
             )
             for p in o.payments
         ],
+        refund_retryable=refund_retryable(latest, datetime.now(UTC)),
+        refund_offline_allowed=refund_offline_allowed(latest),
     )
 
 

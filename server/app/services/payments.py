@@ -45,6 +45,11 @@ REFUNDABLE_STATUSES = frozenset({"pending_shipment", "shipped", "completed"})
 NOT_REFUNDABLE = "只有已支付的现金订单可以退款"
 NOT_RETRYABLE = "该订单不需要重试退款"
 NOT_MARKABLE_OFFLINE = "该订单不需要标记线下退款"
+# A refund row WeChat never confirmed (`pending`) or accepted but never reported back on
+# (`processing`; bank-card refunds may legitimately take days) counts as stuck after this
+# long since its last change, and an operator may retry it (same out_refund_no).
+REFUND_STUCK_AFTER = timedelta(minutes=10)
+REFUND_PROCESSING_STUCK_AFTER = timedelta(hours=72)
 
 
 class PayAmountMismatch(Exception):
@@ -73,6 +78,7 @@ def create_cash_order(
         raise bad_request(OUT_OF_STOCK)
     pending = db.scalar(select(exists().where(
         Order.user_id == user.id, Order.product_id == product.id, Order.status == "pending_payment",
+        Order.expire_at > datetime.now(UTC),  # an expired one is about to be closed by the job
     )))
     if pending:
         raise bad_request(DUPLICATE_PENDING)
@@ -344,13 +350,45 @@ def _latest_refund_row(db: Session, order_id: int) -> Payment | None:
     ).first()
 
 
+def _refund_row(db: Session, out_refund_no: str) -> Payment:
+    """The refund row for `out_refund_no`, read fresh (the caller holds the order lock)."""
+    return db.scalars(
+        select(Payment).where(Payment.kind == "refund", Payment.out_no == out_refund_no)
+        .execution_options(populate_existing=True)
+    ).one()
+
+
+def refund_retryable(row: Payment | None, now: datetime) -> bool:
+    """Whether an operator may re-send this refund (the order must also be `refunding`):
+    it failed or ended abnormal, or it is stuck (see REFUND_STUCK_AFTER). Mirrored in SQL by
+    the admin `refund_abnormal` count."""
+    if row is None:
+        return False
+    if row.status in ("failed", "abnormal"):
+        return True
+    age = now - aware(row.updated_at)
+    if row.status == "pending":
+        return age >= REFUND_STUCK_AFTER
+    if row.status == "processing":
+        return age >= REFUND_PROCESSING_STUCK_AFTER
+    return False
+
+
+def refund_offline_allowed(row: Payment | None) -> bool:
+    """Whether an operator may mark this refund as done outside the system (the order must
+    also be `refunding`). Never for a refund WeChat may still pay out (pending / processing)."""
+    return row is not None and row.status in ("failed", "abnormal")
+
+
 def start_refund(db: Session, order: Order, *, restock: bool, return_flowers: bool = True) -> Order:
     """Refund a paid cash order in full. The caller holds the order lock.
 
     The order becomes `refunding` and the flowers (and, with `restock`, the stock) go back in
     a committed local transaction before WeChat is asked. A synchronous SUCCESS finishes the
-    refund; PROCESSING waits for the refund notify; a PayError leaves the refund row `failed`
-    for an operator (retry / mark offline) and is not raised."""
+    refund; PROCESSING marks the row `processing` and waits for the refund notify; a PayError
+    leaves the refund row `failed` for an operator (retry / mark offline) and is not raised.
+    Anything else propagates and leaves the row `pending`, which an operator may retry once it
+    is stuck (`refund_retryable`)."""
     client = pay.pay_client_for(db)  # off mode fails here, before anything changes
     order_id, out_trade_no, amount = order.id, order.out_trade_no, order.pay_amount
     out_refund_no = _out_refund_no(order_id)
@@ -367,26 +405,33 @@ def start_refund(db: Session, order: Order, *, restock: bool, return_flowers: bo
 def _request_refund(
     db: Session, client: PayClient, order_id: int, out_trade_no: str, out_refund_no: str, amount: int
 ) -> Order:
-    """Ask WeChat for the refund (no lock held) and record a synchronous outcome. Commits."""
+    """Ask WeChat for the refund (no lock held) and record a synchronous outcome. Commits.
+
+    Only PayError is caught: anything else may have been raised after WeChat accepted the
+    refund, so it must not unlock mark-offline (the row stays `pending`)."""
     try:
         status = client.refund(out_trade_no, out_refund_no, amount)
     except PayError:
         log.exception("refund %s for order %s failed", out_refund_no, order_id)
-        db.rollback()
-        order = lock_order(db, order_id)
-        row = db.scalars(
-            select(Payment).where(Payment.kind == "refund", Payment.out_no == out_refund_no)
-            .execution_options(populate_existing=True)
-        ).one()
-        if row.status == "pending":  # a notify or an operator may have settled it meanwhile
-            row.status = "failed"
-        db.commit()
-        db.refresh(order)
-        return order
+        return _settle_pending_refund(db, order_id, out_refund_no, "failed")
+    if status == "PROCESSING":
+        return _settle_pending_refund(db, order_id, out_refund_no, "processing")
     if status == "SUCCESS":
         on_refund_result(db, out_refund_no, "SUCCESS", None, None)
     order = db.get(Order, order_id, populate_existing=True)  # a fresh read of the outcome
     db.commit()
+    return order
+
+
+def _settle_pending_refund(db: Session, order_id: int, out_refund_no: str, status: str) -> Order:
+    """Record a synchronous refund outcome under the order lock. Commits."""
+    db.rollback()
+    order = lock_order(db, order_id)
+    row = _refund_row(db, out_refund_no)
+    if row.status == "pending":  # a notify or an operator may have settled it meanwhile
+        row.status = status
+    db.commit()
+    db.refresh(order)
     return order
 
 
@@ -404,14 +449,13 @@ def on_refund_result(
         return
     order = lock_order(db, order_id)
     if order.status != "refunding":
-        if order.status != "refunded":
+        if order.status == "refunded":
+            _flag_success_after_offline(db, order, out_refund_no, status, refund_id, raw)
+        else:
             log.error("refund result %s %s for order %s in status %s", out_refund_no, status, order.id, order.status)
         db.commit()
         return
-    row = db.scalars(
-        select(Payment).where(Payment.kind == "refund", Payment.out_no == out_refund_no)
-        .execution_options(populate_existing=True)
-    ).one()
+    row = _refund_row(db, out_refund_no)
     if status == "SUCCESS":
         order.status = "refunded"
         order.refunded_at = datetime.now(UTC)
@@ -429,6 +473,24 @@ def on_refund_result(
     db.commit()
 
 
+def _flag_success_after_offline(
+    db: Session, order: Order, out_refund_no: str, status: str, refund_id: str | None, raw: dict | None
+) -> None:
+    """WeChat reports a refund SUCCESS for an order an operator already marked as refunded
+    offline: the customer may have been paid twice. Log it and keep the evidence on the row."""
+    row = _refund_row(db, out_refund_no)
+    marked = row.notify_raw if isinstance(row.notify_raw, dict) else {}
+    if status != "SUCCESS" or not marked.get("offline"):
+        return
+    log.error(
+        "refund %s for order %s succeeded on WeChat after it was marked refunded offline: possible double refund",
+        out_refund_no, order.id,
+    )
+    row.notify_raw = {**marked, "wechat_after_offline": raw if raw is not None else {"refund_status": status}}
+    if refund_id:
+        row.wx_id = refund_id
+
+
 def refund_order(db: Session, order_id: int) -> Order:
     """An operator refunds a paid cash order in full; stock goes back only before shipping."""
     order = lock_order(db, order_id)
@@ -438,14 +500,16 @@ def refund_order(db: Session, order_id: int) -> Order:
 
 
 def retry_refund(db: Session, order_id: int) -> Order:
-    """Ask WeChat again for a refund that failed or ended abnormal, with the same
+    """Ask WeChat again for a refund that failed, ended abnormal or is stuck, with the same
     out_refund_no (WeChat treats it as the same refund, so it cannot pay out twice)."""
     order = lock_order(db, order_id)
+    now = datetime.now(UTC)
     row = _latest_refund_row(db, order.id) if order.status == "refunding" else None
-    if row is None or row.status not in ("failed", "abnormal"):
+    if not refund_retryable(row, now):
         raise bad_request(NOT_RETRYABLE)
     client = pay.pay_client_for(db)
     row.status = "pending"  # a concurrent retry now sees it in flight
+    row.updated_at = now  # restart the stuck clock even when it was `pending` already
     order_id, out_trade_no, out_refund_no, amount = order.id, order.out_trade_no, row.out_no, row.amount
     db.commit()
     return _request_refund(db, client, order_id, out_trade_no, out_refund_no, amount)
@@ -458,7 +522,7 @@ def mark_refund_offline(db: Session, order_id: int, note: str) -> Order:
     started; they are not touched again."""
     order = lock_order(db, order_id)
     row = _latest_refund_row(db, order.id) if order.status == "refunding" else None
-    if row is None or row.status not in ("failed", "abnormal"):
+    if not refund_offline_allowed(row):
         raise bad_request(NOT_MARKABLE_OFFLINE)
     row.status = "success"
     row.notify_raw = {"offline": True, "note": note}

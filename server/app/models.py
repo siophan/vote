@@ -267,7 +267,7 @@ class Payment(TimestampMixin, Base):
     kind: Mapped[str] = mapped_column(String(16), nullable=False)  # pay / refund
     out_no: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
-    # pending / success / closed / failed / abnormal
+    # pending / processing (refund accepted by WeChat) / success / closed / failed / abnormal
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     wx_id: Mapped[str | None] = mapped_column(String(64))
     notify_raw: Mapped[dict | None] = mapped_column(JSON)

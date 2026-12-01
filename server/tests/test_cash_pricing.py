@@ -68,3 +68,10 @@ def test_product_constraint_rejects_cap_ge_price(db):
 def test_live_mode_requires_merchant_config():
     with pytest.raises(ValueError, match="WECHAT_PAY_MCHID"):
         Settings(WECHAT_PAY_MODE="live", _env_file=None)
+    merchant = {k: "x" for k in (
+        "WECHAT_PAY_MCHID", "WECHAT_PAY_APIV3_KEY", "WECHAT_PAY_CERT_SERIAL", "WECHAT_PAY_PRIVATE_KEY_PATH",
+        "WECHAT_PAY_PUBLIC_KEY_ID", "WECHAT_PAY_PUBLIC_KEY_PATH", "WECHAT_PAY_NOTIFY_BASE",
+    )}
+    with pytest.raises(ValueError, match=r"requires: WECHAT_APPID \["):
+        Settings(WECHAT_PAY_MODE="live", WECHAT_APPID="", _env_file=None, **merchant)
+    assert Settings(WECHAT_PAY_MODE="live", WECHAT_APPID="wx1", _env_file=None, **merchant).WECHAT_APPID == "wx1"
