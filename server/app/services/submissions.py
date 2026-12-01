@@ -119,7 +119,9 @@ def lock_submission(db: Session, submission_id: int) -> Submission:
     sub = db.scalars(
         select(Submission)
         .where(Submission.id == submission_id)
-        .with_for_update(of=Submission)
+        # FOR NO KEY UPDATE: compatible with the FOR KEY SHARE a like insert
+        # takes on this row (see ledger.lock_user).
+        .with_for_update(of=Submission, key_share=True)
         .execution_options(populate_existing=True)
     ).unique().one_or_none()
     if sub is None:

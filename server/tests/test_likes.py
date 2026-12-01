@@ -1,10 +1,13 @@
+import threading
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
+import app.services.likes as likes_svc
 from app.models import Event, FlowerLedger, Like, Submission, User
 from app.services.flower_rules import current_rules, save_rules
-from tests.conftest import ADMIN, approve, login, submit
+from tests.conftest import ADMIN, TEST_DATABASE_URL, approve, login, submit
 
 DAY = date(2026, 12, 1)
 
@@ -277,3 +280,38 @@ def test_legacy_flowers_endpoint_and_alias(client):
     assert row["flower_count"] == row["like_count"] == 1
     [item] = client.get("/api/v1/events/1/submissions").json()["items"]
     assert item["flower_count"] == item["like_count"] == 1
+
+
+@pytest.mark.skipif(TEST_DATABASE_URL.startswith("sqlite"), reason="row-lock modes need PostgreSQL")
+def test_concurrent_likes_do_not_deadlock(client, db, session_factory, monkeypatch):
+    # INSERT likes takes FOR KEY SHARE on the referenced users / submission
+    # rows; the explicit locks taken afterwards must not conflict with that.
+    _, sid = _approved(client)
+    fan_ids = [_uid(client, login(client, f"fan{i}")) for i in range(2)]
+    real_lock = likes_svc.lock_submission
+    barrier = threading.Barrier(2, timeout=10)
+
+    def gated(s, submission_id):
+        barrier.wait()  # both like rows are inserted before either takes the lock
+        return real_lock(s, submission_id)
+
+    monkeypatch.setattr(likes_svc, "lock_submission", gated)
+    results, errors = [], []
+
+    def run(uid):
+        try:
+            with session_factory() as s:
+                results.append(likes_svc.like_submission(s, s.get(User, uid), sid, None))
+        except Exception as exc:  # noqa: BLE001 - surfaced by the assert below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(uid,)) for uid in fan_ids]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert errors == []
+    assert sorted(r.like_count for r in results) == [1, 2]
+    db.expire_all()
+    assert db.get(Submission, sid).like_count == 2
+    assert len(_entries(db, "like_received")) == 2

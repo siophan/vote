@@ -15,8 +15,13 @@ INSUFFICIENT_BALANCE = "小红花余额不足"
 
 
 def lock_user(db: Session, user_id: int) -> User:
+    # key_share=True is PG `FOR NO KEY UPDATE`: still exclusive between
+    # lockers, but compatible with the FOR KEY SHARE that inserting a child
+    # row (a like, a ledger entry) already took on this user. Plain FOR UPDATE
+    # would deadlock against it. Primary keys are never updated.
     user = db.scalars(
-        select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True)
+        select(User).where(User.id == user_id)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
     ).one()
     return user
 
