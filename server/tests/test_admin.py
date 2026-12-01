@@ -123,6 +123,8 @@ def test_admin_events(client):
     assert r.status_code == 200 and r.json()["featured"] is (not found["items"][0]["featured"])
     featured_after = len(client.get("/api/v1/events?featured=1").json()["items"])
     assert abs(featured_after - featured_before) == 1
+    r = client.patch(f"/api/v1/admin/events/{eid}", json={"like_count": 77}, headers=ADMIN)
+    assert r.status_code == 200 and r.json()["like_count"] == 77 and r.json()["flower_count"] == 77
 
 
 # ---------- users & flowers ----------

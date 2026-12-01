@@ -46,7 +46,7 @@ def test_event_seed_formulas(client):
         "desc": "唱歌、器乐、戏曲与舞蹈都可以，拍下你的舞台时刻。", "geo": "城市→社区组",
         "status_text": "报名进行中", "emoji": "🎤", "icon_key": "microphone",
         "cover_url": "http://assets.test/static/assets/event-cover-01.webp",
-        "heat": 94, "participant_count": 818, "flower_count": 1280,
+        "heat": 94, "participant_count": 818, "like_count": 1280, "flower_count": 1280,
         "reward_text": "舞台麦克风支架 · 420 朵", "ai_allowed": False, "ai_label": "原声/实拍优先",
         "track": "才艺 · 城市 / 社区组", "video_status": "已接入测试 · 待验证", "enrolled": False,
     }

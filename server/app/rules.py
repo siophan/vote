@@ -1,7 +1,7 @@
 """Pure business rules: levels, reason texts, link validation, asset URLs."""
 
 import re
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from urllib.parse import urlsplit, urlunsplit
 
 from app.config import get_settings
@@ -37,6 +37,16 @@ REASON_TEXT = {
     "redeem": "商城兑换",
     "refund": "订单退回",
     "admin_adjust": "运营调整",
+    "upload_reward": "投稿奖励",
+    "streak_bonus": "连续创作奖励",
+    "invite_reward": "邀请好友奖励",
+    "invitee_bonus": "新人首投奖励",
+    "like_received": "作品获赞",
+    "like_given": "点赞奖励",
+    "share_reward": "分享奖励",
+    "checkin": "每日打卡",
+    "clawback": "奖励追回",
+    "debt_repay": "抵扣欠款",
 }
 
 ORDER_STATUS_TEXT = {
@@ -61,6 +71,11 @@ def today_start_utc(now: datetime | None = None) -> datetime:
     """Start of the current China calendar day, as an aware UTC datetime."""
     local = (now or datetime.now(UTC)).astimezone(CHINA_TZ)
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def china_day(now: datetime | None = None) -> date:
+    """The China calendar date (UTC+8) of `now`."""
+    return (now or datetime.now(UTC)).astimezone(CHINA_TZ).date()
 
 
 def normalize_city(value: str | None) -> str:

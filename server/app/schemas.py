@@ -119,7 +119,8 @@ class ShipIn(BaseModel):
 class EventPatch(BaseModel):
     heat: int | None = None
     participant_count: int | None = Field(default=None, ge=0)
-    flower_count: int | None = Field(default=None, ge=0)
+    like_count: int | None = Field(default=None, ge=0)
+    voting_ends_at: datetime | None = None
     reward_text: str | None = Field(default=None, max_length=100)
     ai_allowed: bool | None = None
     ai_label: str | None = Field(default=None, max_length=40)
@@ -184,7 +185,8 @@ class EventOut(BaseModel):
     cover_url: str | None
     heat: int
     participant_count: int
-    flower_count: int
+    like_count: int
+    flower_count: int  # legacy alias of like_count
     reward_text: str
     ai_allowed: bool
     ai_label: str

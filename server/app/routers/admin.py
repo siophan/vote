@@ -149,7 +149,7 @@ def admin_patch_event(event_id: int, data: EventPatch, db: DB) -> EventAdminOut:
         base = get_settings().ASSET_BASE_URL
         event.cover = cover[len(base):] if cover.startswith(base) else cover
     for field, value in changes.items():
-        if value is not None:
+        if value is not None or field == "voting_ends_at":  # null reopens voting
             setattr(event, field, value)
     db.commit()
     db.refresh(event)

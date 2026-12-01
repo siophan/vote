@@ -255,7 +255,7 @@ def build_event(index: int) -> dict:
         "cover": cover_for(title, index),
         "heat": heat,
         "participant_count": participant_count,
-        "flower_count": flower_count,
+        "like_count": flower_count,
         "reward_text": CATEGORY_REWARDS[category],
         "ai_allowed": ai_allowed,
         "ai_label": "AI辅助可选" if ai_allowed else "原声/实拍优先",

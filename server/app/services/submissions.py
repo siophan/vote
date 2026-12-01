@@ -201,7 +201,7 @@ def send_flowers(db: Session, sender: User, submission_id: int, count: int) -> t
     )
     db.execute(
         update(Event).where(Event.id == sub.event_id)
-        .values(flower_count=Event.flower_count + count)
+        .values(like_count=Event.like_count + count)
         .execution_options(synchronize_session=False)
     )
     db.add(FlowerGift(sender_id=giver.id, receiver_id=author.id, submission_id=sub.id, count=count))
