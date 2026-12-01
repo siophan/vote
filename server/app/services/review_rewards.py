@@ -7,10 +7,11 @@ Both functions expect the submission row to be locked by the caller
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import FlowerLedger, Submission
+from app.models import FlowerLedger, Submission, User
 from app.services.flower_rules import current_rules
 from app.services.flowers import award, claw_back
 from app.services.ledger import lock_user
+from app.services.streaks import add_creation_day, remove_creation_day_if_empty
 
 UPLOAD_REASON = "upload_reward"
 
@@ -24,11 +25,17 @@ def _upload_entries(db: Session, sub: Submission):
 
 
 def on_approved(db: Session, sub: Submission) -> None:
-    """Pay the upload reward, unless this submission already holds one or the
-    author's daily limit (counted by upload day, not review day) is used up."""
+    """Pay the upload reward and count the upload day toward the streak."""
+    author = lock_user(db, sub.user_id)
+    _pay_upload_reward(db, author, sub)
+    add_creation_day(db, author, sub)
+
+
+def _pay_upload_reward(db: Session, author: User, sub: Submission) -> None:
+    """Skipped when this submission already holds the reward or the author's
+    daily limit (counted by upload day, not review day) is used up."""
     if sub.upload_rewarded:
         return
-    author = lock_user(db, sub.user_id)
     version_id, rules = current_rules(db)
     rewarded = db.scalar(
         select(func.count()).select_from(Submission).where(
@@ -51,9 +58,12 @@ def on_approved(db: Session, sub: Submission) -> None:
 
 
 def on_unapproved(db: Session, sub: Submission) -> None:
-    """Take back the upload reward when an approved submission is rejected."""
-    lock_user(db, sub.user_id)
+    """Take back the upload reward when an approved submission is rejected and
+    drop its upload day from the streak if nothing else backs it (streak
+    bonuses already paid are kept)."""
+    author = lock_user(db, sub.user_id)
     entry = db.scalars(_upload_entries(db, sub).order_by(FlowerLedger.id.desc()).limit(1)).first()
     if entry is not None:
         claw_back(db, entry, "投稿被驳回")
     sub.upload_rewarded = False
+    remove_creation_day_if_empty(db, author, sub.upload_day)
