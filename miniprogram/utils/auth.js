@@ -1,4 +1,5 @@
 const config = require('../config')
+const share = require('./share')
 
 const TOKEN_KEY = 'lhl_token'
 let loginPromise = null
@@ -32,11 +33,15 @@ function wxLogin() {
 }
 
 function exchange(code) {
+  const data = { code }
+  // 通过分享链接进来的新用户：把分享者带给后端（只有新建用户时才会绑定邀请）
+  const from = share.getLaunchFrom()
+  if (from) data.from_user_id = from
   return new Promise((resolve, reject) => {
     wx.request({
       url: config.API_BASE + '/auth/login',
       method: 'POST',
-      data: { code },
+      data,
       success: (res) => {
         if (res.statusCode === 200 && res.data && res.data.token) {
           resolve(res.data)

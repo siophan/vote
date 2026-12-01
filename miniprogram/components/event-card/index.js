@@ -9,13 +9,13 @@ Component({
     variant: { type: String, value: 'catalog' },
     thumbHeight: { type: Number, value: 300 }
   },
-  data: { giftIcon: icons.gift.orange, participants: '0', flowers: '0' },
+  data: { giftIcon: icons.gift.orange, participants: '0', likes: '0' },
   observers: {
     event(event) {
       if (!event) return
       this.setData({
         participants: format.number(event.participant_count),
-        flowers: format.number(event.flower_count)
+        likes: format.number(event.like_count)
       })
     }
   },

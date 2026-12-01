@@ -12,6 +12,6 @@
     </view>
     <view class="list-sub">{{item.event_title}} · {{item.created}}</view>
     <view wx:if="{{item.status === 'rejected' && item.reject_reason}}" class="reason">未通过原因：{{item.reject_reason}}</view>
-    <view wx:if="{{item.status === 'approved'}}" class="flower-count stat-line">✿ 已收到 {{item.flowers}} 朵小红花</view>
+    <view wx:if="{{item.status === 'approved'}}" class="flower-count stat-line">✿ 已收到 {{item.likes}} 个赞</view>
   </view>
 </view>

@@ -59,8 +59,8 @@
       </view>
       <view class="mini-card" bindtap="goFlowers">
         <image class="mini-icon" src="{{icons.flower}}" />
-        <text class="mini-title">送出小红花</text>
-        <text class="mini-desc">支持喜欢的作品，也可以把花朵用于商城与公益。</text>
+        <text class="mini-title">点赞与小红花</text>
+        <text class="mini-desc">为喜欢的作品点赞，攒下的小红花可用于商城与公益。</text>
       </view>
     </view>
   </view>

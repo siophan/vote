@@ -24,7 +24,7 @@
       <view>{{variant === 'catalog' ? '参与奖励可兑换 ' : '可兑换 '}}<text class="strong">{{event.reward_text}}</text></view>
     </view>
     <view class="foot">
-      <text class="flower-count">✿ {{flowers}} 朵支持</text>
+      <text class="flower-count">✿ {{likes}} 个赞</text>
       <button class="btn btn-olive btn-small join" hover-class="btn-hover" catchtap="onJoin">{{event.enrolled ? '已报名 · 去投稿' : '参加赛事'}}</button>
     </view>
   </view>

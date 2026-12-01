@@ -63,6 +63,6 @@
     </view>
     <view class="mini-card step"><text class="mini-num">01</text><text class="mini-title">选择赛事</text><text class="mini-desc">按主题、城市、区县或小区找到要参加的比赛，投稿会自动报名。</text></view>
     <view class="mini-card step"><text class="mini-num">02</text><text class="mini-title">粘贴链接与审核</text><text class="mini-desc">提交视频号作品链接，平台核对作者身份、内容和赛事用途。</text></view>
-    <view class="mini-card step"><text class="mini-num">03</text><text class="mini-title">生成作品页</text><text class="mini-desc">作品页包含作者、来源、榜单和送花入口，可分享给亲友。</text></view>
+    <view class="mini-card step"><text class="mini-num">03</text><text class="mini-title">生成作品页</text><text class="mini-desc">作品页包含作者、来源、榜单和点赞入口，可分享给亲友。</text></view>
   </view>
 </view>

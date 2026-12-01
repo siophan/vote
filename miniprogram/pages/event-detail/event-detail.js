@@ -2,11 +2,12 @@ const api = require('../../utils/request')
 const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const share = require('../../utils/share')
 
 const WORKS_PAGE = 20
 
 function workRow(w) {
-  return Object.assign({}, w, { flowers: format.number(w.flower_count) })
+  return Object.assign({}, w, { likes: format.number(w.like_count) })
 }
 
 Page({
@@ -29,7 +30,7 @@ Page({
   },
 
   onShow() {
-    // 从作品页送花回来，刷新数字
+    // 从作品页点赞回来，刷新数字
     if (this._shown) this.load()
     this._shown = true
   },
@@ -55,8 +56,9 @@ Page({
           error: '',
           stats: {
             participants: format.number(event.participant_count),
-            flowers: format.number(event.flower_count)
+            likes: format.number(event.like_count)
           },
+          votingEnds: event.voting_ends_at ? format.beijingDatetime(event.voting_ends_at) : '',
           works: works.items.map(workRow),
           worksTotal: works.total,
           worksPage: 1
@@ -107,9 +109,7 @@ Page({
         if (res.first_time) {
           wx.showModal({
             title: '报名成功',
-            content: res.bonus
-              ? `已获得 ${res.bonus} 朵小红花报名奖励。现在去提交你的视频号作品吧！`
-              : '今天的报名奖励已经领满 3 次，明天报名还能得小红花。现在去提交你的视频号作品吧！',
+            content: '报名成功，现在去提交你的视频号作品吧！投稿审核通过后可得小红花。',
             confirmText: '去投稿',
             cancelText: '稍后',
             confirmColor: '#d97945',
@@ -137,7 +137,7 @@ Page({
     const event = this.data.event || {}
     return {
       title: `${event.title || '龄花里赛事'}｜${event.desc || '用一条视频参加身边的比赛'}`,
-      path: `/pages/event-detail/event-detail?id=${this.data.id}`,
+      path: share.withFrom(`/pages/event-detail/event-detail?id=${this.data.id}`),
       imageUrl: event.cover_url
     }
   }
