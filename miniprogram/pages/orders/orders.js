@@ -25,10 +25,22 @@ function minutesLeft(order, now) {
   return ms > 0 ? Math.max(1, Math.ceil(ms / 60000)) : 0
 }
 
+// 取消后的提示按服务端返回的真实状态给
+function cancelToast(o) {
+  const status = o && o.status
+  if (status === 'closed' || status === 'cancelled') {
+    return o.deduct_flowers > 0 || !(o.cash_total > 0) ? '订单已取消，小红花已退回' : '订单已取消'
+  }
+  if (status === 'refunding') return '订单已取消，退款处理中'
+  if (status === 'refunded') return '订单已取消，款项已退回'
+  return '订单状态已更新'
+}
+
 Page({
   data: { orders: [], loading: true, error: '', cancellingId: null, payingId: null },
 
   onShow() {
+    this.stopTimer()
     this.load()
     this.timer = setInterval(() => this.tick(), 30000)
   },
@@ -96,7 +108,7 @@ Page({
         .post(`/orders/${id}/cancel`)
         .then((o) => {
           this.setData({ cancellingId: null })
-          ui.toast(o && o.status === 'refunding' ? '订单已取消，退款处理中' : o && o.status === 'refunded' ? '订单已取消，款项已退回' : '订单已取消，小红花已退回')
+          ui.toast(cancelToast(o))
           this.load()
         })
         .catch((err) => {
