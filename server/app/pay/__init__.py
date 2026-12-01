@@ -7,6 +7,7 @@ Callers must do ``from app import pay`` and call ``pay.pay_client_for(db)``
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+import logging
 from functools import lru_cache
 from typing import TYPE_CHECKING, Protocol
 
@@ -17,6 +18,8 @@ from app.errors import bad_request
 
 if TYPE_CHECKING:
     from app.pay.wechat import WechatPayClient
+
+log = logging.getLogger(__name__)
 
 
 class PayError(Exception):
@@ -78,10 +81,19 @@ def pay_available() -> bool:
 
 
 def check_live_client() -> None:
-    """Load the live client now (key files, APIv3 key) so a misconfiguration fails at
-    startup instead of on every pay request. A no-op unless the live client is in use."""
-    if _uses_live_client():
+    """Load the live client now (key files, APIv3 key). In live a misconfiguration stops
+    startup instead of failing every pay request. In off (settling existing orders only) it is
+    logged and startup goes on: switching to off must keep the rest of the app up when pay
+    breaks; notifies then answer 500 (WeChat retries) and closing / refunds log errors."""
+    if not _uses_live_client():
+        return
+    if get_settings().WECHAT_PAY_MODE == "live":
         _live_client()
+        return
+    try:
+        _live_client()
+    except Exception:
+        log.exception("WeChat Pay client failed to load in off mode; existing orders cannot be settled")
 
 
 def pay_client_for(db: Session) -> PayClient:

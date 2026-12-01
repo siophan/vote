@@ -1,6 +1,8 @@
 """WECHAT_PAY_MODE=off stops new cash sales only. With the merchant config complete, the
 live client still settles existing orders: notifies, closing, cancel and refunds."""
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -108,6 +110,24 @@ def test_notify_returns_500_json_when_client_unavailable(client, db, monkeypatch
     assert r.status_code == 500 and r.json() == {"code": "FAIL", "message": "系统错误"}
     r = client.post(f"{API}/pay/wechat/refund-notify", content=b"{}")
     assert r.status_code == 500 and r.json() == {"code": "FAIL", "message": "系统错误"}
+
+
+def test_off_mode_broken_keys_still_start(monkeypatch, tmp_path, caplog):
+    from app.main import create_app
+
+    _set_mode(monkeypatch, "off", merchant=True)
+    monkeypatch.setenv("WECHAT_PAY_PRIVATE_KEY_PATH", str(tmp_path / "missing.pem"))
+    get_settings.cache_clear()
+    pay._live_client.cache_clear()
+    try:
+        with TestClient(create_app()) as c:
+            assert c.get(f"{API}/health").status_code == 200
+        errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert any("failed to load in off mode" in r.getMessage() for r in errors)
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+        pay._live_client.cache_clear()
 
 
 def test_live_misconfig_fails_at_startup(monkeypatch, tmp_path):
