@@ -273,7 +273,7 @@ def main():
     print("[admin console APIs]")
     stats = admin.call("GET", "/admin/stats")
     check(set(stats) == {"pending_submissions", "pending_shipments", "users_today", "flowers_today",
-                          "likes_today", "risk_pending"}, f"stats {stats}")
+                          "likes_today", "risk_pending", "refund_abnormal"}, f"stats {stats}")
     found = admin.call("GET", f"/admin/users?q={alice_user['id']}")
     check(any(u["id"] == alice_user["id"] for u in found["items"]), "admin user search by id")
     adj = admin.call("POST", f"/admin/users/{alice_user['id']}/flowers", {"delta": 5, "note": "smoke 补发"})

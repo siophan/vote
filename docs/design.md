@@ -171,7 +171,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | GET | `/shop/config` | – | – | `{"flower_rate": n}` |
 | POST | `/pay/mock/{id}/succeed` | ✓ | – | 仅 `mock` 模式，其余 404；模拟支付成功，返回 `Order` |
 | POST | `/pay/wechat/notify` / `/pay/wechat/refund-notify` | 微信签名 | 微信回调 | 204；`off` 模式 404 |
-| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数 |
+| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending", "refund_abnormal"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数，`refund_abnormal` 是退款失败或异常、停在 `refunding` 等运营处理的订单数 |
 | GET | `/admin/submissions` | admin | `?status=pending&q=&page=` | `{"items": Submission[], "total"}` |
 | POST | `/admin/submissions/{id}/review` | admin | `{"action": "approve|reject", "reason"?, "finder_user_name"?, "feed_id"?, "feed_token"?}`（approve 须有 feed_token） | `Submission` |
 | PATCH | `/admin/submissions/{id}` | admin | 任意 `finder_user_name, feed_id, feed_token` | `Submission` |
