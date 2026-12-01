@@ -1,0 +1,49 @@
+<view class="page-wrap plain">
+  <view wx:if="{{error}}" class="empty">
+    <view>{{error}}</view>
+    <button class="btn btn-outline btn-small retry" hover-class="btn-hover" bindtap="init">重新加载</button>
+  </view>
+  <view wx:elif="{{loading}}" class="empty">正在加载…</view>
+  <block wx:else>
+    <view class="list-card item-card">
+      <image class="item-img" src="{{product.image_url}}" mode="aspectFill" webp />
+      <view class="item-info">
+        <view class="item-name">{{product.name}}</view>
+        <view class="list-sub">{{product.subtitle}}</view>
+      </view>
+      <view class="item-price">¥{{product.cashText}}</view>
+    </view>
+
+    <view class="list-card addr" bindtap="pickAddress">
+      <view class="list-row">
+        <view class="addr-main">
+          <view class="list-sub no-top">收货地址</view>
+          <block wx:if="{{address}}">
+            <view class="addr-name">{{address.name}} {{address.phone}}</view>
+            <view class="list-sub">{{address.province}}{{address.city}}{{address.district}}{{address.detail}}</view>
+          </block>
+          <view wx:else class="addr-name hint">点击选择收货地址</view>
+        </view>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+
+    <view class="list-card">
+      <view class="list-row">
+        <view class="big-label">用小红花抵扣</view>
+        <switch checked="{{useFlowers}}" color="#66723f" bindchange="toggleFlowers" />
+      </view>
+      <view class="list-sub flower-line" wx:if="{{useFlowers && quote.deduct_flowers > 0}}">用 {{quoteText.deductFlowers}} 朵抵 ¥{{quoteText.deductCash}}（有 {{quoteText.balance}} 朵）</view>
+      <view class="list-sub flower-line" wx:elif="{{useFlowers}}">暂时没有可抵扣的小红花（有 {{quoteText.balance}} 朵）</view>
+      <view class="list-sub flower-line" wx:else>不使用小红花（有 {{quoteText.balance}} 朵）</view>
+    </view>
+
+    <view class="list-card sum">
+      <view class="list-row sum-row"><text>商品金额</text><text>¥{{quoteText.cashTotal}}</text></view>
+      <view class="list-row sum-row"><text>小红花抵扣</text><text>-¥{{quoteText.deductCash}}</text></view>
+      <view class="list-row sum-row total"><text>实付</text><text class="pay-num">¥{{quoteText.payAmount}}</text></view>
+    </view>
+
+    <button class="btn btn-primary btn-block submit" hover-class="btn-hover" loading="{{submitting}}" disabled="{{submitting || !quote}}" bindtap="submit">提交并支付 ¥{{quoteText.payAmount}}</button>
+  </block>
+</view>

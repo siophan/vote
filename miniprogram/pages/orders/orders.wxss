@@ -7,3 +7,5 @@
 .address { margin-top: 18rpx; padding: 16rpx 20rpx; border-radius: 20rpx; background: #f5efe4; color: var(--muted); font-size: 24rpx; line-height: 1.55; }
 .actions { display: flex; justify-content: flex-end; margin-top: 20rpx; }
 .go { margin-top: 28rpx; }
+.left { color: var(--orange); font-weight: 800; }
+.actions .pay { margin-left: 16rpx; }

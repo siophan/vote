@@ -3,6 +3,11 @@ function number(value) {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
 
+// 分 → 元，39.90
+function yuan(fen) {
+  return (Math.round(Number(fen || 0)) / 100).toFixed(2)
+}
+
 function pad(n) {
   return n < 10 ? '0' + n : String(n)
 }
@@ -40,4 +45,4 @@ const SUBMISSION_STATUS = {
   rejected: { text: '未通过', tone: 'bad' }
 }
 
-module.exports = { number, datetime, date, beijingDatetime, chinaDay, SUBMISSION_STATUS }
+module.exports = { number, yuan, datetime, date, beijingDatetime, chinaDay, SUBMISSION_STATUS }

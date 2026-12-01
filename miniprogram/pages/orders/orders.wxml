@@ -14,11 +14,17 @@
       <image class="order-img" src="{{item.product.image_url}}" mode="aspectFill" webp lazy-load />
       <view class="order-info">
         <view class="list-title">{{item.product.name}}</view>
-        <view class="list-sub">× {{item.quantity}} · <text class="price">{{item.totalText}} 朵</text></view>
+        <view wx:if="{{item.isCash}}" class="list-sub">× {{item.quantity}} · <text class="price">实付 ¥{{item.payText}}</text><text wx:if="{{item.deduct_flowers > 0}}"> · 抵扣 {{item.deductFlowersText}} 朵</text></view>
+        <view wx:else class="list-sub">× {{item.quantity}} · <text class="price">{{item.totalText}} 朵</text></view>
+        <view wx:if="{{item.status === 'pending_payment'}}" class="list-sub left">{{item.minutesLeft > 0 ? '剩 ' + item.minutesLeft + ' 分钟' : '已超时，即将关闭'}}</view>
       </view>
     </view>
     <view wx:if="{{item.address}}" class="address"><view>{{item.address.name}} {{item.address.phone}}</view>{{item.address.province}}{{item.address.city}}{{item.address.district}}{{item.address.detail}}</view>
     <view wx:if="{{item.tracking_no}}" class="address" data-no="{{item.tracking_no}}" bindtap="copyTracking">运单号：{{item.tracking_no}}（点击复制）</view>
+    <view wx:if="{{item.status === 'pending_payment'}}" class="actions">
+      <button class="btn btn-outline btn-small" hover-class="btn-hover" loading="{{cancellingId === item.id}}" data-id="{{item.id}}" bindtap="cancel">取消订单</button>
+      <button class="btn btn-primary btn-small pay" hover-class="btn-hover" loading="{{payingId === item.id}}" disabled="{{item.minutesLeft <= 0}}" data-id="{{item.id}}" bindtap="pay">去支付</button>
+    </view>
     <view wx:if="{{item.status === 'pending_shipment'}}" class="actions">
       <button class="btn btn-outline btn-small" hover-class="btn-hover" loading="{{cancellingId === item.id}}" data-id="{{item.id}}" bindtap="cancel">取消订单</button>
     </view>

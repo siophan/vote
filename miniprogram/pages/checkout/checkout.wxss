@@ -1,0 +1,17 @@
+.no-top { margin-top: 0; }
+.retry { margin-top: 28rpx; }
+.item-card { display: flex; align-items: center; }
+.item-img { width: 144rpx; height: 144rpx; border-radius: 24rpx; background: #eee0ca; flex: 0 0 auto; }
+.item-info { flex: 1; min-width: 0; margin: 0 20rpx 0 24rpx; }
+.item-name { font-size: 34rpx; font-weight: 800; }
+.item-price { color: var(--orange); font-size: 38rpx; font-weight: 900; }
+.addr-main { flex: 1; min-width: 0; }
+.addr-name { font-size: 34rpx; font-weight: 800; margin-top: 8rpx; }
+.addr-name.hint { color: var(--orange); }
+.arrow { color: var(--muted); font-size: 48rpx; margin-left: 16rpx; }
+.big-label { font-size: 34rpx; font-weight: 800; }
+.flower-line { font-size: 28rpx; margin-top: 12rpx; }
+.sum-row { font-size: 32rpx; padding: 10rpx 0; }
+.sum-row.total { margin-top: 8rpx; padding-top: 20rpx; border-top: 2rpx solid var(--line); font-weight: 800; }
+.pay-num { color: var(--orange); font-size: 48rpx; font-weight: 900; }
+.submit { min-height: 108rpx; font-size: 34rpx; margin-top: 36rpx; }

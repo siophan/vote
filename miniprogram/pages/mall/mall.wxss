@@ -7,3 +7,5 @@
 .mall-desc { color: var(--muted); font-size: 24rpx; line-height: 1.4; margin-top: 10rpx; min-height: 62rpx; }
 .mall-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 20rpx; }
 .price { color: var(--orange); font-size: 26rpx; font-weight: 900; }
+.price-box { flex: 1; min-width: 0; margin-right: 12rpx; }
+.deduct-note { color: var(--muted); font-size: 22rpx; line-height: 1.3; margin-top: 6rpx; }

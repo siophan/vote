@@ -33,7 +33,11 @@
         <view class="mall-name">{{item.name}}</view>
         <view class="mall-desc">{{item.subtitle}}</view>
         <view class="mall-foot">
-          <text class="price">{{item.priceText}} 朵</text>
+          <view class="price-box">
+            <text wx:if="{{item.cash_price > 0}}" class="price">¥{{item.cashText}}</text>
+            <text wx:else class="price">{{item.priceText}} 朵</text>
+            <view wx:if="{{item.cash_price > 0 && item.max_deduct_cash > 0}}" class="deduct-note">小红花最多抵 ¥{{item.deductText}}</view>
+          </view>
           <button
             class="btn btn-primary btn-small"
             hover-class="btn-hover"
@@ -41,7 +45,7 @@
             loading="{{redeemingId === item.id}}"
             data-index="{{index}}"
             bindtap="redeem"
-          >{{item.stock <= 0 ? '已兑完' : (item.kind === 'charity' ? '支持' : '兑换')}}</button>
+          >{{item.stock <= 0 ? '已兑完' : (item.cash_price > 0 ? '购买' : (item.kind === 'charity' ? '支持' : '兑换'))}}</button>
         </view>
       </view>
     </view>
