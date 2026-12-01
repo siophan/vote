@@ -3,6 +3,7 @@ import os
 os.environ.update(
     DATABASE_URL="sqlite://",
     WECHAT_MOCK_LOGIN="true",
+    WECHAT_PAY_MODE="mock",
     JWT_SECRET="test-secret-0123456789abcdef0123456789abcdef",
     ASSET_BASE_URL="http://assets.test/static/assets/",
     UPLOAD_BASE_URL="http://assets.test/static/uploads/",

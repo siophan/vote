@@ -16,24 +16,30 @@ DEBT_PENDING = "账户有待处理的小红花欠款"
 MIN_QTY, MAX_QTY = 1, 99
 
 
-def _address_ok(addr: Address | None) -> bool:
+def address_complete(addr: Address | None) -> bool:
     return bool(addr and addr.name.strip() and addr.phone.strip() and addr.detail.strip())
 
 
 def create_order(db: Session, user: User, data: OrderIn) -> Order:
-    if not (MIN_QTY <= data.quantity <= MAX_QTY):
-        raise bad_request("兑换数量需在 1–99 之间")
     # Lock order: user row first, then product row (same as cancel_order).
     locked = lock_user(db, user.id)
-    if locked.flower_debt > 0:
-        raise bad_request(DEBT_PENDING)
     product = db.scalars(
         select(Product).where(Product.id == data.product_id, Product.active.is_(True))
-        .with_for_update().execution_options(populate_existing=True)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
     ).one_or_none()
     if product is None:
         raise not_found(PRODUCT_NOT_FOUND)
-    if product.kind == "goods" and not _address_ok(data.address):
+    if product.cash_price > 0:
+        # Cash orders are allowed with flower debt: the balance is then 0, so they pay full cash.
+        from app.services.payments import create_cash_order  # payments imports this module
+
+        return create_cash_order(db, locked, product, data.address, data.quantity, data.use_flowers)
+
+    if not (MIN_QTY <= data.quantity <= MAX_QTY):
+        raise bad_request("兑换数量需在 1–99 之间")
+    if locked.flower_debt > 0:
+        raise bad_request(DEBT_PENDING)
+    if product.kind == "goods" and not address_complete(data.address):
         raise bad_request(ADDRESS_REQUIRED)
     if product.stock < data.quantity:
         raise bad_request(OUT_OF_STOCK)
@@ -75,8 +81,16 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
     order = lock_order(db, order_id)
     if order.user_id != user.id:
         raise not_found(ORDER_NOT_FOUND)
+    if order.status == "pending_payment":
+        from app.services.payments import cancel_unpaid  # payments imports this module
+
+        return cancel_unpaid(db, order)
     if order.status != "pending_shipment":
         raise bad_request("只有待发货的订单可以取消")
+    if order.is_cash:
+        from app.services.payments import start_refund
+
+        return start_refund(db, order, restock=True)
     locked = lock_user(db, user.id)
     apply_delta(db, locked, order.total_price, "refund", ref_type="order", ref_id=order.id)
     db.execute(

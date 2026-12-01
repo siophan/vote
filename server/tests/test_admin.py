@@ -106,7 +106,7 @@ def test_stats(client):
     stats = client.get("/api/v1/admin/stats", headers=ADMIN).json()
     # flowers_today: today's positive ledger rows (upload reward 10 + like received 1)
     assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 11,
-                     "likes_today": 1, "risk_pending": 0}
+                     "likes_today": 1, "risk_pending": 0, "refund_abnormal": 0}
     assert client.get("/api/v1/admin/stats").status_code == 401
 
 

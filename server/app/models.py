@@ -189,7 +189,12 @@ class FlowerLedger(Base):
 
 class Product(TimestampMixin, Base):
     __tablename__ = "products"
-    __table_args__ = (CheckConstraint("stock >= 0", name="stock_non_negative"),)
+    __table_args__ = (
+        CheckConstraint("stock >= 0", name="stock_non_negative"),
+        CheckConstraint("cash_price >= 0", name="cash_price_non_negative"),
+        CheckConstraint("max_deduct_cash >= 0", name="max_deduct_non_negative"),
+        CheckConstraint("cash_price = 0 OR max_deduct_cash < cash_price", name="max_deduct_lt_cash_price"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
@@ -203,6 +208,9 @@ class Product(TimestampMixin, Base):
     featured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Cents. > 0 makes it a cash product; max_deduct_cash is the flower-deduction cap (0 = none).
+    cash_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    max_deduct_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class Order(TimestampMixin, Base):
@@ -220,8 +228,61 @@ class Order(TimestampMixin, Base):
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Cash mall (amounts in cents). total_price stays "flowers consumed by this order".
+    cash_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    deduct_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    deduct_flowers: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pay_amount: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    flower_rate: Mapped[int | None] = mapped_column(Integer)
+    out_trade_no: Mapped[str | None] = mapped_column(String(32), unique=True)
+    transaction_id: Mapped[str | None] = mapped_column(String(64))
+    prepay_id: Mapped[str | None] = mapped_column(String(64))
+    prepay_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expire_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shipping_reported: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
     product: Mapped[Product] = relationship(lazy="joined", innerjoin=True)
     user: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+    payments: Mapped[list["Payment"]] = relationship(
+        lazy="selectin", order_by="Payment.id", back_populates="order"
+    )
+
+    @property
+    def is_cash(self) -> bool:
+        return self.cash_total > 0
+
+
+class Payment(TimestampMixin, Base):
+    """One row per WeChat pay / refund request."""
+
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # pay / refund
+    out_no: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    # pending / processing (refund accepted by WeChat) / success / closed / failed / abnormal
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    wx_id: Mapped[str | None] = mapped_column(String(64))
+    notify_raw: Mapped[dict | None] = mapped_column(JSON)
+
+    order: Mapped[Order] = relationship(back_populates="payments", lazy="raise")
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[object] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
 
 
 class AdminAccount(TimestampMixin, Base):

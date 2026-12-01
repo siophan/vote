@@ -1,0 +1,334 @@
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+
+from app import jobs, pay
+from app.models import FlowerLedger, Order, Payment, Product, User
+from app.pay import PayError, TradeState
+from app.services.ledger import apply_delta, lock_user
+from app.services.payments import close_expired
+from tests.conftest import balance, fund, login
+from tests.test_cash_shop import cash_product, off_mode  # noqa: F401  (fixture)
+from tests.test_shop import ADDRESS
+
+API = "/api/v1"
+
+
+def _uid(client, h) -> int:
+    return client.get(f"{API}/me", headers=h).json()["id"]
+
+
+def _place(client, p, openid="user_a", flowers=2300):
+    """A user with `flowers` and a fresh pending cash order for `p` (39.90, cap 15.00)."""
+    h = login(client, openid)
+    if flowers:
+        fund(client, h, flowers)
+    r = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    assert r.status_code == 200, r.text
+    return h, r.json()
+
+
+def _placed(client, db, flowers=2300):
+    p = cash_product(db)
+    h, o = _place(client, p, flowers=flowers)
+    return p, h, o
+
+
+def _expire(db, order_id):
+    order = db.get(Order, order_id)
+    order.expire_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.commit()
+
+
+def _order(db, order_id) -> Order:
+    db.expire_all()
+    return db.get(Order, order_id)
+
+
+def _pay_row(db, order_id) -> Payment:
+    db.expire_all()
+    return db.scalars(select(Payment).where(Payment.order_id == order_id, Payment.kind == "pay")).one()
+
+
+def _stock(db, product_id) -> int:
+    db.expire_all()
+    return db.get(Product, product_id).stock
+
+
+def _ledger(db, uid) -> list[FlowerLedger]:
+    db.expire_all()
+    return list(db.scalars(select(FlowerLedger).where(FlowerLedger.user_id == uid).order_by(FlowerLedger.id)))
+
+
+def _assert_untouched(client, db, p, h, o):
+    order = _order(db, o["id"])
+    assert order.status == "pending_payment" and order.closed_at is None
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+    assert _pay_row(db, o["id"]).status == "pending"
+    assert [e.reason for e in _ledger(db, _uid(client, h))] == ["admin_adjust", "cash_deduct"]
+
+
+class FakePay:
+    """Stands in for `pay.pay_client_for(db)`; records the calls it gets."""
+
+    def __init__(self, states=None, default="NOTPAY", query_error=False, close_error=False):
+        self.states = states or {}  # out_trade_no -> TradeState
+        self.default = default
+        self.query_error = query_error
+        self.close_error = close_error
+        self.calls: list[tuple[str, str]] = []
+
+    def query(self, out_trade_no: str) -> TradeState:
+        self.calls.append(("query", out_trade_no))
+        if self.query_error:
+            raise PayError("query failed", 500, "SYSTEM_ERROR")
+        return self.states.get(out_trade_no, TradeState(self.default, None, None))
+
+    def close(self, out_trade_no: str) -> None:
+        self.calls.append(("close", out_trade_no))
+        if self.close_error:
+            raise PayError("close failed", 500, "SYSTEM_ERROR")
+
+
+def _use(monkeypatch, fake: FakePay) -> FakePay:
+    monkeypatch.setattr(pay, "pay_client_for", lambda db: fake)
+    return fake
+
+
+def test_close_expired_returns_flowers_and_stock(db, client):
+    p, h, o = _placed(client, db)
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+    _expire(db, o["id"])
+    assert close_expired(db) == 1
+    order = _order(db, o["id"])
+    assert order.status == "closed" and order.closed_at is not None
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    last = _ledger(db, _uid(client, h))[-1]
+    assert (last.reason, last.delta, last.ref_type, last.ref_id) == ("refund", 1500, "order", o["id"])
+    assert _pay_row(db, o["id"]).status == "closed"
+    # Already closed: a second run has nothing to do.
+    assert close_expired(db) == 0
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_close_expired_without_flowers_skips_refund(db, client):
+    p, h, o = _placed(client, db, flowers=0)
+    _expire(db, o["id"])
+    assert close_expired(db) == 1
+    assert _order(db, o["id"]).status == "closed" and _stock(db, p.id) == 10
+    assert _ledger(db, _uid(client, h)) == []
+
+
+def test_close_expired_but_paid_becomes_paid(db, client):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    row = _pay_row(db, o["id"])
+    row.status = "success"
+    db.commit()
+    assert close_expired(db) == 0
+    order = _order(db, o["id"])
+    assert order.status == "pending_shipment" and order.paid_at is not None and order.closed_at is None
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+    assert _pay_row(db, o["id"]).status == "success"
+
+
+def test_close_expired_skips_unexpired(db, client):
+    p, h, o = _placed(client, db)
+    assert close_expired(db) == 0
+    _assert_untouched(client, db, p, h, o)
+
+
+def test_close_not_exist_closes_locally(db, client, monkeypatch):
+    """WeChat never saw the order (the user never tapped 支付): close it locally."""
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    fake = _use(monkeypatch, FakePay(default="NOT_EXIST"))
+    assert close_expired(db) == 1
+    no = _order(db, o["id"]).out_trade_no
+    assert fake.calls == [("query", no), ("close", no)]
+    assert _order(db, o["id"]).status == "closed"
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_close_already_closed_on_wechat_skips_close(db, client, monkeypatch):
+    """WeChat already reports CLOSED: don't close again (a repeat close may be rejected)."""
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    fake = _use(monkeypatch, FakePay(default="CLOSED", close_error=True))
+    assert close_expired(db) == 1
+    assert fake.calls == [("query", _order(db, o["id"]).out_trade_no)]
+    assert _order(db, o["id"]).status == "closed" and _pay_row(db, o["id"]).status == "closed"
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_close_pay_error_on_close_leaves_order(db, client, monkeypatch):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    _use(monkeypatch, FakePay(close_error=True))
+    assert close_expired(db) == 0
+    _assert_untouched(client, db, p, h, o)
+
+
+def test_close_pay_error_on_query_leaves_order(db, client, monkeypatch):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    fake = _use(monkeypatch, FakePay(query_error=True))
+    assert close_expired(db) == 0
+    assert [c[0] for c in fake.calls] == ["query"]
+    _assert_untouched(client, db, p, h, o)
+
+
+def test_close_expired_continues_after_failure(db, client, monkeypatch):
+    p = cash_product(db)
+    _, bad = _place(client, p, "user_a")
+    h2, good = _place(client, p, "user_b")
+    _expire(db, bad["id"])
+    _expire(db, good["id"])
+    bad_no = _order(db, bad["id"]).out_trade_no
+    # Paid on WeChat's side but for a different amount: mark_paid flags it and the job moves on.
+    _use(monkeypatch, FakePay(states={bad_no: TradeState("SUCCESS", "wx_bad", 1)}))
+    assert close_expired(db) == 1
+    assert _order(db, bad["id"]).status == "pending_payment"
+    assert _pay_row(db, bad["id"]).status == "abnormal"
+    assert _order(db, good["id"]).status == "closed" and balance(client, h2) == 2300
+    assert _stock(db, p.id) == 9
+
+
+def test_close_expired_skips_abnormal_pay_row(db, client, monkeypatch):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    row = _pay_row(db, o["id"])
+    row.status = "abnormal"
+    db.commit()
+    fake = _use(monkeypatch, FakePay(default="SUCCESS"))
+    assert close_expired(db) == 0
+    assert fake.calls == []
+    order = _order(db, o["id"])
+    assert order.status == "pending_payment" and order.paid_at is None
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+    assert _pay_row(db, o["id"]).status == "abnormal"
+
+
+def test_pay_expired_order(client, db):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    r = client.post(f"{API}/orders/{o['id']}/pay", headers=h)
+    assert r.status_code == 400 and r.json()["detail"] == "订单已超时，请重新下单"
+    assert _order(db, o["id"]).status == "closed"
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_pay_expired_order_pay_error(client, db, monkeypatch):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    _use(monkeypatch, FakePay(close_error=True))
+    r = client.post(f"{API}/orders/{o['id']}/pay", headers=h)
+    assert r.status_code == 400 and r.json()["detail"] == "订单已超时，请重新下单"
+    _assert_untouched(client, db, p, h, o)
+
+
+def test_cancel_pending_payment(client, db):
+    p, h, o = _placed(client, db)
+    r = client.post(f"{API}/orders/{o['id']}/cancel", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "closed" and r.json()["status_text"] == "已关闭"
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    assert _pay_row(db, o["id"]).status == "closed"
+    r = client.post(f"{API}/orders/{o['id']}/cancel", headers=h)
+    assert r.status_code == 400
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_cancel_pending_payment_already_paid(client, db):
+    p, h, o = _placed(client, db)
+    row = _pay_row(db, o["id"])
+    row.status = "success"
+    db.commit()
+    r = client.post(f"{API}/orders/{o['id']}/cancel", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "refunded"  # paid meanwhile: marked paid, then refunded in full
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_cancel_pending_payment_pay_error(client, db, monkeypatch):
+    p, h, o = _placed(client, db)
+    _use(monkeypatch, FakePay(close_error=True))
+    r = client.post(f"{API}/orders/{o['id']}/cancel", headers=h)
+    assert r.status_code == 502 and r.json()["detail"] == "微信支付暂时不可用，请稍后再试"
+    _assert_untouched(client, db, p, h, o)
+
+
+def test_me_orders_lazy_close(client, db):
+    p = cash_product(db)
+    h, o = _place(client, p, "user_a")
+    _, other = _place(client, p, "user_b")
+    _expire(db, o["id"])
+    _expire(db, other["id"])
+    r = client.get(f"{API}/me/orders", headers=h)
+    assert r.status_code == 200, r.text
+    mine = next(i for i in r.json() if i["id"] == o["id"])
+    assert mine["status"] == "closed"
+    assert balance(client, h) == 2300
+    # Only the caller's own orders are closed here.
+    assert _order(db, other["id"]).status == "pending_payment"
+
+
+def test_me_orders_survives_close_failure(client, db, monkeypatch):
+    _, h, o = _placed(client, db)
+    _expire(db, o["id"])
+
+    def boom(db):
+        raise RuntimeError("pay client unavailable")
+
+    monkeypatch.setattr(pay, "pay_client_for", boom)
+    r = client.get(f"{API}/me/orders", headers=h)
+    assert r.status_code == 200, r.text
+    assert next(i for i in r.json() if i["id"] == o["id"])["status"] == "pending_payment"
+
+
+def test_jobs_cli(db, client, session_factory, capsys, monkeypatch):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    assert jobs.main(["close-expired"]) == 0
+    assert capsys.readouterr().out.strip() == "closed 1 orders"
+    assert _order(db, o["id"]).status == "closed" and _stock(db, p.id) == 10
+
+
+def test_jobs_cli_off_mode(db, client, session_factory, capsys, monkeypatch):
+    _, _, o = _placed(client, db)
+    _expire(db, o["id"])
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    monkeypatch.setenv("WECHAT_PAY_MODE", "off")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        assert jobs.main(["close-expired"]) == 0
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+    assert capsys.readouterr().out == ""
+    assert _order(db, o["id"]).status == "pending_payment"
+
+
+def test_ledger_consistent_after_close(db, client):
+    p, h, o = _placed(client, db)
+    uid = _uid(client, h)
+    # Debt that arose after the order was placed (balance spent, then a clawback overshot).
+    user = lock_user(db, uid)
+    apply_delta(db, user, -800, "admin_adjust")
+    user.flower_debt = 500
+    db.commit()
+    _expire(db, o["id"])
+    assert close_expired(db) == 1
+
+    db.expire_all()
+    user = db.get(User, uid)
+    rows = _ledger(db, uid)
+    assert user.flower_balance == sum(e.delta for e in rows)
+    repaid = -sum(e.delta for e in rows if e.reason == "debt_repay")
+    assert repaid == 500 and user.flower_debt == 500 - repaid
+    refund = next(e for e in rows if e.reason == "refund")
+    assert (refund.delta, refund.ref_type, refund.ref_id) == (1500, "order", o["id"])
+    assert user.flower_balance == 1000 and _stock(db, p.id) == 10

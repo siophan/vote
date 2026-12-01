@@ -1,28 +1,9 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const { chooseAddress } = require('../../utils/address')
 
 const CATEGORIES = ['全部', '暖心日用', '食养好物', '公益专区']
-
-function chooseAddress() {
-  return new Promise((resolve, reject) => {
-    wx.chooseAddress({
-      success: (a) =>
-        resolve({
-          name: a.userName,
-          phone: a.telNumber,
-          province: a.provinceName,
-          city: a.cityName,
-          district: a.countyName,
-          detail: a.detailInfo
-        }),
-      fail: (err) => {
-        const cancelled = err && /cancel/.test(err.errMsg || '')
-        reject(new Error(cancelled ? '' : '需要收货地址才能兑换实物商品'))
-      }
-    })
-  })
-}
 
 Page({
   data: {
@@ -77,7 +58,13 @@ Page({
         this.setData({
           loading: false,
           error: '',
-          products: products.map((p) => Object.assign({}, p, { priceText: format.number(p.price) }))
+          products: products.map((p) =>
+            Object.assign({}, p, {
+              priceText: format.number(p.price),
+              cashText: format.yuan(p.cash_price),
+              deductText: format.yuan(p.max_deduct_cash)
+            })
+          )
         })
       })
       .catch((err) => this.setData({ loading: false, error: err.message }))
@@ -94,6 +81,7 @@ Page({
     const product = this.data.products[e.currentTarget.dataset.index]
     if (!product || this.data.redeemingId) return
     if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
+    if (product.cash_price > 0) return wx.navigateTo({ url: `/pages/checkout/checkout?id=${product.id}` })
     if (this.data.balance < product.price) return ui.toast('小红花余额不足，先去参加赛事吧')
 
     const isCharity = product.kind === 'charity'

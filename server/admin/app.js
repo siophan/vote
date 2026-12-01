@@ -174,7 +174,7 @@
   $("#logout").addEventListener("click", () => logout());
   $("#change-password").addEventListener("click", changeOwnPassword);
 
-  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, events: renderEvents, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
+  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, products: renderProducts, events: renderEvents, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
 
   function route() {
     const tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "overview";
@@ -227,11 +227,14 @@
         ["flowers_today", "今日发放小红花", "", false],
         ["likes_today", "今日点赞", "", false],
         ["risk_pending", "待复核", "risk", s.risk_pending > 0],
-      ].map(([k, label, tab, alert]) => `<button class="stat ${alert ? "alert" : ""}" data-tab="${tab}"><b>${s[k]}</b><span>${label}</span></button>`).join("");
+        ...(s.refund_abnormal > 0 ? [["refund_abnormal", "退款异常", "orders", true, "refunding"]] : []),
+      ].map(([k, label, tab, alert, status]) => `<button class="stat ${alert ? "alert" : ""} ${k === "refund_abnormal" ? "danger" : ""}" data-tab="${tab}" ${status ? `data-status="${status}"` : ""}><b>${s[k]}</b><span>${label}</span></button>`).join("");
     };
     box.addEventListener("click", (e) => {
       const b = e.target.closest("[data-tab]");
-      if (b && b.dataset.tab) location.hash = b.dataset.tab;
+      if (!b || !b.dataset.tab) return;
+      if (b.dataset.status) { orderState.status = b.dataset.status; orderState.page = 1; }
+      location.hash = b.dataset.tab;
     });
     $("#reload").addEventListener("click", load);
     load();
@@ -398,7 +401,7 @@
 
   function renderOrders() {
     main.innerHTML = `<div class="page-head"><h1>订单发货</h1></div><div class="toolbar" id="ord-bar"></div><div class="list" id="ord-list"></div><div id="ord-pager"></div>`;
-    $("#ord-bar").append(seg([["pending_shipment", "待发货"], ["shipped", "已发货"], ["completed", "已完成"], ["cancelled", "已取消"], ["all", "全部"]], orderState.status, (v) => {
+    $("#ord-bar").append(seg([["pending_payment", "待付款"], ["pending_shipment", "待发货"], ["shipped", "已发货"], ["completed", "已完成"], ["closed", "已关闭"], ["refunding", "退款中"], ["refunded", "已退款"], ["cancelled", "已取消"], ["all", "全部"]], orderState.status, (v) => {
       orderState.status = v; orderState.page = 1; renderOrders();
     }));
     loadOrders();
@@ -418,17 +421,72 @@
     pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(orderState.page, data.total, (p) => { orderState.page = p; loadOrders(); }) : "");
   }
 
+  const yuan = (fen) => `¥${(fen / 100).toFixed(2)}`;
+  /** Yuan text input -> integer fen (rounded so 19.9 * 100 float error cannot leak through); NaN when not a number. */
+  const toFen = (v) => (/^\s*\d+(\.\d{0,2})?\s*$/.test(v) ? Math.round(parseFloat(v) * 100) : NaN);
+  const PAY_KIND = { pay: "支付", refund: "退款" };
+  const PAY_STATUS = { pending: "处理中", processing: "微信处理中", success: "成功", failed: "失败", abnormal: "异常", closed: "已关闭" };
+  const REFUNDABLE = ["pending_shipment", "shipped", "completed"];
+  const REFUND_FAILED = "退款失败：请稍后重试或线下退款";
+
+  /** The order's newest refund row (payments come ordered by id). */
+  function latestRefund(o) {
+    const refunds = (o.payments || []).filter((p) => p.kind === "refund");
+    return refunds.length ? refunds[refunds.length - 1] : null;
+  }
+
+  function cashOrderInfo(o) {
+    const pays = (o.payments || []).map((p) => `<div class="pay-row"><span>${PAY_KIND[p.kind] || esc(p.kind)} ${yuan(p.amount)}</span>
+      <span class="pay-st ${esc(p.status)}">${PAY_STATUS[p.status] || esc(p.status)}</span><span>${esc(p.out_no)}${p.wx_id ? ` · 微信 ${esc(p.wx_id)}` : ""}</span>
+      <span>${fmtTime(p.created_at)}</span>${p.wechat_after_offline ? `<span class="pay-st abnormal">微信也已退款，可能重复退款</span>` : ""}</div>`).join("");
+    return `<p class="feed-info">实付 <b>${yuan(o.pay_amount)}</b> · 抵扣 <b>${o.deduct_flowers}</b> 朵 · 商户单号 ${esc(o.out_trade_no || "—")}${o.transaction_id ? ` · 微信单号 ${esc(o.transaction_id)}` : ""}
+      ${o.paid_at ? ` · 支付于 ${fmtTime(o.paid_at)}` : o.expire_at ? ` · 超时 ${fmtTime(o.expire_at)}` : ""}</p>${pays ? `<div class="pay-list">${pays}</div>` : ""}`;
+  }
+
   function orderCard(o) {
+    const cash = o.cash_total > 0;
     const card = document.createElement("article");
     card.className = "card";
     const addr = addressText(o.address);
     card.innerHTML = `<div class="card-head"><div>
         <h2>#${o.id} ${esc(o.product.name)} × ${o.quantity}</h2>
-        <div class="meta"><span>${o.total_price} 朵</span><span>用户：${esc(o.user_nickname)}（ID ${o.user_id}）</span><span>下单于 ${fmtTime(o.created_at)}</span>
+        <div class="meta"><span>${cash ? `现金价 ${yuan(o.cash_total)}` : `${o.total_price} 朵`}</span><span>用户：${esc(o.user_nickname)}（ID ${o.user_id}）</span><span>下单于 ${fmtTime(o.created_at)}</span>
           ${o.tracking_no ? `<span>快递单号：${esc(o.tracking_no)}</span>` : ""}</div>
       </div><span class="badge ${o.status}">${esc(o.status_text)}</span></div>
-      ${addr ? `<div class="link-row"><span style="flex:1">${esc(addr)}</span><button class="btn small" type="button" data-copy>复制地址</button></div>` : `<p class="feed-info">公益项目，无需发货</p>`}`;
+      ${addr ? `<div class="link-row"><span style="flex:1">${esc(addr)}</span><button class="btn small" type="button" data-copy>复制地址</button></div>` : `<p class="feed-info">公益项目，无需发货</p>`}${cash ? cashOrderInfo(o) : ""}`;
     card.querySelector("[data-copy]")?.addEventListener("click", () => copy(addr));
+    if (cash) {
+      const acts = document.createElement("div");
+      acts.className = "actions";
+      acts.style.marginTop = "10px";
+      if (REFUNDABLE.includes(o.status)) {
+        acts.innerHTML = `<button class="btn small danger" type="button" data-act="refund">全额退款</button>`;
+      } else {
+        // The server decides (failed / abnormal / stuck); offline only when WeChat cannot still pay out.
+        acts.innerHTML = (o.refund_retryable ? `<button class="btn small" type="button" data-act="retry">重试退款</button>` : "")
+          + (o.refund_offline_allowed ? `<button class="btn small danger" type="button" data-act="offline">标记已线下退款</button>` : "");
+      }
+      acts.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-act]");
+        if (!btn) return;
+        const act = btn.dataset.act;
+        const done = (msg, isErr = false) => { toast(msg, isErr); loadOrders(); refreshCounts(); };
+        // 200 with the refund failed / abnormal (offline allowed) means WeChat refused it.
+        const refunded = (res, msg) => (res.refund_offline_allowed ? done(REFUND_FAILED, true) : done(msg));
+        if (act === "refund") {
+          if (!confirm(`确定对订单 #${o.id} 全额退款 ${yuan(o.pay_amount)}？抵扣的 ${o.deduct_flowers} 朵小红花会退回用户。`)) return;
+          const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/refund`, { method: "POST" }));
+          if (res) refunded(res, `#${o.id} 已发起退款`);
+        } else if (act === "retry") {
+          if (!confirm(`确定重试订单 #${o.id} 的退款？`)) return;
+          const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/refund/retry`, { method: "POST" }));
+          if (res) refunded(res, `#${o.id} 已重试退款`);
+        } else if (act === "offline") {
+          offlineRefundDialog(o, () => done(`#${o.id} 已标记为线下退款`));
+        }
+      });
+      if (acts.children.length) card.append(acts);
+    }
     if (o.status === "pending_shipment") {
       const form = document.createElement("form");
       form.className = "review";
@@ -443,6 +501,169 @@
       card.append(form);
     }
     return card;
+  }
+
+  function offlineRefundDialog(o, onDone) {
+    const dlg = $("#dialog");
+    const refund = latestRefund(o);
+    dlg.innerHTML = `<form method="dialog">
+      <h2>标记已线下退款 · #${o.id}</h2>
+      <p class="hint" style="margin:0">标记前请先在微信支付商户平台按退款单号 ${esc(refund ? refund.out_no : "—")} 查询，确认这笔退款没有成功（建议先点「重试退款」，微信按同一单号处理，不会重复退）。</p>
+      <p class="hint" style="margin:0">仅在已通过其他渠道把 ${yuan(o.pay_amount)} 退给用户后使用。标记后订单变为「已退款」，无法撤销。</p>
+      <label>备注（必填，说明如何退的）<input name="note" maxlength="200" required></label>
+      <p class="error" hidden></p>
+      <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn danger" value="save">确认标记</button></div>
+    </form>`;
+    const form = dlg.querySelector("form");
+    form.addEventListener("submit", async (e) => {
+      if (e.submitter?.value !== "save") return;
+      e.preventDefault();
+      const note = form.note.value.trim();
+      if (!note) { const er = form.querySelector(".error"); er.textContent = "请填写备注"; er.hidden = false; return; }
+      const res = await busy(e.submitter, form.querySelector(".error"), () => api(`/admin/orders/${o.id}/refund/mark-offline`, { method: "POST", body: { note } }));
+      if (res) { dlg.close(); onDone(); }
+    });
+    dlg.showModal();
+  }
+
+  // ---------- products ----------
+
+  const prodState = { q: "", page: 1 };
+  const KIND_TEXT = { goods: "实物", charity: "公益" };
+
+  function prodType(p) {
+    return p.cash_price > 0 ? "现金" : p.kind === "charity" ? "公益" : "花兑";
+  }
+
+  function prodPrice(p) {
+    return p.cash_price > 0 ? `${yuan(p.cash_price)} · 最多抵 ${yuan(p.max_deduct_cash)}` : `${p.price} 朵`;
+  }
+
+  function renderProducts() {
+    main.innerHTML = `<div class="page-head"><div><h1>商品管理</h1><p class="hint">现金商品用现金标价，小红花只能抵扣一部分；花兑商品纯用小红花兑换。</p></div>
+      <button class="btn primary small" id="prod-new" type="button">新建商品</button></div>
+      <form class="toolbar" id="rate-bar">抵扣汇率：每 1 元 <input name="rate" type="number" min="1" max="10000" step="1" style="width:100px" required> 朵
+        <button class="btn small">保存</button></form>
+      <form class="toolbar" id="prod-bar"><input type="search" name="q" placeholder="搜索商品名称" value="${esc(prodState.q)}"><button class="btn small">搜索</button></form>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>图片</th><th>名称</th><th>分类</th><th>类型</th><th>价格</th><th class="num">库存</th><th>上架</th><th>精选</th><th></th></tr></thead>
+      <tbody id="prod-body"></tbody></table></div><div id="prod-pager"></div>`;
+    $("#prod-new").addEventListener("click", () => editProduct(null));
+    const bar = $("#prod-bar");
+    bar.addEventListener("submit", (e) => { e.preventDefault(); prodState.q = bar.q.value.trim(); prodState.page = 1; loadProducts(); });
+    const rateForm = $("#rate-bar");
+    rateForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rate = Number(rateForm.rate.value);
+      if (!Number.isInteger(rate) || rate < 1 || rate > 10000) { toast("汇率需在 1–10000 之间", true); return; }
+      const res = await busy(e.submitter, null, () => api("/admin/settings", { method: "PUT", body: { flower_rate: rate } }));
+      if (res) { rateForm.rate.value = res.flower_rate; toast("汇率已保存"); }
+    });
+    busy(null, null, () => api("/admin/settings")).then((s) => { if (s && live(rateForm)) rateForm.rate.value = s.flower_rate; });
+    loadProducts();
+  }
+
+  async function loadProducts() {
+    const body = $("#prod-body");
+    const pagerEl = $("#prod-pager");
+    if (!body) return;
+    const data = await busy(null, null, () => api("/admin/products", { params: { q: prodState.q, page: prodState.page, page_size: PAGE_SIZE } }));
+    if (!data || !live(body)) return;
+    if (!data.items.length && prodState.page > 1) { prodState.page -= 1; loadProducts(); return; }
+    body.innerHTML = data.items.length ? "" : `<tr><td colspan="10" class="empty">没有商品</td></tr>`;
+    data.items.forEach((p) => {
+      const tr = document.createElement("tr");
+      const img = safeUrl(p.image_url);
+      tr.innerHTML = `<td>${p.id}</td><td>${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy">` : `<span class="thumb"></span>`}</td>
+        <td><b>${esc(p.name)}</b>${p.subtitle ? `<div class="meta">${esc(p.subtitle)}</div>` : ""}</td><td>${esc(p.category)}</td>
+        <td>${prodType(p)}</td><td>${prodPrice(p)}</td><td class="num">${p.stock}</td>
+        <td><label class="check"><input type="checkbox" data-f="active" ${p.active ? "checked" : ""}></label></td>
+        <td><label class="check"><input type="checkbox" data-f="featured" ${p.featured ? "checked" : ""}></label></td>
+        <td><button class="btn small" data-edit>编辑</button></td>`;
+      tr.querySelectorAll("[data-f]").forEach((box) => box.addEventListener("change", async () => {
+        const f = box.dataset.f;
+        box.disabled = true;
+        try {
+          await api(`/admin/products/${p.id}`, { method: "PATCH", body: { [f]: box.checked } });
+          p[f] = box.checked;
+          toast("已保存");
+        } catch (err) {
+          box.checked = p[f];
+          toast(err.message, true);
+        } finally { box.disabled = false; }
+      }));
+      tr.querySelector("[data-edit]").addEventListener("click", () => editProduct(p));
+      body.append(tr);
+    });
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(prodState.page, data.total, (pg) => { prodState.page = pg; loadProducts(); }) : "");
+  }
+
+  function editProduct(p) {
+    const dlg = $("#dialog");
+    const isNew = !p;
+    const mode0 = p && p.cash_price > 0 ? "cash" : "flower";
+    const fenText = (n) => (n / 100).toFixed(2);
+    dlg.innerHTML = `<form method="dialog">
+      <h2>${isNew ? "新建商品" : `编辑商品 · ${esc(p.name)}`}</h2>
+      <label>名称<input name="name" maxlength="100" required value="${esc(p?.name)}"></label>
+      <label>副标题<input name="subtitle" maxlength="200" value="${esc(p?.subtitle)}"></label>
+      <div class="grid2"><label>分类<input name="category" maxlength="40" value="${esc(p?.category)}"></label>
+        <label>奖励说明<input name="reward_desc" maxlength="200" value="${esc(p?.reward_desc)}"></label></div>
+      <label>图片（完整 URL，或图片目录下的文件名）<input name="image" maxlength="500" value="${esc(p?.image)}"></label>
+      <div><span class="hint">计价方式</span><div class="actions">
+        <label class="check"><input type="radio" name="mode" value="flower" ${mode0 === "flower" ? "checked" : ""}> 小红花</label>
+        <label class="check"><input type="radio" name="mode" value="cash" ${mode0 === "cash" ? "checked" : ""}> 现金</label></div></div>
+      <div class="grid2" data-mode="flower">
+        <label>价格（朵）<input name="price" type="number" min="1" step="1" value="${p && p.price > 0 ? p.price : ""}"></label>
+        <label>类型<select name="kind">${Object.entries(KIND_TEXT).map(([k, t]) => `<option value="${k}" ${p?.kind === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+      <div class="grid2" data-mode="cash">
+        <label>现金价（元）<input name="cash_price" inputmode="decimal" placeholder="如 39.90" value="${p && p.cash_price > 0 ? fenText(p.cash_price) : ""}"></label>
+        <label>最多抵扣（元）<input name="max_deduct_cash" inputmode="decimal" placeholder="如 15.00，须小于现金价" value="${p && p.cash_price > 0 ? fenText(p.max_deduct_cash) : ""}"></label></div>
+      <div class="grid2"><label>库存<input name="stock" type="number" min="0" step="1" required value="${p ? p.stock : 999}"></label>
+        <label>排序（小的在前）<input name="sort_order" type="number" step="1" required value="${p ? p.sort_order : 0}"></label></div>
+      <div class="actions"><label class="check"><input type="checkbox" name="active" ${!p || p.active ? "checked" : ""}> 上架</label>
+        <label class="check"><input type="checkbox" name="featured" ${p?.featured ? "checked" : ""}> 精选</label></div>
+      <p class="error" hidden></p>
+      <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn primary" value="save">保存</button></div>
+    </form>`;
+    const form = dlg.querySelector("form");
+    const sync = () => {
+      const mode = form.mode.value;
+      form.querySelectorAll("[data-mode]").forEach((el) => { el.hidden = el.dataset.mode !== mode; });
+    };
+    form.querySelectorAll("[name=mode]").forEach((r) => r.addEventListener("change", sync));
+    sync();
+    form.addEventListener("submit", async (e) => {
+      if (e.submitter?.value !== "save") return;
+      e.preventDefault();
+      const err = form.querySelector(".error");
+      const fail = (m) => { err.textContent = m; err.hidden = false; };
+      const body = {
+        name: form.name.value.trim(), subtitle: form.subtitle.value.trim(), category: form.category.value.trim(),
+        reward_desc: form.reward_desc.value.trim(), image: form.image.value.trim(),
+        stock: Number(form.stock.value), sort_order: Number(form.sort_order.value),
+        active: form.active.checked, featured: form.featured.checked,
+      };
+      if (!body.name) return fail("请填写名称");
+      if (!Number.isInteger(body.stock) || body.stock < 0) return fail("库存需为不小于 0 的整数");
+      if (!Number.isInteger(body.sort_order)) return fail("排序需为整数");
+      if (form.mode.value === "cash") {
+        const cash = toFen(form.cash_price.value);
+        const cap = form.max_deduct_cash.value.trim() === "" ? 0 : toFen(form.max_deduct_cash.value);
+        if (!(cash > 0)) return fail("请填写大于 0 的现金价（元，最多两位小数）");
+        if (Number.isNaN(cap)) return fail("最多抵扣需为金额（元，最多两位小数）");
+        if (cap >= cash) return fail("抵扣上限必须小于现金价");
+        Object.assign(body, { kind: "goods", price: 0, cash_price: cash, max_deduct_cash: cap });
+      } else {
+        const price = Number(form.price.value);
+        if (!Number.isInteger(price) || price < 1) return fail("请填写大于 0 的整数价格（朵）");
+        Object.assign(body, { kind: form.kind.value, price, cash_price: 0, max_deduct_cash: 0 });
+      }
+      const res = await busy(e.submitter, err, () => (isNew
+        ? api("/admin/products", { method: "POST", body })
+        : api(`/admin/products/${p.id}`, { method: "PATCH", body })));
+      if (res) { dlg.close(); toast("已保存"); loadProducts(); }
+    });
+    dlg.showModal();
   }
 
   // ---------- events ----------

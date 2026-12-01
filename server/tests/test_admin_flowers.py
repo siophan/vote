@@ -457,7 +457,8 @@ def test_stats_new_fields(client, db):
     db.commit()
     stats = client.get(f"{API}/stats", headers=ADMIN).json()
     assert stats == {"pending_submissions": 0, "pending_shipments": 0, "users_today": 2,
-                     "flowers_today": 13, "likes_today": 1, "risk_pending": 0}
+                     "flowers_today": 13, "likes_today": 1, "risk_pending": 0,
+                     "refund_abnormal": 0}
     # an invalidated like is not counted
     _invalidate(client, like_ids=[_likes(db, sid)[0].id])
     assert client.get(f"{API}/stats", headers=ADMIN).json()["likes_today"] == 0

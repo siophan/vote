@@ -1,0 +1,12 @@
+[Unit]
+Description=Linghuali jobs: close expired unpaid cash orders (run by vote-jobs.timer)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=vote
+Group=vote
+WorkingDirectory=/www/wwwroot/vote/app
+EnvironmentFile=/www/wwwroot/vote/.env
+ExecStart=/www/wwwroot/vote/app/.venv/bin/python -m app.jobs close-expired

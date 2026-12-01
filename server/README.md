@@ -60,6 +60,16 @@ TEST_DATABASE_URL=postgresql+psycopg://localhost/linghuali_test uv run pytest
 | `UPLOAD_BASE_URL` | `http://127.0.0.1:8001/static/uploads/` | 上传文件前缀 |
 | `ADMIN_TOKEN_EXPIRE_HOURS` | `12` | 运营后台登录有效期（小时） |
 | `CORS_ORIGINS` | `*` | 逗号分隔 |
+| `WECHAT_PAY_MODE` | `off` | `off` 现金支付关闭；`mock` 本地开发 / 测试，不调微信；`live` 微信支付 v3 |
+| `WECHAT_PAY_MCHID` | | 商户号 |
+| `WECHAT_PAY_APIV3_KEY` | | APIv3 密钥（解密回调） |
+| `WECHAT_PAY_CERT_SERIAL` | | 商户证书序列号 |
+| `WECHAT_PAY_PRIVATE_KEY_PATH` | | 商户私钥文件路径 |
+| `WECHAT_PAY_PUBLIC_KEY_ID` / `WECHAT_PAY_PUBLIC_KEY_PATH` | | 微信支付公钥 ID 和文件路径（验回调签名） |
+| `WECHAT_PAY_NOTIFY_BASE` | | 回调地址前缀，公网 https，如 `https://vote.jh8.ai/api/v1/pay/wechat`；后端在其后拼 `/notify`（支付）和 `/refund-notify`（退款） |
+| `ORDER_PAY_TIMEOUT_MINUTES` | `15` | 现金订单待付款超时分钟数 |
+
+`WECHAT_PAY_MODE=live` 时，`WECHAT_APPID` 和上面所有 `WECHAT_PAY_*` 商户项都必须填，缺任何一项后端启动就报错 `WECHAT_PAY_MODE=live requires: …`。`off` 模式下 `/products` 不返回现金商品，现金下单、报价、支付返回 400 `现金支付暂未开通`，定时任务什么也不做。
 
 ## 常用调试
 
@@ -165,3 +175,19 @@ curl -X POST $BASE/admin/users/1/flowers -H "$ADMIN" -H 'Content-Type: applicati
 - 所有余额变动经 `services/ledger.apply_delta`：写 `flower_ledger`（delta / reason / balance_after / ref_type / ref_id），先 `SELECT … FOR UPDATE` 锁用户行，余额不足返回 400 `小红花余额不足`；数据库另有 `flower_balance >= 0`、`stock >= 0` 约束兜底。
 - 注册奖励、报名奖励用 `INSERT … ON CONFLICT DO NOTHING` 判定"首次"，并发下也只发一次；投稿通过奖励由 `submissions.approval_bonus_granted` 保证只发一次。
 - 送花 / 兑换 / 取消都在单个事务里完成；多用户加锁按 id 升序，避免死锁。
+
+## 现金商城
+
+设计见 `../docs/superpowers/specs/2026-12-01-cash-mall-design.md`，规则和接口见 `../docs/design.md`。要点：
+
+- 金额都是「分」。现金商品 `price = 0`、`cash_price > 0`、`0 <= max_deduct_cash < cash_price`，每单 1 件，必须有收货地址；运营在后台「商品管理」上架、改价和改汇率（接口 `/admin/products`、`/admin/settings`）。
+- 小红花抵扣：汇率 `flower_rate`（每 1 元多少朵，默认 100，存 `app_settings`，后台可改，1–10000）。抵扣现金 = `min(max_deduct_cash, 余额 × 100 ÷ 汇率)`，小红花向上取整，账本记 `cash_deduct`；有欠款的用户余额为 0，照常全额现金购买。
+- 订单状态：`pending_payment`（待付款）→ 支付成功 `pending_shipment` → `shipped`；待付款超时 / 取消 → `closed`；已付款后取消或运营退款 → `refunding` → `refunded`。关闭和退款退回库存和已抵扣的小红花（账本 `refund`），现金原路退回。
+- 超时关单：`deploy/vote-jobs.timer` 每分钟触发 `vote-jobs.service`，运行 `python -m app.jobs close-expired`（关单前先向微信查单；`off` 模式不做任何事）。`deploy/deploy.sh` 会安装并启用该 timer；本地可手动执行 `uv run python -m app.jobs close-expired`。
+- 本地调试（`WECHAT_PAY_MODE=mock`）：`POST /orders` 下单 → `POST /orders/{id}/pay`（返回 `mock: true`）→ `POST /pay/mock/{id}/succeed` 模拟支付成功。`scripts/smoke_api.py` 的「cash mall」一段走的就是这条路径。
+- 退款异常（后台订单详情里的「退款异常」处理）：`POST /admin/orders/{id}/refund/retry` 重新向微信申请（沿用原退款单号，不会重复打款），对退款 `failed` / `abnormal` 或卡住的 `refunding` 订单有效；`POST /admin/orders/{id}/refund/mark-offline`（备注必填）表示已在商户平台线下退完，订单置为 `refunded`，不再动小红花和库存，只对 `failed` / `abnormal` 有效。卡住：退款行 `pending`（微信没有确认）从最后一次变更起超过 10 分钟，或 `processing`（微信已受理、一直没有回调）超过 72 小时；这类订单计入概览「退款异常」、可以重试，但不能标记线下退款（微信可能仍会退款）。按钮由后端字段 `refund_retryable` / `refund_offline_allowed` 决定。标记线下退款后微信又回调退款成功时，后端记 ERROR 日志（含 `possible double refund`），退款行 `notify_raw.wechat_after_offline` 保留回调内容，后台显示「微信也已退款，可能重复退款」，需人工核对。
+- 从 live 切回 off 之前：`off` 不只是停止销售，它同时关掉支付 / 退款回调（返回 404，微信重试全部失败）、超时关单和所有退款操作，正在进行中的钱会卡住。所以要按顺序：
+  1. 要停止销售，先在后台「商品管理」下架所有现金商品，模式保持 `live`；
+  2. 等 `select count(*) from orders where status in ('pending_payment','refunding')` 返回 0：待付款订单至少要等 16 分钟（超时 15 分钟 + 每分钟一次的关单任务），退款要等微信回调，或在后台重试 / 标记线下退款；
+  3. 然后才改成 `off`。
+- 测试：`tests/conftest.py` 把 `WECHAT_PAY_MODE` 设为 `mock`。

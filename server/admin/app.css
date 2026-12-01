@@ -31,7 +31,7 @@ input, select, textarea {
   border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--orange-soft); border-color: var(--orange); }
-input[type=checkbox] { width: auto; }
+input[type=checkbox], input[type=radio] { width: auto; }
 label { display: block; font-size: 13px; color: var(--muted); }
 label > input, label > select, label > textarea { margin-top: 4px; }
 label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; }
@@ -191,3 +191,14 @@ dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6
 dialog:has(.likes-dlg) { width: min(780px, calc(100% - 32px)); }
 @media (max-width: 560px) { .rules-form .grid2 { grid-template-columns: 1fr; } }
 .risk-controls .adjust { grid-template-columns: 1fr auto; }
+
+/* cash mall */
+.stat.danger { border-color: var(--red); }
+.stat.danger b { color: var(--red); }
+.badge.pending_payment, .badge.refunding { background: var(--orange-soft); color: #8a4420; }
+.badge.refunded, .badge.closed { background: #eee3dc; color: var(--muted); }
+.pay-list { margin-top: 8px; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.pay-row { display: flex; flex-wrap: wrap; gap: 4px 14px; word-break: break-all; }
+.pay-st.failed, .pay-st.abnormal { color: var(--red); font-weight: 600; }
+.pay-st.success { color: var(--olive-dark); }
+dialog [hidden] { display: none !important; }

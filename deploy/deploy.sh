@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Release from the development machine: rsync the server code and images, install, migrate,
-# seed (idempotent), install the systemd unit, restart and check /api/v1/health.
+# seed (idempotent), install the systemd units (API + jobs timer), restart and check /api/v1/health.
 #   deploy/deploy.sh [user@host]      (default ubuntu@18.162.184.136)
 # server/static/assets is not in git (scripts/sync_assets.py builds it from ui/dist); it is
 # rsynced from this checkout, so run that script first on a fresh clone.
@@ -30,10 +30,11 @@ ln -sfn "$BASE/uploads" static/uploads
 chown -R vote:vote "$APP"
 sudo -u vote env HOME="$BASE" "$BASE/.local/bin/uv" sync --frozen --no-dev --python 3.12
 sudo -u vote bash -c 'set -a; . "$BASE/.env"; set +a; cd "$APP" && .venv/bin/alembic upgrade head && .venv/bin/python -m app.seed'
-install -m 644 deploy/vote-api.service /etc/systemd/system/
+install -m 644 deploy/vote-api.service deploy/vote-jobs.service deploy/vote-jobs.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable vote-api >/dev/null
 systemctl restart vote-api
+systemctl enable --now vote-jobs.timer >/dev/null
 for i in {1..60}; do
   if curl -fs http://127.0.0.1:8030/api/v1/health; then break; fi
   if [ "\$i" -eq 60 ]; then echo "API did not answer /health in time" >&2; exit 1; fi

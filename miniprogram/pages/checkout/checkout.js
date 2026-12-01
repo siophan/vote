@@ -1,0 +1,122 @@
+const api = require('../../utils/request')
+const format = require('../../utils/format')
+const ui = require('../../utils/ui')
+const { chooseAddress } = require('../../utils/address')
+const { payOrder } = require('../../utils/pay')
+
+const PAY_OFF = '现金支付暂未开通'
+
+Page({
+  data: {
+    loading: true,
+    error: '',
+    product: null,
+    address: null,
+    useFlowers: true,
+    quote: null,
+    quoteText: {},
+    submitting: false
+  },
+
+  onLoad(options) {
+    this.productId = Number(options.id)
+    this.init()
+  },
+
+  init() {
+    this.setData({ loading: true, error: '' })
+    return api
+      .get('/products')
+      .then((products) => {
+        const product = products.find((p) => p.id === this.productId)
+        if (!product || product.cash_price <= 0) throw new Error('商品不存在或已下架')
+        this.setData({
+          product: Object.assign({}, product, { cashText: format.yuan(product.cash_price) })
+        })
+        return this.refreshQuote()
+      })
+      .then(() => this.setData({ loading: false }))
+      .catch((err) => this.fail(err, true))
+  },
+
+  // 现金支付被关闭时提示并返回；showPage 为 true 时其他错误展示在页面上
+  fail(err, showPage) {
+    if (err && err.message === PAY_OFF) {
+      ui.toast(PAY_OFF)
+      setTimeout(() => wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/mall/mall' }) }), 1500)
+      return
+    }
+    if (showPage) this.setData({ loading: false, error: (err && err.message) || '加载失败' })
+    else ui.errorToast(err)
+  },
+
+  refreshQuote() {
+    const useFlowers = this.data.useFlowers
+    return api
+      .post('/orders/quote', { product_id: this.productId, use_flowers: useFlowers }, { auth: true })
+      .then((q) => {
+        if (useFlowers !== this.data.useFlowers) return
+        this.setData({
+          quote: q,
+          quoteText: {
+            cashTotal: format.yuan(q.cash_total),
+            deductCash: format.yuan(q.deduct_cash),
+            deductFlowers: format.number(q.deduct_flowers),
+            payAmount: format.yuan(q.pay_amount),
+            balance: format.number(q.flower_balance)
+          }
+        })
+      })
+  },
+
+  toggleFlowers(e) {
+    this.setData({ useFlowers: e.detail.value })
+    this.refreshQuote().catch((err) => this.fail(err, false))
+  },
+
+  pickAddress() {
+    chooseAddress()
+      .then((address) => this.setData({ address }))
+      .catch((err) => err && err.message && ui.errorToast(err))
+  },
+
+  submit() {
+    if (this.data.submitting || !this.data.quote) return
+    const product = this.data.product
+    if (product.stock <= 0) return ui.toast('这件商品暂时卖完了')
+    this.setData({ submitting: true })
+    const ensureAddress = this.data.address ? Promise.resolve(this.data.address) : chooseAddress()
+    let order = null
+    ensureAddress
+      .then((address) => {
+        this.setData({ address })
+        return api.post('/orders', {
+          product_id: product.id,
+          quantity: 1,
+          address,
+          use_flowers: this.data.useFlowers
+        })
+      })
+      .then((created) => {
+        order = created
+        return payOrder(created.id, format.yuan(created.pay_amount))
+      })
+      .then(() => {
+        this.setData({ submitting: false })
+        ui.toast('支付成功')
+        wx.redirectTo({ url: '/pages/orders/orders' })
+      })
+      .catch((err) => {
+        this.setData({ submitting: false })
+        if (order) {
+          // 订单已创建但没付成：取消支付时给提示，其余错误展示原因；都去订单页继续处理
+          if (err && err.message === PAY_OFF) return this.fail(err, false)
+          ui.toast(err && err.cancelled ? '订单已保留 15 分钟，可在我的订单里继续支付' : (err && err.message) || '支付没有完成')
+          setTimeout(() => wx.redirectTo({ url: '/pages/orders/orders' }), 1200)
+          return
+        }
+        if (err && err.message === PAY_OFF) return this.fail(err, false)
+        if (err && err.message) ui.errorToast(err)
+      })
+  }
+})

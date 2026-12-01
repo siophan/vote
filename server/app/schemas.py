@@ -62,6 +62,7 @@ class OrderIn(BaseModel):
     product_id: int
     quantity: int = 1
     address: Address | None = None
+    use_flowers: bool = True  # cash products only: deduct flowers up to the product's cap
 
 
 class ReviewIn(BaseModel):
@@ -292,6 +293,26 @@ class ProductOut(BaseModel):
     image_url: str | None
     stock: int
     featured: bool
+    cash_price: int
+    max_deduct_cash: int
+
+
+class QuoteIn(BaseModel):
+    product_id: int
+    use_flowers: bool = True
+
+
+class QuoteOut(BaseModel):
+    cash_total: int
+    deduct_cash: int
+    deduct_flowers: int
+    pay_amount: int
+    flower_balance: int
+    flower_rate: int
+
+
+class ShopConfigOut(BaseModel):
+    flower_rate: int
 
 
 class OrderOut(BaseModel):
@@ -304,6 +325,24 @@ class OrderOut(BaseModel):
     address: Address | None
     tracking_no: str | None
     created_at: datetime
+    # Cash orders (cents); all 0 / None for flower-only orders.
+    cash_total: int
+    deduct_cash: int
+    deduct_flowers: int
+    pay_amount: int
+    expire_at: datetime | None
+    paid_at: datetime | None
+
+
+class PayParams(BaseModel):
+    """Arguments for the mini program's wx.requestPayment; `mock` means show a fake pay dialog."""
+
+    timeStamp: str
+    nonceStr: str
+    package: str
+    signType: str
+    paySign: str
+    mock: bool
 
 
 # ---------- admin ----------
@@ -319,9 +358,72 @@ class EventAdminOut(EventOut):
     sort_order: int
 
 
+class PaymentOut(BaseModel):
+    kind: str
+    out_no: str
+    amount: int
+    status: str
+    wx_id: str | None
+    created_at: datetime
+    # WeChat reported this refund successful after it was marked refunded offline.
+    wechat_after_offline: bool = False
+
+
 class OrderAdminOut(OrderOut):
     user_id: int
     user_nickname: str
+    out_trade_no: str | None = None
+    transaction_id: str | None = None
+    payments: list[PaymentOut] = []
+    # Server-computed operator actions on a `refunding` order's latest refund.
+    refund_retryable: bool = False
+    refund_offline_allowed: bool = False
+
+
+class ProductAdminIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    subtitle: str = Field(default="", max_length=200)
+    reward_desc: str = Field(default="", max_length=200)
+    category: str = Field(default="", max_length=40)
+    kind: str = Field(default="goods", max_length=16)
+    price: int = Field(default=0, ge=0)
+    cash_price: int = Field(default=0, ge=0)
+    max_deduct_cash: int = Field(default=0, ge=0)
+    stock: int = Field(default=999, ge=0)
+    featured: bool = False
+    active: bool = True
+    sort_order: int = 0
+    image: str = Field(default="", max_length=500)
+
+
+class ProductAdminPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    subtitle: str | None = Field(default=None, max_length=200)
+    reward_desc: str | None = Field(default=None, max_length=200)
+    category: str | None = Field(default=None, max_length=40)
+    kind: str | None = Field(default=None, max_length=16)
+    price: int | None = Field(default=None, ge=0)
+    cash_price: int | None = Field(default=None, ge=0)
+    max_deduct_cash: int | None = Field(default=None, ge=0)
+    stock: int | None = Field(default=None, ge=0)
+    featured: bool | None = None
+    active: bool | None = None
+    sort_order: int | None = None
+    image: str | None = Field(default=None, max_length=500)
+
+
+class ProductAdminOut(ProductOut):
+    active: bool
+    sort_order: int
+    image: str
+
+
+class SettingsOut(BaseModel):
+    flower_rate: int
+
+
+class SettingsIn(BaseModel):
+    flower_rate: int
 
 
 class StatsOut(BaseModel):
@@ -331,6 +433,7 @@ class StatsOut(BaseModel):
     flowers_today: int  # sum of today's positive ledger rows
     likes_today: int  # valid likes made today
     risk_pending: int  # works flagged for review
+    refund_abnormal: int  # refunding orders whose latest refund failed, ended abnormal or is stuck
 
 
 class AdminAccountOut(BaseModel):
@@ -418,6 +521,12 @@ def _required_text(v: str) -> str:
     if not v:
         raise ValueError("不能为空")
     return v
+
+
+class RefundOfflineIn(BaseModel):
+    note: str = Field(max_length=200)
+
+    _note = field_validator("note")(_required_text)
 
 
 class FlowerRulesIn(BaseModel):

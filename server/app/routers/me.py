@@ -1,3 +1,4 @@
+import logging
 import uuid
 from typing import Annotated
 
@@ -25,7 +26,10 @@ from app.schemas import (
 )
 from app.services.checkins import checkin
 from app.services.flower_summary import flower_summary
+from app.services.payments import close_expired
 from app.services.presenters import aware, event_out, order_out, submission_out, user_out
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -107,7 +111,13 @@ def my_submissions(user: CurrentUser, db: DB) -> list[SubmissionOut]:
 
 @router.get("/orders", response_model=list[OrderOut])
 def my_orders(user: CurrentUser, db: DB) -> list[OrderOut]:
-    orders = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.id.desc())).unique().all()
+    uid = user.id
+    try:
+        close_expired(db, user_id=uid)  # backstop for the jobs timer
+    except Exception:
+        db.rollback()
+        log.exception("closing expired orders for user %s failed", uid)
+    orders = db.scalars(select(Order).where(Order.user_id == uid).order_by(Order.id.desc())).unique().all()
     return [order_out(o) for o in orders]
 
 
