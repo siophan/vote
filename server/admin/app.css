@@ -177,3 +177,17 @@ dialog .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6
   max-width: calc(100% - 32px);
 }
 .toast.err { background: var(--red); }
+
+/* ---------- flower points ---------- */
+.field-err { display: block; color: var(--red); font-size: 12px; margin-top: 2px; }
+.rules-form { display: grid; gap: 14px; }
+.rules-form fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 14px; margin: 0; }
+.rules-form legend { font-weight: 600; padding: 0 6px; }
+.rules-form .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.daygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; }
+.json { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12px; overflow-x: auto; margin: 6px 0 0; }
+.vote-end { display: grid; gap: 6px; }
+.risk-controls .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+dialog:has(.likes-dlg) { width: min(780px, calc(100% - 32px)); }
+@media (max-width: 560px) { .rules-form .grid2 { grid-template-columns: 1fr; } }
+.risk-controls .adjust { grid-template-columns: 1fr auto; }
