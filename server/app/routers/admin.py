@@ -19,6 +19,7 @@ from app.schemas import (
     OrderAdminOut,
     OrderOut,
     Page,
+    PaymentOut,
     ReviewIn,
     ShipIn,
     StatsOut,
@@ -33,7 +34,10 @@ from app.services.submissions import review_submission, update_feed_info
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
 
 SUBMISSION_STATUSES = {"pending", "approved", "rejected"}
-ORDER_STATUSES = {"pending_shipment", "shipped", "completed", "cancelled"}
+ORDER_STATUSES = {
+    "pending_shipment", "shipped", "completed", "cancelled",
+    "pending_payment", "closed", "refunding", "refunded",
+}
 USER_NOT_FOUND = "用户不存在"
 
 PG = Annotated[Pagination, Depends()]
@@ -122,7 +126,20 @@ def admin_patch_submission(submission_id: int, data: FeedPatch, db: DB) -> Submi
 
 
 def order_admin_out(o: Order) -> OrderAdminOut:
-    return OrderAdminOut(**order_out(o).model_dump(), user_id=o.user_id, user_nickname=o.user.nickname)
+    return OrderAdminOut(
+        **order_out(o).model_dump(),
+        user_id=o.user_id,
+        user_nickname=o.user.nickname,
+        out_trade_no=o.out_trade_no,
+        transaction_id=o.transaction_id,
+        payments=[
+            PaymentOut(
+                kind=p.kind, out_no=p.out_no, amount=p.amount, status=p.status, wx_id=p.wx_id,
+                created_at=aware(p.created_at),
+            )
+            for p in o.payments
+        ],
+    )
 
 
 @router.get("/orders", response_model=Page[OrderAdminOut])

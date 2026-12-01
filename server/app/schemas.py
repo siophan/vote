@@ -358,9 +358,67 @@ class EventAdminOut(EventOut):
     sort_order: int
 
 
+class PaymentOut(BaseModel):
+    kind: str
+    out_no: str
+    amount: int
+    status: str
+    wx_id: str | None
+    created_at: datetime
+
+
 class OrderAdminOut(OrderOut):
     user_id: int
     user_nickname: str
+    out_trade_no: str | None = None
+    transaction_id: str | None = None
+    payments: list[PaymentOut] = []
+
+
+class ProductAdminIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    subtitle: str = Field(default="", max_length=200)
+    reward_desc: str = Field(default="", max_length=200)
+    category: str = Field(default="", max_length=40)
+    kind: str = Field(default="goods", max_length=16)
+    price: int = Field(default=0, ge=0)
+    cash_price: int = Field(default=0, ge=0)
+    max_deduct_cash: int = Field(default=0, ge=0)
+    stock: int = Field(default=999, ge=0)
+    featured: bool = False
+    active: bool = True
+    sort_order: int = 0
+    image: str = Field(default="", max_length=500)
+
+
+class ProductAdminPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    subtitle: str | None = Field(default=None, max_length=200)
+    reward_desc: str | None = Field(default=None, max_length=200)
+    category: str | None = Field(default=None, max_length=40)
+    kind: str | None = Field(default=None, max_length=16)
+    price: int | None = Field(default=None, ge=0)
+    cash_price: int | None = Field(default=None, ge=0)
+    max_deduct_cash: int | None = Field(default=None, ge=0)
+    stock: int | None = Field(default=None, ge=0)
+    featured: bool | None = None
+    active: bool | None = None
+    sort_order: int | None = None
+    image: str | None = Field(default=None, max_length=500)
+
+
+class ProductAdminOut(ProductOut):
+    active: bool
+    sort_order: int
+    image: str
+
+
+class SettingsOut(BaseModel):
+    flower_rate: int
+
+
+class SettingsIn(BaseModel):
+    flower_rate: int
 
 
 class StatsOut(BaseModel):
