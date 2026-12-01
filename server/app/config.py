@@ -1,7 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from typing import Literal
+
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
@@ -27,6 +29,34 @@ class Settings(BaseSettings):
     ADMIN_TOKEN_EXPIRE_HOURS: int = 12
     # Comma separated list, or "*".
     CORS_ORIGINS: str = "*"
+
+    # off: cash products hidden, pay endpoints refuse. mock: local/tests only, never production.
+    WECHAT_PAY_MODE: Literal["off", "mock", "live"] = "off"
+    WECHAT_PAY_MCHID: str = ""
+    WECHAT_PAY_APIV3_KEY: str = ""
+    WECHAT_PAY_CERT_SERIAL: str = ""
+    WECHAT_PAY_PRIVATE_KEY_PATH: str = ""
+    WECHAT_PAY_PUBLIC_KEY_ID: str = ""
+    WECHAT_PAY_PUBLIC_KEY_PATH: str = ""
+    WECHAT_PAY_NOTIFY_BASE: str = ""
+    ORDER_PAY_TIMEOUT_MINUTES: int = 15
+
+    @model_validator(mode="after")
+    def _live_pay_needs_merchant_config(self) -> "Settings":
+        if self.WECHAT_PAY_MODE == "live":
+            required = (
+                "WECHAT_PAY_MCHID",
+                "WECHAT_PAY_APIV3_KEY",
+                "WECHAT_PAY_CERT_SERIAL",
+                "WECHAT_PAY_PRIVATE_KEY_PATH",
+                "WECHAT_PAY_PUBLIC_KEY_ID",
+                "WECHAT_PAY_PUBLIC_KEY_PATH",
+                "WECHAT_PAY_NOTIFY_BASE",
+            )
+            missing = [k for k in required if not getattr(self, k)]
+            if missing:
+                raise ValueError("WECHAT_PAY_MODE=live requires: " + ", ".join(missing))
+        return self
 
     @field_validator("ASSET_BASE_URL", "UPLOAD_BASE_URL")
     @classmethod

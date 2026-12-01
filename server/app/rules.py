@@ -47,6 +47,7 @@ REASON_TEXT = {
     "checkin": "每日打卡",
     "clawback": "奖励追回",
     "debt_repay": "抵扣欠款",
+    "cash_deduct": "现金抵扣",
 }
 
 ORDER_STATUS_TEXT = {
@@ -54,6 +55,10 @@ ORDER_STATUS_TEXT = {
     "shipped": "已发货",
     "completed": "已完成",
     "cancelled": "已取消",
+    "pending_payment": "待付款",
+    "closed": "已关闭",
+    "refunding": "退款中",
+    "refunded": "已退款",
 }
 
 GEO_LEVELS = 6
