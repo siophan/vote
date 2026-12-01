@@ -31,6 +31,8 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | 每日打卡 | +2（北京日每天一次） | `checkin` |
 | 商城兑换 | −price×qty | `redeem` |
 | 取消待发货订单 | +退回 | `refund` |
+| 现金抵扣 | −抵扣的小红花（现金商品下单时扣，见下） | `cash_deduct` |
+| 现金订单取消 / 超时关闭 / 退款 | +退回已抵扣的小红花 | `refund` |
 | 运营追回 / 抵扣欠款 | 见下 | `clawback` / `debt_repay` |
 
 - 点赞：免费，一人对一个作品只能点一次，不能给自己的作品点赞，只能点已通过审核、作者没被冻结、赛事 `voting_ends_at` 未到的作品。作品排名按 `like_count desc, id asc`，不封顶；冻结作者不进排名。已被作废的点赞用户自己不能重点。分享链接带 `from=<分享人 id>`，点赞请求的 `from_user_id` 用来给分享人发奖励（排除作者和点赞人自己、冻结账号）。
@@ -46,6 +48,12 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 - 投稿会自动报名该赛事。
 - 视频链接校验：必须是 `https`，host 为 `weixin.qq.com`、`*.weixin.qq.com`（含 `channels.weixin.qq.com`）或 `finder.video.qq.com`；否则 400，`detail = "请粘贴视频号视频链接（weixin.qq.com / channels.weixin.qq.com）"`。
 - 商品 `kind = goods` 需要收货地址，订单状态 `pending_shipment → shipped`；`kind = charity` 不需要地址，订单直接 `completed`。
+- 现金商城（设计见 `docs/superpowers/specs/2026-12-01-cash-mall-design.md`）：金额一律为「分」的整数。现金商品 `kind = goods`、`price = 0`、`cash_price > 0`、`0 <= max_deduct_cash < cash_price`（否则 400 `抵扣上限必须小于现金价`），每单数量固定 1（否则 400 `现金商品每单只能买 1 件`），必须有收货地址；商品名称不能重复（400 `商品名称已存在`）。纯小红花商品 `cash_price = 0`，流程不变。
+- 现金抵扣：汇率 `flower_rate` = 每 1 元抵多少朵小红花，默认 100，存 `app_settings`，后台可改，取值 1–10000（否则 400 `汇率需在 1–10000 之间`）。下单时勾选 `use_flowers`，抵扣现金 = `min(max_deduct_cash, 余额 × 100 ÷ 汇率)`，需要的小红花向上取整；实付 = `cash_price − 抵扣现金`。按下单时锁定的余额计价，不信任客户端之前的报价；汇率、抵扣额、实付都记在订单上，之后改汇率不影响已下的单。有欠款（`flower_debt`）的用户余额为 0，可以照常买现金商品、全额现金支付；冻结用户同样可以抵扣。欠款限制（400 `账户有待处理的小红花欠款`）只针对小红花兑换订单。
+- 现金订单状态：`pending_payment`（待付款）→ 支付成功 `pending_shipment` →（运营发货）`shipped`；待付款超时或用户取消 → `closed`（已关闭）。已付款订单取消或运营退款 → `refunding`（退款中）→ `refunded`（已退款）。下单即扣库存和抵扣的小红花；关闭和退款会退回库存（已发货之后的运营退款不退库存）和小红花，现金原路退回。同一用户对同一商品已有待付款订单时再下单返回 400 `你有一笔该商品的待付款订单，请先去支付或取消`；超时后支付返回 400 `订单已超时，请重新下单`。
+- 待付款超时 `ORDER_PAY_TIMEOUT_MINUTES`（默认 15 分钟）。关单由 `vote-jobs.timer`（systemd，每分钟一次）执行 `python -m app.jobs close-expired`；`off` 模式下什么也不做。关单前先向微信查单，已支付的按已付款处理，不会误关。
+- 退款异常：微信退款同步失败（`failed`）或最终异常 / 关闭（`abnormal`）时订单停在 `refunding`，运营在后台订单详情有两个出口：「重试退款」（`POST /admin/orders/{id}/refund/retry`，沿用原 `out_refund_no`，微信按同一笔处理，不会重复打款）和「标记线下已退」（`POST /admin/orders/{id}/refund/mark-offline`，备注必填，订单变 `refunded`，不再动小红花和库存）。两者只对 `failed` / `abnormal` 的退款有效，其余返回 400 `该订单不需要重试退款` / `该订单不需要标记线下退款`，因为仍在微信处理中的退款可能重复打款。已知缺口：退款长时间停在 `pending`（微信一直不回调）目前没有后台出口，留待最终评审处理。
+- 支付模式 `WECHAT_PAY_MODE`：`off`（默认）现金支付关闭，`/products` 不返回现金商品，现金下单 / 报价 / 支付返回 400 `现金支付暂未开通`；`mock` 本地开发和测试用，不调微信，`POST /orders/{id}/pay` 返回 `mock: true`，再调 `POST /pay/mock/{id}/succeed` 模拟支付成功，退款同步成功；`live` 走微信支付 v3，需要配齐商户配置，见下方「配置」。
 
 ## 种子数据
 
@@ -117,7 +125,13 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 { "id": 1, "product": Product, "quantity": 1, "total_price": 680,
   "status": "pending_shipment|shipped|completed|cancelled", "status_text": "待发货|已发货|已完成|已取消",
   "address": { "name": "", "phone": "", "province": "", "city": "", "district": "", "detail": "" } | null,
-  "tracking_no": null, "created_at": "…" }
+  "tracking_no": null, "created_at": "…",
+  // 现金订单字段（分）；小红花订单全为 0 / null
+  "cash_total": 0, "deduct_cash": 0, "deduct_flowers": 0, "pay_amount": 0, "expire_at": null, "paid_at": null }
+// 现金订单 status 另有：pending_payment 待付款 / closed 已关闭 / refunding 退款中 / refunded 已退款
+// Product 另有 cash_price（分，0 = 纯小红花商品）、max_deduct_cash（分，抵扣上限）
+// PayParams：{"timeStamp", "nonceStr", "package", "signType", "paySign", "mock": bool}，前五项直接传 wx.requestPayment，mock 为 true 时小程序弹模拟支付
+// Quote：{"cash_total", "deduct_cash", "deduct_flowers", "pay_amount", "flower_balance", "flower_rate"}
 ```
 
 ### 路由
@@ -150,13 +164,26 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | GET | `/products` | – | `?category=&featured=1` | `Product[]` |
 | POST | `/orders` | ✓ | `{"product_id", "quantity"?: 1, "address"?: {...}}` | `Order`；有欠款时 400 `账户有待处理的小红花欠款` |
 | GET | `/me/orders` | ✓ | – | `Order[]` |
-| POST | `/orders/{id}/cancel` | ✓ | – | `Order` |
+| POST | `/orders/{id}/cancel` | ✓ | – | `Order`；待付款现金单 → `closed`，待发货现金单 → 走退款 |
+| POST | `/orders/quote` | ✓ | `{"product_id", "use_flowers": bool}` | `Quote`（仅现金商品；支付未开通 400 `现金支付暂未开通`） |
+| POST | `/orders/{id}/pay` | ✓ | – | `PayParams`；同一订单 2 小时内复用 `prepay_id` |
+| POST | `/orders/{id}/sync` | ✓ | – | `Order`；向微信查单，把支付结果同步到订单（回调丢失时小程序主动调） |
+| GET | `/shop/config` | – | – | `{"flower_rate": n}` |
+| POST | `/pay/mock/{id}/succeed` | ✓ | – | 仅 `mock` 模式，其余 404；模拟支付成功，返回 `Order` |
+| POST | `/pay/wechat/notify` / `/pay/wechat/refund-notify` | 微信签名 | 微信回调 | 204；`off` 模式 404 |
 | GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数 |
 | GET | `/admin/submissions` | admin | `?status=pending&q=&page=` | `{"items": Submission[], "total"}` |
 | POST | `/admin/submissions/{id}/review` | admin | `{"action": "approve|reject", "reason"?, "finder_user_name"?, "feed_id"?, "feed_token"?}`（approve 须有 feed_token） | `Submission` |
 | PATCH | `/admin/submissions/{id}` | admin | 任意 `finder_user_name, feed_id, feed_token` | `Submission` |
 | GET | `/admin/orders` | admin | `?status=pending_shipment&page=` | `{"items": Order + {"user_id", "user_nickname"}[], "total"}` |
 | POST | `/admin/orders/{id}/ship` | admin | `{"tracking_no"?: "..."}` | `Order` |
+| POST | `/admin/orders/{id}/refund` | admin | – | `OrderAdmin`；已付款现金单（待发货 / 已发货 / 已完成）全额退款，待发货才退库存 |
+| POST | `/admin/orders/{id}/refund/retry` | admin | – | `OrderAdmin`；仅 `refunding` 且退款 `failed` / `abnormal` |
+| POST | `/admin/orders/{id}/refund/mark-offline` | admin | `{"note": "必填"}` | `OrderAdmin`；同上条件，订单变 `refunded` |
+| GET | `/admin/products` | admin | `?q=&page=` | `{"items": Product + {"active", "sort_order", "image"}[], "total"}` |
+| POST | `/admin/products` | admin | `name, subtitle, reward_desc, category, kind, price, cash_price, max_deduct_cash, stock, featured, active, sort_order, image` | 商品；校验见业务规则 |
+| PATCH | `/admin/products/{id}` | admin | 同上任意字段 | 商品 |
+| GET / PUT | `/admin/settings` | admin | PUT `{"flower_rate": 1–10000}` | `{"flower_rate": n}` |
 | GET | `/admin/events` | admin | `?q=&category=&featured=&page=` | `{"items": Event + {"featured", "sort_order"}[], "total"}` |
 | PATCH | `/admin/events/{id}` | admin | 任意 `heat, participant_count, like_count, voting_ends_at, reward_text, ai_allowed, ai_label, track, video_status, cover_url, featured`（`flower_count` 已改名 `like_count`；`voting_ends_at` 之后不能点赞，传 `null` 重新开放） | `Event + {"featured", "sort_order"}` |
 | GET | `/admin/users` | admin | `?q=`（昵称模糊或用户 ID）`&page=` | `{"items": User + {"openid"}[], "total"}` |
@@ -178,6 +205,8 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 ## 配置（后端环境变量，`server/.env`）
 
 `DATABASE_URL`（默认 `postgresql+psycopg://localhost/linghuali`）、`JWT_SECRET`、`WECHAT_APPID`、`WECHAT_SECRET`、`WECHAT_MOCK_LOGIN`（默认 true）、`ASSET_BASE_URL`（默认 `http://127.0.0.1:8001/static/assets/`）、`UPLOAD_BASE_URL`（默认 `http://127.0.0.1:8001/static/uploads/`）、`ADMIN_TOKEN_EXPIRE_HOURS`（默认 12）、`CORS_ORIGINS`。
+
+现金支付（详见 `server/README.md`）：`WECHAT_PAY_MODE`（`off` / `mock` / `live`，默认 `off`）、`WECHAT_PAY_MCHID`、`WECHAT_PAY_APIV3_KEY`、`WECHAT_PAY_CERT_SERIAL`、`WECHAT_PAY_PRIVATE_KEY_PATH`、`WECHAT_PAY_PUBLIC_KEY_ID`、`WECHAT_PAY_PUBLIC_KEY_PATH`、`WECHAT_PAY_NOTIFY_BASE`（`live` 时全部必填，缺任何一项后端启动即报错）、`ORDER_PAY_TIMEOUT_MINUTES`（默认 15）。
 
 ## 小程序配置
 

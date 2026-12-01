@@ -3,6 +3,10 @@
 Checks that every field the mini-program pages read is present. Requires a running
 server with WECHAT_MOCK_LOGIN=true. Creates throwaway users (random dev_openid).
 
+The cash mall section needs WECHAT_PAY_MODE=mock (skipped with a note in off mode or when
+/shop/config is missing); it creates a throwaway cash product through the admin API and takes it
+off the shelf again at the end.
+
 Needs an operator console account (create one: `uv run python -m app.admin_cli create <name>`).
 
 Usage: SMOKE_ADMIN_PASSWORD=... python3 scripts/smoke_api.py [--base http://127.0.0.1:8001/api/v1] [--admin-user NAME]
@@ -32,6 +36,7 @@ FIELDS = {
     "product": ["id", "name", "subtitle", "reward_desc", "category", "kind", "price", "image_url", "stock", "featured"],
     "order": ["id", "product", "quantity", "total_price", "status", "status_text", "address", "tracking_no",
               "created_at"],
+    "cash_order": ["cash_total", "deduct_cash", "deduct_flowers", "pay_amount", "expire_at", "paid_at"],
     "ranking": ["rank", "submission_id", "author_id", "title", "event_title", "author_nickname", "author_avatar_url", "city",
                 "like_count", "flower_count"],
     "like": ["already_liked", "like_count", "liker_bonus", "flower_balance"],
@@ -76,6 +81,64 @@ def login(base, tag):
     res = Client(base).call("POST", "/auth/login", {"code": "smoke", "dev_openid": openid})
     has_fields(res["user"], "user")
     return Client(base, res["token"]), res["user"]
+
+
+def probe(base, path):
+    """GET without recording a failure: (status, payload), or (None, None) when unreachable."""
+    try:
+        with urllib.request.urlopen(base + path) as res:
+            return res.status, json.loads(res.read() or b"null")
+    except urllib.error.HTTPError as err:
+        return err.code, None
+    except urllib.error.URLError:
+        return None, None
+
+
+def cash_mall(base, admin, anon):
+    status, shop = probe(base, "/shop/config")
+    if status != 200 or not isinstance(shop, dict) or "flower_rate" not in shop:
+        print(f"  skip /shop/config unavailable ({status}): cash mall section not run")
+        return
+    rate = shop["flower_rate"]
+    check(isinstance(rate, int) and 1 <= rate <= 10000, f"flower_rate {rate}")
+    # price 50.00 yuan, flowers may cover up to 10.00 yuan
+    cash_price, max_deduct = 5000, 1000
+    name = "smoke现金商品" + "".join(random.choices(string.ascii_lowercase, k=6))
+    created = admin.call("POST", "/admin/products", {
+        "name": name, "category": "暖心日用", "kind": "goods", "price": 0,
+        "cash_price": cash_price, "max_deduct_cash": max_deduct, "stock": 5})
+    product_id = created["id"]
+    try:
+        if not any(p["id"] == product_id for p in anon.call("GET", "/products")):
+            print("  skip cash product hidden from /products (WECHAT_PAY_MODE=off): cash mall section not run")
+            return
+        carl, carl_user = login(base, "carl")
+        address = {"name": "张桂香", "phone": "13800000000", "province": "浙江省", "city": "杭州市",
+                   "district": "西湖区", "detail": "翠苑一区 1 幢"}
+        flowers = 3 * rate  # worth 3.00 yuan
+        admin.call("POST", f"/admin/users/{carl_user['id']}/flowers", {"delta": flowers, "note": "smoke 现金抵扣"})
+        carl.call("POST", "/orders", {"product_id": product_id, "quantity": 2, "address": address}, expect=400)
+        carl.call("POST", "/orders", {"product_id": product_id}, expect=400)  # needs an address
+        quote = carl.call("POST", "/orders/quote", {"product_id": product_id, "use_flowers": True})
+        check(quote["deduct_cash"] == 300 and quote["deduct_flowers"] == flowers
+              and quote["pay_amount"] == cash_price - 300, f"quote {quote}")
+        order = carl.call("POST", "/orders", {"product_id": product_id, "address": address, "use_flowers": True})
+        has_fields(order, "order")
+        has_fields(order, "cash_order")
+        check(order["status"] == "pending_payment" and order["pay_amount"] == cash_price - 300, f"pending {order}")
+        check(carl.call("GET", "/me")["flower_balance"] == 0, "flowers deducted at order time")
+        carl.call("POST", "/orders", {"product_id": product_id, "address": address}, expect=400)  # one pending each
+        params = carl.call("POST", f"/orders/{order['id']}/pay")
+        check(params["mock"] is True, f"pay params are mock {params}")
+        paid = carl.call("POST", f"/pay/mock/{order['id']}/succeed")
+        check(paid["status"] == "pending_shipment" and paid["paid_at"], f"paid -> {paid['status']}")
+        cancelled = carl.call("POST", f"/orders/{order['id']}/cancel")
+        check(cancelled["status"] == "refunded", f"cancel refunds a paid order -> {cancelled['status']}")
+        check(carl.call("GET", "/me")["flower_balance"] == flowers, "flowers returned after refund")
+        reasons = {e["reason"] for e in carl.call("GET", "/flowers/ledger")["items"]}
+        check({"cash_deduct", "refund"} <= reasons, f"cash ledger reasons {sorted(reasons)}")
+    finally:
+        admin.call("PATCH", f"/admin/products/{product_id}", {"active": False})
 
 
 def main():
@@ -203,6 +266,9 @@ def main():
     order3 = alice.call("POST", "/orders", {"product_id": goods["id"], "address": address}, expect=400)  # price - 1 left
     check(len(alice.call("GET", "/me/orders")) == 2, "me/orders lists 2")
     shipped = admin.call("POST", f"/admin/orders/{order2['id']}/ship", {"tracking_no": "SF123"}, expect=400)
+
+    print("[cash mall]")
+    cash_mall(base, admin, anon)
 
     print("[admin console APIs]")
     stats = admin.call("GET", "/admin/stats")
