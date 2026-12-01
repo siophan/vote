@@ -35,12 +35,47 @@ function getLaunchFrom() {
   return launchFrom
 }
 
+const USER_ID_KEY = 'lhl_user_id'
+
+// 缓存自己的用户 id：老用户启动后还没有页面读到 /me 时，分享路径也能带 from
+function cacheUserId(id) {
+  const parsed = parseFrom(id)
+  if (!parsed) return
+  try {
+    wx.setStorageSync(USER_ID_KEY, parsed)
+  } catch (e) {}
+}
+
+function getCachedUserId() {
+  try {
+    return parseFrom(wx.getStorageSync(USER_ID_KEY))
+  } catch (e) {
+    return null
+  }
+}
+
+function clearCachedUserId() {
+  try {
+    wx.removeStorageSync(USER_ID_KEY)
+  } catch (e) {}
+}
+
 // 已登录时在路径后追加 from=<用户 id>
 function withFrom(path) {
   const app = typeof getApp === 'function' ? getApp() : null
   const user = app && app.globalData && app.globalData.user
-  if (!user || !user.id) return path
-  return path + (path.indexOf('?') === -1 ? '?' : '&') + 'from=' + user.id
+  const id = parseFrom(user && user.id) || getCachedUserId()
+  if (!id) return path
+  return path + (path.indexOf('?') === -1 ? '?' : '&') + 'from=' + id
 }
 
-module.exports = { parseFrom, fromQuery, captureLaunch, getLaunchFrom, withFrom }
+module.exports = {
+  parseFrom,
+  fromQuery,
+  captureLaunch,
+  getLaunchFrom,
+  withFrom,
+  cacheUserId,
+  getCachedUserId,
+  clearCachedUserId
+}

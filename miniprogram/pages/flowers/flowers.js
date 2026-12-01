@@ -21,8 +21,9 @@ function rulesParagraphs(rules) {
   if (rules.invite.inviter > 0 || rules.invite.invitee_first > 0) {
     out.push('转发邀请老朋友来拍视频，朋友第一次成功投稿，你能拿到邀请奖励；新朋友也有新人小红花礼包。')
   }
-  // 每 liker_every 次点赞得 liker_amount 朵，每天最多 liker_daily_cap 朵 => 每天可得奖励的点赞次数
-  const likeTimes = like.liker_amount > 0 ? Math.ceil(like.liker_daily_cap / like.liker_amount) * like.liker_every : 0
+  // 服务端：第 liker_every*k 次点赞发 liker_amount 朵，且 k*liker_amount <= liker_daily_cap，
+  // 所以每天能拿奖励的点赞止于第 liker_every*floor(cap/amount) 次
+  const likeTimes = like.liker_amount > 0 ? Math.floor(like.liker_daily_cap / like.liker_amount) * like.liker_every : 0
   out.push(
     likeTimes > 0
       ? `朋友帮你点赞，你拿小红花；你帮别人点赞，每天前 ${likeTimes} 次点赞也能拿小红花。`
@@ -30,7 +31,7 @@ function rulesParagraphs(rules) {
   )
   if (rules.share.amount > 0) out.push('把视频分享出去，有人通过你的链接点赞，还能额外拿分享小红花（一条视频有上限）。')
   if (rules.checkin.amount > 0) out.push('每天来小程序看一看，打卡也能领小红花。')
-  out.push('比赛期间，小红花用于赛道人气排名，赢证书和实物奖品；比赛结束后，小红花不会消失，可以在商城兑换好物、下单抵扣。')
+  out.push('比赛期间，点赞数决定赛道人气排名，赢证书和实物奖品；小红花不会消失，比赛结束后，小红花不会消失，可以在商城兑换好物、下单抵扣。')
   out.push('温馨提示：本大赛免费参赛，无强制消费；禁止刷赞、刷邀请、多号作弊，违规将扣除小红花并取消参赛资格。')
   return out
 }
@@ -67,7 +68,9 @@ Page({
   },
 
   load() {
-    return Promise.all([this.loadUser(), this.loadSummary(), this.loadRankings()])
+    // 当天首次打开时打卡还在路上：等它结束再读汇总，避免显示“今天还没打卡”
+    const checkin = getApp().checkinPromise || Promise.resolve()
+    return Promise.all([this.loadUser(), checkin.then(() => this.loadSummary()), this.loadRankings()])
   },
 
   loadSummary() {
@@ -76,7 +79,10 @@ Page({
       .then((summary) => {
         const streak = summary.streak
         let streakText = '今天投稿并通过审核，开始新的连续天数'
-        if (streak.days > 0) streakText = `已连续 ${streak.days} 天，明天投稿通过可得 ${streak.next_bonus} 朵`
+        if (streak.days > 0) {
+          const when = streak.today_counted ? '明天' : '今天'
+          streakText = `已连续 ${streak.days} 天，${when}投稿通过可得 ${streak.next_bonus} 朵`
+        }
         this.setData({ summary, streakText })
       })
       .catch((err) => ui.errorToast(err))

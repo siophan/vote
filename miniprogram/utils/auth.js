@@ -16,11 +16,13 @@ function clearToken() {
   try {
     wx.removeStorageSync(TOKEN_KEY)
   } catch (e) {}
+  share.clearCachedUserId()
 }
 
 function setUser(user) {
   const app = getApp()
   if (app && app.globalData) app.globalData.user = user
+  if (user) share.cacheUserId(user.id)
 }
 
 function wxLogin() {

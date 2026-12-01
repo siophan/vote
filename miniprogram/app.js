@@ -17,7 +17,13 @@ App({
     // 先暂存分享来源，登录时要带给后端
     share.captureLaunch(options)
     // wx.login 是静默登录，不打扰用户；失败时各页面请求会再次尝试
-    auth.ensureLogin().catch(() => {})
+    auth
+      .ensureLogin()
+      .then(() => {
+        // 老用户已有登录凭证但没缓存用户 id 时，补取一次，分享路径才带得上 from
+        if (!share.getCachedUserId()) return api.get('/me', null, { auth: true }).then((user) => auth.setUser(user))
+      })
+      .catch(() => {})
   },
 
   onShow(options) {
@@ -35,7 +41,7 @@ App({
     } catch (e) {}
     if (last === today || this._checkingIn) return
     this._checkingIn = true
-    api
+    this.checkinPromise = api
       .post('/me/checkin')
       .then((res) => {
         try {
@@ -47,6 +53,7 @@ App({
       .catch(() => {}) // 打卡失败不打扰用户，下次进入再试
       .then(() => {
         this._checkingIn = false
+        this.checkinPromise = null
       })
   }
 })
