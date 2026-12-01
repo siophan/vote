@@ -292,6 +292,26 @@ class ProductOut(BaseModel):
     image_url: str | None
     stock: int
     featured: bool
+    cash_price: int
+    max_deduct_cash: int
+
+
+class QuoteIn(BaseModel):
+    product_id: int
+    use_flowers: bool = True
+
+
+class QuoteOut(BaseModel):
+    cash_total: int
+    deduct_cash: int
+    deduct_flowers: int
+    pay_amount: int
+    flower_balance: int
+    flower_rate: int
+
+
+class ShopConfigOut(BaseModel):
+    flower_rate: int
 
 
 class OrderOut(BaseModel):

@@ -120,6 +120,8 @@ def product_out(p: Product) -> ProductOut:
         image_url=asset_url(p.image),
         stock=p.stock,
         featured=p.featured,
+        cash_price=p.cash_price,
+        max_deduct_cash=p.max_deduct_cash,
     )
 
 
