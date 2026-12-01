@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -227,13 +228,17 @@ def test_close_expired_marks_paid_abnormal_row_when_wechat_says_success(db, clie
     assert balance(client, h) == 800 and _stock(db, p.id) == 9
 
 
-def test_close_expired_abnormal_row_wrong_amount_stays_abnormal(db, client, monkeypatch):
+def test_close_expired_abnormal_row_wrong_amount_stays_abnormal(db, client, monkeypatch, caplog):
     _, _, o = _placed(client, db)
     _expire(db, o["id"])
     _abnormal(db, o["id"])
     out_trade_no = _order(db, o["id"]).out_trade_no
     _use(monkeypatch, FakePay({out_trade_no: TradeState("SUCCESS", "4200TXN", 1)}))
-    assert close_expired(db) == 0
+    for _ in range(2):  # every minute: a warning, never a fresh ERROR
+        caplog.clear()
+        assert close_expired(db) == 0
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert any("abnormal payment" in r.getMessage() for r in caplog.records)
     assert _order(db, o["id"]).status == "pending_payment"
     assert _pay_row(db, o["id"]).status == "abnormal"
 
@@ -263,6 +268,22 @@ def test_my_orders_lazy_close_is_capped(db, client, monkeypatch):
     statuses = {o["id"]: o["status"] for o in client.get(f"{API}/me/orders", headers=h).json()}
     assert statuses == {o1["id"]: "closed", o2["id"]: "pending_payment"}
     assert [c[0] for c in fake.calls] == ["query", "close"]
+
+
+def test_my_orders_lazy_close_skips_abnormal_order(db, client, monkeypatch):
+    p = cash_product(db)
+    p2 = cash_product(db, name="测试护膝")
+    h, o1 = _place(client, p)
+    r = client.post(f"{API}/orders", json={"product_id": p2.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    o2 = r.json()
+    _expire(db, o1["id"])
+    _expire(db, o2["id"])
+    _abnormal(db, o1["id"])  # the oldest one
+    fake = _use(monkeypatch, FakePay())
+    statuses = {o["id"]: o["status"] for o in client.get(f"{API}/me/orders", headers=h).json()}
+    assert statuses == {o1["id"]: "pending_payment", o2["id"]: "closed"}
+    o1_no = _order(db, o1["id"]).out_trade_no
+    assert all(no != o1_no for _, no in fake.calls)  # never queried on the page load
 
 
 def test_pay_expired_order(client, db):

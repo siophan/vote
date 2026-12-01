@@ -206,7 +206,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 
 `DATABASE_URL`（默认 `postgresql+psycopg://localhost/linghuali`）、`JWT_SECRET`、`WECHAT_APPID`、`WECHAT_SECRET`、`WECHAT_MOCK_LOGIN`（默认 true）、`ASSET_BASE_URL`（默认 `http://127.0.0.1:8001/static/assets/`）、`UPLOAD_BASE_URL`（默认 `http://127.0.0.1:8001/static/uploads/`）、`ADMIN_TOKEN_EXPIRE_HOURS`（默认 12）、`CORS_ORIGINS`。
 
-现金支付（详见 `server/README.md`）：`WECHAT_PAY_MODE`（`off` / `mock` / `live`，默认 `off`）、`WECHAT_PAY_MCHID`、`WECHAT_PAY_APIV3_KEY`、`WECHAT_PAY_CERT_SERIAL`、`WECHAT_PAY_PRIVATE_KEY_PATH`、`WECHAT_PAY_PUBLIC_KEY_ID`、`WECHAT_PAY_PUBLIC_KEY_PATH`、`WECHAT_PAY_NOTIFY_BASE`（`live` 时全部必填，缺任何一项或密钥文件读不到，后端启动即报错；`off` 下填齐则继续处理已有订单）、`ORDER_PAY_TIMEOUT_MINUTES`（默认 15）。
+现金支付（详见 `server/README.md`）：`WECHAT_PAY_MODE`（`off` / `mock` / `live`，默认 `off`）、`WECHAT_PAY_MCHID`、`WECHAT_PAY_APIV3_KEY`、`WECHAT_PAY_CERT_SERIAL`、`WECHAT_PAY_PRIVATE_KEY_PATH`、`WECHAT_PAY_PUBLIC_KEY_ID`、`WECHAT_PAY_PUBLIC_KEY_PATH`、`WECHAT_PAY_NOTIFY_BASE`（`live` 时全部必填，缺任何一项或密钥文件读不到，后端启动即报错；`off` 下填齐则继续处理已有订单，密钥坏了只记 ERROR 日志，不影响启动）、`ORDER_PAY_TIMEOUT_MINUTES`（默认 15）。
 
 ## 小程序配置
 
