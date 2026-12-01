@@ -81,6 +81,10 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
     order = lock_order(db, order_id)
     if order.user_id != user.id:
         raise not_found(ORDER_NOT_FOUND)
+    if order.status == "pending_payment":
+        from app.services.payments import cancel_unpaid  # payments imports this module
+
+        return cancel_unpaid(db, order)
     if order.status != "pending_shipment":
         raise bad_request("只有待发货的订单可以取消")
     locked = lock_user(db, user.id)
