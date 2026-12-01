@@ -44,7 +44,7 @@ PAID_STATUSES = frozenset({"pending_shipment", "shipped", "completed", "refundin
 REFUNDABLE_STATUSES = frozenset({"pending_shipment", "shipped", "completed"})
 NOT_REFUNDABLE = "只有已支付的现金订单可以退款"
 NOT_RETRYABLE = "该订单不需要重试退款"
-NOT_REFUNDING = "只有退款中的订单可以标记已线下退款"
+NOT_MARKABLE_OFFLINE = "该订单不需要标记线下退款"
 
 
 class PayAmountMismatch(Exception):
@@ -453,14 +453,15 @@ def retry_refund(db: Session, order_id: int) -> Order:
 
 def mark_refund_offline(db: Session, order_id: int, note: str) -> Order:
     """An operator refunded the order outside this system (merchant platform, offline).
-    Flowers and stock went back when the refund started; they are not touched again."""
+    Only for a refund that failed or ended abnormal: one still in flight on WeChat's side
+    could otherwise pay the customer twice. Flowers and stock went back when the refund
+    started; they are not touched again."""
     order = lock_order(db, order_id)
-    if order.status != "refunding":
-        raise bad_request(NOT_REFUNDING)
-    row = _latest_refund_row(db, order.id)
-    if row is not None:
-        row.status = "success"
-        row.notify_raw = {"offline": True, "note": note}
+    row = _latest_refund_row(db, order.id) if order.status == "refunding" else None
+    if row is None or row.status not in ("failed", "abnormal"):
+        raise bad_request(NOT_MARKABLE_OFFLINE)
+    row.status = "success"
+    row.notify_raw = {"offline": True, "note": note}
     order.status = "refunded"
     order.refunded_at = datetime.now(UTC)
     db.commit()

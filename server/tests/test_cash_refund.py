@@ -17,6 +17,7 @@ from tests.test_wechat_pay_client import APPID, MCHID, WRONG_KEY, _capture
 API = "/api/v1"
 REFUND_NOTIFY = f"{API}/pay/wechat/refund-notify"
 NOT_RETRYABLE = "该订单不需要重试退款"
+NOT_MARKABLE = "该订单不需要标记线下退款"
 
 
 def _uid(client, h) -> int:
@@ -229,6 +230,7 @@ def test_refund_payerror_then_retry(client, db, refund_error):
 def test_mark_offline(client, db, refund_error):
     p, h, o = _paid(client, db)
     assert _cancel(client, h, o["id"]).json()["status"] == "refunding"
+    assert [x.status for x in _rows(db, o["id"], "refund")] == ["failed"]
     assert balance(client, h) == 2300 and _stock(db, p.id) == 10
     r = _admin(client, o["id"], "refund/mark-offline", note="   ")
     assert r.status_code == 400
@@ -243,9 +245,37 @@ def test_mark_offline(client, db, refund_error):
     assert balance(client, h) == 2300 and _stock(db, p.id) == 10
     assert len(_refunds(db, _uid(client, h))) == 1
     assert _stats(client)["refund_abnormal"] == 0
-    # Only refunding orders can be marked.
+    # Already refunded: nothing to mark.
     r = _admin(client, o["id"], "refund/mark-offline", note="again")
-    assert r.status_code == 400
+    assert r.status_code == 400 and r.json()["detail"] == NOT_MARKABLE
+
+
+def test_mark_offline_abnormal(client, db, refund_processing):
+    _, h, o = _paid(client, db)
+    _cancel(client, h, o["id"])
+    [row] = _rows(db, o["id"], "refund")
+    on_refund_result(db, row.out_no, "ABNORMAL", None, {"refund_status": "ABNORMAL"})
+    r = _admin(client, o["id"], "refund/mark-offline", note="线下转账")
+    assert r.status_code == 200 and r.json()["status"] == "refunded", r.text
+    assert _rows(db, o["id"], "refund")[0].status == "success"
+
+
+def test_mark_offline_rejected_while_refund_in_flight(client, db, refund_processing):
+    p = cash_product(db)
+    _, paid = _paid(client, db, "user_a", p)[1:]
+    r = _admin(client, paid["id"], "refund/mark-offline", note="x")
+    assert r.status_code == 400 and r.json()["detail"] == NOT_MARKABLE
+    assert _order(db, paid["id"]).status == "pending_shipment"
+
+    _, h, o = _paid(client, db, "user_b", p)
+    assert _cancel(client, h, o["id"]).json()["status"] == "refunding"
+    r = _admin(client, o["id"], "refund/mark-offline", note="商户平台手工退款")
+    assert r.status_code == 400 and r.json()["detail"] == NOT_MARKABLE
+    order = _order(db, o["id"])
+    assert order.status == "refunding" and order.refunded_at is None
+    [row] = _rows(db, o["id"], "refund")
+    assert (row.status, row.notify_raw) == ("pending", None)
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 9  # user_a's order still holds one
 
 
 def test_retry_rejected_when_not_failed(client, db, refund_processing):
