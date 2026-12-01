@@ -150,6 +150,17 @@ def test_close_not_exist_closes_locally(db, client, monkeypatch):
     assert balance(client, h) == 2300 and _stock(db, p.id) == 10
 
 
+def test_close_already_closed_on_wechat_skips_close(db, client, monkeypatch):
+    """WeChat already reports CLOSED: don't close again (a repeat close may be rejected)."""
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    fake = _use(monkeypatch, FakePay(default="CLOSED", close_error=True))
+    assert close_expired(db) == 1
+    assert fake.calls == [("query", _order(db, o["id"]).out_trade_no)]
+    assert _order(db, o["id"]).status == "closed" and _pay_row(db, o["id"]).status == "closed"
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
 def test_close_pay_error_on_close_leaves_order(db, client, monkeypatch):
     p, h, o = _placed(client, db)
     _expire(db, o["id"])

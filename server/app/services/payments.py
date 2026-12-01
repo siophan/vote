@@ -237,8 +237,10 @@ def close_order(db: Session, order: Order, client: PayClient) -> Order:
     state = client.query(order.out_trade_no)
     if state.state == "SUCCESS":
         return mark_paid(db, order, state.transaction_id, state.amount, None)
-    # NOTPAY / CLOSED / NOT_EXIST (never prepaid) / ...: close on WeChat's side, then locally.
-    client.close(order.out_trade_no)
+    # NOTPAY / NOT_EXIST (never prepaid) / ...: close on WeChat's side, then locally.
+    # Already CLOSED there: a repeat close may be rejected, so only close locally.
+    if state.state != "CLOSED":
+        client.close(order.out_trade_no)
     order.status = "closed"
     order.closed_at = datetime.now(UTC)
     _pay_row(db, order).status = "closed"
