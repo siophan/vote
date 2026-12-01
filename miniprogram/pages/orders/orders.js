@@ -1,7 +1,7 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
-const { payOrder } = require('../../utils/pay')
+const { payOrder, paidText } = require('../../utils/pay')
 
 const TONES = {
   pending_payment: 'wait',
@@ -125,7 +125,7 @@ Page({
     if (!order) return
     this.setData({ payingId: id })
     payOrder(id, format.yuan(order.pay_amount))
-      .then(() => ui.toast('支付成功'))
+      .then((paid) => ui.toast(paidText(paid)))
       .catch((err) => {
         if (err && err.cancelled) ui.toast('订单已保留，可稍后继续支付')
         else ui.errorToast(err)

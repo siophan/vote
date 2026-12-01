@@ -44,6 +44,7 @@ function mockPay(orderId, payAmountText) {
 
 /**
  * 为已创建的待付款订单发起支付，成功时 resolve 最新订单。
+ * 微信支付成功后，后端可能还没确认到账（订单仍是 pending_payment），用 paidText 取提示文案。
  * 用户取消时 reject 的 Error 带 cancelled = true（message 为空）。
  */
 function payOrder(orderId, payAmountText) {
@@ -53,4 +54,8 @@ function payOrder(orderId, payAmountText) {
   })
 }
 
-module.exports = { payOrder }
+function paidText(order) {
+  return order && order.status === 'pending_payment' ? '支付结果确认中，请稍后查看订单' : '支付成功'
+}
+
+module.exports = { payOrder, paidText }

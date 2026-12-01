@@ -41,9 +41,21 @@ def _fail(status: int, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"code": "FAIL", "message": message})
 
 
-def _handle_notify(db: Session, headers, body: bytes) -> Response:
+def _client(db: Session) -> pay.PayClient | None:
     try:
-        resource = pay.pay_client_for(db).parse_notify(headers, body)
+        return pay.pay_client_for(db)
+    except Exception:
+        log.exception("wechat pay client unavailable")
+        db.rollback()
+        return None
+
+
+def _handle_notify(db: Session, headers, body: bytes) -> Response:
+    client = _client(db)
+    if client is None:
+        return _fail(500, "系统错误")
+    try:
+        resource = client.parse_notify(headers, body)
     except NotifyError as exc:
         log.warning("wechat pay notify rejected: %s", exc)
         return _fail(401, "签名错误")
@@ -76,15 +88,18 @@ def _handle_notify(db: Session, headers, body: bytes) -> Response:
 
 @router.post("/pay/wechat/notify")
 async def wechat_notify(request: Request, db: DB) -> Response:
-    if get_settings().WECHAT_PAY_MODE == "off":
+    if not pay.pay_available():  # off without merchant config
         raise not_found("接口不存在")
     body = await request.body()
     return await run_in_threadpool(_handle_notify, db, request.headers, body)
 
 
 def _handle_refund_notify(db: Session, headers, body: bytes) -> Response:
+    client = _client(db)
+    if client is None:
+        return _fail(500, "系统错误")
     try:
-        resource = pay.pay_client_for(db).parse_notify(headers, body)
+        resource = client.parse_notify(headers, body)
     except NotifyError as exc:
         log.warning("wechat refund notify rejected: %s", exc)
         return _fail(401, "签名错误")
@@ -104,7 +119,7 @@ def _handle_refund_notify(db: Session, headers, body: bytes) -> Response:
 
 @router.post("/pay/wechat/refund-notify")
 async def wechat_refund_notify(request: Request, db: DB) -> Response:
-    if get_settings().WECHAT_PAY_MODE == "off":
+    if not pay.pay_available():  # off without merchant config
         raise not_found("接口不存在")
     body = await request.body()
     return await run_in_threadpool(_handle_refund_notify, db, request.headers, body)

@@ -2,7 +2,7 @@ const api = require('../../utils/request')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
-const { payOrder } = require('../../utils/pay')
+const { payOrder, paidText } = require('../../utils/pay')
 
 const PAY_OFF = '现金支付暂未开通'
 
@@ -101,9 +101,9 @@ Page({
         order = created
         return payOrder(created.id, format.yuan(created.pay_amount))
       })
-      .then(() => {
+      .then((paid) => {
         this.setData({ submitting: false })
-        ui.toast('支付成功')
+        ui.toast(paidText(paid))
         wx.redirectTo({ url: '/pages/orders/orders' })
       })
       .catch((err) => {

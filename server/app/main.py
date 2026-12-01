@@ -1,17 +1,26 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import ADMIN_DIR, ASSETS_DIR, STATIC_DIR, UPLOADS_DIR, get_settings
 from app.errors import install_error_handlers
+from app.pay import check_live_client
 from app.routers import admin, admin_accounts, admin_flowers, admin_shop, auth, events, me, pay, shop, submissions
 
 API_PREFIX = "/api/v1"
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    check_live_client()  # a broken WeChat Pay config stops startup, not every pay request
+    yield
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title="龄花里 API", version="0.1.0")
+    app = FastAPI(title="龄花里 API", version="0.1.0", lifespan=lifespan)
 
     origins = settings.cors_origins
     app.add_middleware(

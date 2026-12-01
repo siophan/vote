@@ -194,19 +194,75 @@ def test_close_expired_continues_after_failure(db, client, monkeypatch):
     assert _stock(db, p.id) == 9
 
 
+def _abnormal(db, order_id):
+    row = _pay_row(db, order_id)
+    row.status = "abnormal"
+    db.commit()
+
+
 def test_close_expired_skips_abnormal_pay_row(db, client, monkeypatch):
     p, h, o = _placed(client, db)
     _expire(db, o["id"])
-    row = _pay_row(db, o["id"])
-    row.status = "abnormal"
-    db.commit()
-    fake = _use(monkeypatch, FakePay(default="SUCCESS"))
+    _abnormal(db, o["id"])
+    fake = _use(monkeypatch, FakePay(default="NOTPAY"))
     assert close_expired(db) == 0
-    assert fake.calls == []
+    assert [c[0] for c in fake.calls] == ["query"]  # asked, never closed
     order = _order(db, o["id"])
     assert order.status == "pending_payment" and order.paid_at is None
     assert balance(client, h) == 800 and _stock(db, p.id) == 9
     assert _pay_row(db, o["id"]).status == "abnormal"
+
+
+def test_close_expired_marks_paid_abnormal_row_when_wechat_says_success(db, client, monkeypatch):
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    _abnormal(db, o["id"])
+    out_trade_no = _order(db, o["id"]).out_trade_no
+    fake = _use(monkeypatch, FakePay({out_trade_no: TradeState("SUCCESS", "4200TXN", o["pay_amount"])}))
+    assert close_expired(db) == 0
+    assert [c[0] for c in fake.calls] == ["query"]
+    order = _order(db, o["id"])
+    assert order.status == "pending_shipment" and order.transaction_id == "4200TXN"
+    assert _pay_row(db, o["id"]).status == "success"
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+
+
+def test_close_expired_abnormal_row_wrong_amount_stays_abnormal(db, client, monkeypatch):
+    _, _, o = _placed(client, db)
+    _expire(db, o["id"])
+    _abnormal(db, o["id"])
+    out_trade_no = _order(db, o["id"]).out_trade_no
+    _use(monkeypatch, FakePay({out_trade_no: TradeState("SUCCESS", "4200TXN", 1)}))
+    assert close_expired(db) == 0
+    assert _order(db, o["id"]).status == "pending_payment"
+    assert _pay_row(db, o["id"]).status == "abnormal"
+
+
+def test_close_expired_max_orders(db, client, monkeypatch):
+    p = cash_product(db)
+    _, o1 = _place(client, p, openid="user_a")
+    _, o2 = _place(client, p, openid="user_b")
+    _expire(db, o1["id"])
+    _expire(db, o2["id"])
+    _use(monkeypatch, FakePay())
+    assert close_expired(db, max_orders=1) == 1
+    assert _order(db, o1["id"]).status == "closed"  # oldest first
+    assert _order(db, o2["id"]).status == "pending_payment"
+    assert close_expired(db) == 1
+
+
+def test_my_orders_lazy_close_is_capped(db, client, monkeypatch):
+    p = cash_product(db)
+    p2 = cash_product(db, name="测试护膝")
+    h, o1 = _place(client, p)
+    r = client.post(f"{API}/orders", json={"product_id": p2.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    o2 = r.json()
+    _expire(db, o1["id"])
+    _expire(db, o2["id"])
+    fake = _use(monkeypatch, FakePay())
+    statuses = {o["id"]: o["status"] for o in client.get(f"{API}/me/orders", headers=h).json()}
+    assert statuses == {o1["id"]: "closed", o2["id"]: "pending_payment"}
+    assert [c[0] for c in fake.calls] == ["query", "close"]
 
 
 def test_pay_expired_order(client, db):
@@ -293,6 +349,13 @@ def test_jobs_cli(db, client, session_factory, capsys, monkeypatch):
     assert jobs.main(["close-expired"]) == 0
     assert capsys.readouterr().out.strip() == "closed 1 orders"
     assert _order(db, o["id"]).status == "closed" and _stock(db, p.id) == 10
+
+
+def test_jobs_cli_quiet_when_nothing_closed(db, client, session_factory, capsys, monkeypatch):
+    _placed(client, db)  # not expired
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    assert jobs.main(["close-expired"]) == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_jobs_cli_off_mode(db, client, session_factory, capsys, monkeypatch):

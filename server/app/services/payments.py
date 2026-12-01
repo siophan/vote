@@ -297,17 +297,22 @@ def cancel_unpaid(db: Session, order: Order) -> Order:
     return order
 
 
-def close_expired(db: Session, *, user_id: int | None = None) -> int:
-    """Close the expired `pending_payment` orders (only `user_id`'s when given); returns how
-    many were closed. One transaction per order: a failing order is rolled back and logged,
-    and the rest still run. Orders whose pay row is `abnormal` are left for an operator."""
-    if get_settings().WECHAT_PAY_MODE == "off":
+def close_expired(db: Session, *, user_id: int | None = None, max_orders: int | None = None) -> int:
+    """Close the expired `pending_payment` orders (only `user_id`'s when given, oldest first,
+    at most `max_orders`); returns how many were closed. One transaction per order: a failing
+    order is rolled back and logged, and the rest still run. An order whose pay row is
+    `abnormal` is never closed (left for an operator), but WeChat is still asked about it and
+    it is marked paid if WeChat says so with the right amount."""
+    if not pay.pay_available():
         return 0
     now = datetime.now(UTC)
     stmt = select(Order.id).where(Order.status == "pending_payment", Order.expire_at <= now)
     if user_id is not None:
         stmt = stmt.where(Order.user_id == user_id)
-    order_ids = db.scalars(stmt.order_by(Order.id)).all()
+    stmt = stmt.order_by(Order.id)
+    if max_orders is not None:
+        stmt = stmt.limit(max_orders)
+    order_ids = db.scalars(stmt).all()
     if not order_ids:
         return 0
     client = pay.pay_client_for(db)
@@ -319,10 +324,7 @@ def close_expired(db: Session, *, user_id: int | None = None) -> int:
                 db.rollback()
                 continue
             if _pay_row(db, order).status == "abnormal":
-                log.warning(
-                    "expired order %s (%s) has an abnormal payment; not closing", order.id, order.out_trade_no
-                )
-                db.rollback()
+                _reconcile_abnormal(db, order, client)
                 continue
             if close_order(db, order, client).status == "closed":
                 closed += 1
@@ -332,6 +334,18 @@ def close_expired(db: Session, *, user_id: int | None = None) -> int:
             log.exception("closing expired order %s failed", order_id)
             db.rollback()
     return closed
+
+
+def _reconcile_abnormal(db: Session, order: Order, client: PayClient) -> None:
+    """An expired order whose pay row is `abnormal` (e.g. after a foreign-merchant notify):
+    mark it paid if WeChat says it is (mark_paid may raise PayAmountMismatch), otherwise
+    leave it for an operator. The caller holds the order lock."""
+    state = client.query(order.out_trade_no)
+    if state.state == "SUCCESS":
+        mark_paid(db, order, state.transaction_id, state.amount, None)
+        return
+    log.warning("expired order %s (%s) has an abnormal payment; not closing", order.id, order.out_trade_no)
+    db.rollback()
 
 
 # ---------- refunds ----------

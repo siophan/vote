@@ -2,14 +2,14 @@
 
     python -m app.jobs close-expired     close unpaid cash orders past expire_at
 
-Does nothing while WECHAT_PAY_MODE=off.
+Does nothing while no pay client is available (off mode without merchant config).
 """
 
 import argparse
 import logging
 import sys
 
-from app.config import get_settings
+from app import pay
 from app.db import SessionLocal
 from app.services.payments import close_expired
 
@@ -20,11 +20,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("close-expired", help="关闭已超时的待付款订单，退回小红花和库存")
     ap.parse_args(argv)
 
-    if get_settings().WECHAT_PAY_MODE == "off":
+    if not pay.pay_available():
         return 0
     with SessionLocal() as db:
         closed = close_expired(db)
-    print(f"closed {closed} orders")
+    if closed:  # runs every minute; stay quiet in the journal otherwise
+        print(f"closed {closed} orders")
     return 0
 
 
