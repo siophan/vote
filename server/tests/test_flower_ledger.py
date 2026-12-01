@@ -1,4 +1,6 @@
+import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.models import FlowerLedger, User
 from app.services import flowers
@@ -58,6 +60,17 @@ def test_award_conflict_keeps_outer_txn(db, monkeypatch):
     assert u.flower_balance == 4 and u.growth_value == 0
     assert [e.idem_key for e in _entries(db, u.id)] == ["dup"]
     assert db.get(User, other.id).flower_balance == 7
+
+
+def test_award_other_integrity_error_propagates(db):
+    # rule_version_id 9999 does not exist: an FK failure (SQLite has
+    # foreign_keys=ON in conftest), not an idem_key conflict.
+    u = _user(db)
+    with pytest.raises(IntegrityError):
+        award(db, u, 5, "checkin", idem_key="fk-bad", ref_type="user", ref_id=u.id, rule_version_id=9999)
+    db.rollback()
+    assert find_award(db, "fk-bad") is None
+    assert db.get(User, u.id).flower_balance == 0
 
 
 def test_claw_back_full_and_debt(db):

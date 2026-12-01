@@ -49,7 +49,11 @@ def award(
                 idem_key=idem_key, rule_version_id=rule_version_id,
             )
     except IntegrityError:
-        return None
+        # Only a lost race on idem_key counts as "already awarded"; any other
+        # integrity failure (bad FK, CHECK) is a bug and must surface.
+        if db.scalar(select(FlowerLedger.id).where(FlowerLedger.idem_key == idem_key)) is not None:
+            return None
+        raise
 
 
 def claw_back(db: Session, entry: FlowerLedger, note: str) -> int:
