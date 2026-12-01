@@ -1,0 +1,68 @@
+"""Payment clients (WeChat Pay v3 live client and the mock client).
+
+Callers must do ``from app import pay`` and call ``pay.pay_client_for(db)``
+(tests monkeypatch that attribute to inject a client).
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from functools import lru_cache
+from typing import TYPE_CHECKING, Protocol
+
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.errors import bad_request
+
+if TYPE_CHECKING:
+    from app.pay.wechat import WechatPayClient
+
+
+class PayError(Exception):
+    """A pay API call failed: network error, non-2xx, or an unverifiable response."""
+
+
+class NotifyError(Exception):
+    """A callback failed signature verification or decryption."""
+
+
+@dataclass
+class TradeState:
+    state: str  # WeChat trade_state: SUCCESS / NOTPAY / CLOSED / REFUND / ...
+    transaction_id: str | None
+    amount: int | None  # cents
+
+
+class PayClient(Protocol):
+    def prepay(
+        self, out_trade_no: str, description: str, amount: int, openid: str, time_expire: datetime
+    ) -> str: ...
+
+    def pay_params(self, prepay_id: str) -> dict: ...
+
+    def query(self, out_trade_no: str) -> TradeState: ...
+
+    def close(self, out_trade_no: str) -> None: ...
+
+    def refund(self, out_trade_no: str, out_refund_no: str, amount: int) -> str: ...
+
+    def parse_notify(self, headers: Mapping[str, str], body: bytes) -> dict: ...
+
+
+@lru_cache
+def _live_client() -> "WechatPayClient":
+    from app.pay.wechat import WechatPayClient
+
+    return WechatPayClient.from_settings()
+
+
+def pay_client_for(db: Session) -> PayClient:
+    mode = get_settings().WECHAT_PAY_MODE
+    if mode == "mock":
+        from app.pay.mock import MockPayClient
+
+        return MockPayClient(db)
+    if mode == "live":
+        return _live_client()
+    raise bad_request("现金支付暂未开通")
