@@ -41,6 +41,10 @@ class _SignatureError(Exception):
     pass
 
 
+def _order_not_exist(exc: PayError) -> bool:
+    return exc.status_code == 404 and exc.code == "ORDER_NOT_EXIST"
+
+
 class WechatPayClient:
     def __init__(
         self,
@@ -152,14 +156,18 @@ class WechatPayClient:
         except httpx.HTTPError as exc:
             raise PayError(f"{method} {url_path}: network error {type(exc).__name__}") from exc
         if not resp.is_success:
-            code = message = ""
+            code = message = None
             try:
                 err = resp.json()
-                code, message = err.get("code", ""), err.get("message", "")
             except ValueError:
-                pass
-            detail = f"HTTP {resp.status_code} {code} {message}".rstrip()
-            raise PayError(f"{method} {url_path}: {detail}")
+                err = None
+            if isinstance(err, dict):
+                code = err.get("code") if isinstance(err.get("code"), str) else None
+                message = err.get("message") if isinstance(err.get("message"), str) else None
+            detail = f"HTTP {resp.status_code} {code or ''} {message or ''}".rstrip()
+            raise PayError(
+                f"{method} {url_path}: {detail}", status_code=resp.status_code, code=code
+            )
         try:
             self._verify(resp.headers, resp.content)
         except _SignatureError as exc:
@@ -167,9 +175,12 @@ class WechatPayClient:
         if not resp.content:
             return None
         try:
-            return resp.json()
+            data = resp.json()
         except ValueError as exc:
             raise PayError(f"{method} {url_path}: response is not JSON") from exc
+        if not isinstance(data, dict):
+            raise PayError(f"{method} {url_path}: response is not a JSON object")
+        return data
 
     # ---- API ----
 
@@ -210,26 +221,38 @@ class WechatPayClient:
         }
 
     def query(self, out_trade_no: str) -> TradeState:
-        data = self._request(
-            "GET",
-            f"/v3/pay/transactions/out-trade-no/{quote(out_trade_no, safe='')}"
-            f"?mchid={quote(self.mchid, safe='')}",
-        ) or {}
+        """Trade state; NOT_EXIST when WeChat has never seen the order (never prepaid)."""
+        try:
+            data = self._request(
+                "GET",
+                f"/v3/pay/transactions/out-trade-no/{quote(out_trade_no, safe='')}"
+                f"?mchid={quote(self.mchid, safe='')}",
+            ) or {}
+        except PayError as exc:
+            if _order_not_exist(exc):
+                return TradeState(state="NOT_EXIST", transaction_id=None, amount=None)
+            raise
         state = data.get("trade_state")
         if not state:
             raise PayError("query: no trade_state in response")
+        amount = data.get("amount")
         return TradeState(
             state=state,
             transaction_id=data.get("transaction_id") or None,
-            amount=(data.get("amount") or {}).get("total"),
+            amount=amount.get("total") if isinstance(amount, dict) else None,
         )
 
     def close(self, out_trade_no: str) -> None:
-        self._request(
-            "POST",
-            f"/v3/pay/transactions/out-trade-no/{quote(out_trade_no, safe='')}/close",
-            {"mchid": self.mchid},
-        )
+        """Close an unpaid order; a no-op when WeChat has never seen it."""
+        try:
+            self._request(
+                "POST",
+                f"/v3/pay/transactions/out-trade-no/{quote(out_trade_no, safe='')}/close",
+                {"mchid": self.mchid},
+            )
+        except PayError as exc:
+            if not _order_not_exist(exc):
+                raise
 
     def refund(self, out_trade_no: str, out_refund_no: str, amount: int) -> str:
         """Full refund of `amount` cents; returns SUCCESS or PROCESSING."""

@@ -56,9 +56,9 @@ def _signed_headers(body: bytes, key=PLATFORM_KEY, serial=PUBKEY_ID, ts: int | N
     }
 
 
-def _response(status: int, data: dict | None, key=PLATFORM_KEY) -> httpx.Response:
+def _response(status: int, data, key=PLATFORM_KEY, ts: int | None = None) -> httpx.Response:
     body = json.dumps(data).encode() if data is not None else b""
-    return httpx.Response(status, content=body, headers=_signed_headers(body, key=key))
+    return httpx.Response(status, content=body, headers=_signed_headers(body, key=key, ts=ts))
 
 
 def _client(handler) -> WechatPayClient:
@@ -299,6 +299,66 @@ def test_http_error_raises_payerror():
 
     with pytest.raises(PayError):
         _client(boom).close("CM1")
+
+
+def _reply(status: int, data, ts: int | None = None) -> WechatPayClient:
+    return _client(lambda request: _response(status, data, ts=ts))
+
+
+NOT_EXIST = {"code": "ORDER_NOT_EXIST", "message": "订单不存在"}
+
+
+def test_query_order_not_exist():
+    assert _reply(404, NOT_EXIST).query("CM1") == TradeState("NOT_EXIST", None, None)
+
+
+def test_query_other_errors_carry_status_and_code():
+    with pytest.raises(PayError) as e:
+        _reply(404, {"code": "RESOURCE_NOT_EXISTS", "message": "x"}).query("CM1")
+    assert (e.value.status_code, e.value.code) == (404, "RESOURCE_NOT_EXISTS")
+    with pytest.raises(PayError) as e:
+        _reply(500, {"code": "SYSTEM_ERROR", "message": "系统错误"}).query("CM1")
+    assert (e.value.status_code, e.value.code) == (500, "SYSTEM_ERROR")
+    with pytest.raises(PayError) as e:
+        _reply(404, None).query("CM1")  # 404 without a WeChat error body
+    assert (e.value.status_code, e.value.code) == (404, None)
+
+
+def test_close_order_not_exist_is_noop():
+    assert _reply(404, NOT_EXIST).close("CM1") is None
+    with pytest.raises(PayError) as e:
+        _reply(400, {"code": "ORDERPAID", "message": "订单已支付"}).close("CM1")
+    assert (e.value.status_code, e.value.code) == (400, "ORDERPAID")
+
+
+@pytest.mark.parametrize("data", [["a"], "text", 3])
+def test_non_object_bodies_raise_payerror(data):
+    with pytest.raises(PayError) as e:
+        _reply(500, data).query("CM1")
+    assert e.value.status_code == 500 and e.value.code is None
+    with pytest.raises(PayError):
+        _reply(200, data).query("CM1")
+    with pytest.raises(PayError):
+        _reply(200, data).refund("CM1", "RF1", 1)
+
+
+def test_null_success_body_raises_payerror():
+    def handler(request):
+        body = b"null"
+        return httpx.Response(200, content=body, headers=_signed_headers(body))
+
+    with pytest.raises(PayError):
+        _prepay(_client(handler))
+
+
+def test_query_non_object_amount():
+    state = _reply(200, {"trade_state": "NOTPAY", "amount": [1]}).query("CM1")
+    assert state == TradeState("NOTPAY", None, None)
+
+
+def test_response_stale_timestamp_rejected():
+    with pytest.raises(PayError):
+        _prepay(_reply(200, {"prepay_id": "wx123"}, ts=int(time.time()) - 360))
 
 
 # ---- mock client & factory ----

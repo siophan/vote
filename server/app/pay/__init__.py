@@ -20,7 +20,14 @@ if TYPE_CHECKING:
 
 
 class PayError(Exception):
-    """A pay API call failed: network error, non-2xx, or an unverifiable response."""
+    """A pay API call failed: network error, non-2xx, or an unverifiable response.
+
+    For non-2xx responses `status_code` and WeChat's error `code` are set."""
+
+    def __init__(self, message: str, status_code: int | None = None, code: str | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
 
 
 class NotifyError(Exception):
@@ -29,7 +36,9 @@ class NotifyError(Exception):
 
 @dataclass
 class TradeState:
-    state: str  # WeChat trade_state: SUCCESS / NOTPAY / CLOSED / REFUND / ...
+    # WeChat trade_state: SUCCESS / NOTPAY / CLOSED / REFUND / ..., or NOT_EXIST when
+    # WeChat has no such order (404 ORDER_NOT_EXIST: it was never prepaid).
+    state: str
     transaction_id: str | None
     amount: int | None  # cents
 
