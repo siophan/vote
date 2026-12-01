@@ -104,7 +104,7 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
     # 3. (resolved before the insert, since it is stored on the like row;
     # a plain read, so the order has no observable effect)
     sharer_id = _sharer_id(db, from_user_id, user.id, sub.user_id)
-    day = china_day()
+    day = china_day(now)
     # 2. insert-ignore: (user_id, submission_id) is unique
     like_id = db.execute(
         insert_ignore(db, Like)

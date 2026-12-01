@@ -21,7 +21,7 @@ def _checkin(client, h):
 
 def _set_day(monkeypatch, day: date):
     for mod in ("checkins", "flower_summary", "likes", "submissions"):
-        monkeypatch.setattr(f"app.services.{mod}.china_day", lambda: day)
+        monkeypatch.setattr(f"app.services.{mod}.china_day", lambda now=None: day)
 
 
 def _checkin_rows(db, uid):
@@ -74,7 +74,7 @@ def test_summary_shape_and_values(client, monkeypatch):
     assert fresh == {
         "balance": 0, "debt": 0,
         "today": {"checked_in": False, "uploads_rewarded": 0, "upload_limit": 3, "liker_flowers": 0, "liker_cap": 5},
-        "streak": {"days": 0, "cycle_day": 0, "next_bonus": 0},
+        "streak": {"days": 0, "cycle_day": 0, "next_bonus": 0, "today_counted": False},
         "invites": {"pending": 0, "rewarded": 0},
     }
     _checkin(client, h)
@@ -86,8 +86,22 @@ def test_summary_shape_and_values(client, monkeypatch):
     assert s["today"] == {
         "checked_in": True, "uploads_rewarded": 1, "upload_limit": 3, "liker_flowers": 2, "liker_cap": 5,
     }
-    assert s["streak"] == {"days": 1, "cycle_day": 1, "next_bonus": 3}
+    assert s["streak"] == {"days": 1, "cycle_day": 1, "next_bonus": 3, "today_counted": True}
     assert s["balance"] == 2 + 10 + 2 and s["debt"] == 0
+
+
+def test_summary_streak_last_day_yesterday(client, monkeypatch):
+    today = china_day()
+    h = login(client, "streaker")
+    _set_day(monkeypatch, today - timedelta(days=1))
+    approve(client, submit(client, h, event_id=1).json()["id"])
+    _set_day(monkeypatch, today)
+    s = client.get("/api/v1/me/flowers/summary", headers=h).json()["streak"]
+    # yesterday counted, today not yet: today's upload is position 2 (worth 3)
+    assert s == {"days": 1, "cycle_day": 1, "next_bonus": 3, "today_counted": False}
+    approve(client, submit(client, h, event_id=2).json()["id"])
+    s = client.get("/api/v1/me/flowers/summary", headers=h).json()["streak"]
+    assert s == {"days": 2, "cycle_day": 2, "next_bonus": 5, "today_counted": True}
 
 
 def test_my_invitations(client):
@@ -121,6 +135,8 @@ def test_public_rules(client):
     body = r.json()
     assert body["version"] == 1 and body["rules"]["upload"]["amount"] == 10
     assert body["rules"]["streak"]["day_bonus"]["2"] == 3
+    assert "risk" not in body["rules"]
+    assert set(body["rules"]) == {"upload", "streak", "invite", "like", "share", "checkin"}
 
 
 def test_ledger_shows_debt(client, db):

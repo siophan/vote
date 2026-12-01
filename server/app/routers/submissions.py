@@ -8,7 +8,16 @@ from app.errors import bad_request, not_found
 from app.models import Category, Event, FlowerLedger, Submission, User
 from app.routers.common import Pagination
 from app.rules import normalize_city
-from app.schemas import FlowerRulesOut, LedgerPage, LikeIn, LikeOut, RankingOut, SubmissionIn, SubmissionOut
+from app.schemas import (
+    FlowerRulesOut,
+    LedgerPage,
+    LikeIn,
+    LikeOut,
+    PublicFlowerRules,
+    RankingOut,
+    SubmissionIn,
+    SubmissionOut,
+)
 from app.services.flower_rules import current_rules
 from app.services.likes import like_submission, liked_ids, rankable
 from app.services.presenters import ledger_out, submission_out
@@ -62,7 +71,7 @@ def flower_ledger(db: DB, user: CurrentUser, pg: Annotated[Pagination, Depends()
 @router.get("/flower-rules", response_model=FlowerRulesOut)
 def flower_rules(db: DB) -> FlowerRulesOut:
     version_id, rules = current_rules(db)
-    return FlowerRulesOut(version=version_id, rules=rules)
+    return FlowerRulesOut(version=version_id, rules=PublicFlowerRules.model_validate(rules.model_dump(exclude={"risk"})))
 
 
 @router.get("/rankings", response_model=list[RankingOut])

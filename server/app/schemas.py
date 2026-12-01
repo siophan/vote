@@ -3,7 +3,15 @@ from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.services.flower_rules import FlowerRules
+from app.services.flower_rules import (
+    CheckinRules,
+    FlowerRules,
+    InviteRules,
+    LikeRules,
+    ShareRules,
+    StreakRules,
+    UploadRules,
+)
 
 T = TypeVar("T")
 
@@ -204,7 +212,7 @@ class EventOut(BaseModel):
 class EnrollOut(BaseModel):
     enrolled: bool
     first_time: bool
-    bonus: int  # flowers granted by this call: ENROLL_BONUS, or 0 (repeat / daily limit reached)
+    bonus: int  # always 0: enrolling no longer pays flowers (kept for client compatibility)
     participant_count: int
     flower_balance: int
 
@@ -356,7 +364,8 @@ class TodaySummaryOut(BaseModel):
 class StreakSummaryOut(BaseModel):
     days: int
     cycle_day: int
-    next_bonus: int
+    next_bonus: int  # reward for the next creation day (position days + 1)
+    today_counted: bool  # True: today already has a creation day, so next_bonus is for tomorrow
 
 
 class InviteSummaryOut(BaseModel):
@@ -385,9 +394,20 @@ class InvitationOut(BaseModel):
     rewarded_at: datetime | None
 
 
+class PublicFlowerRules(BaseModel):
+    """FlowerRules without `risk`: the anti-cheat thresholds stay admin-only."""
+
+    upload: UploadRules
+    streak: StreakRules
+    invite: InviteRules
+    like: LikeRules
+    share: ShareRules
+    checkin: CheckinRules
+
+
 class FlowerRulesOut(BaseModel):
     version: int
-    rules: FlowerRules
+    rules: PublicFlowerRules
 
 
 # ---------- admin: flower points ----------

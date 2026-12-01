@@ -106,7 +106,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 // FlowerSummary（GET /me/flowers/summary）
 { "balance": 120, "debt": 0,
   "today": { "checked_in": true, "uploads_rewarded": 1, "upload_limit": 3, "liker_flowers": 2, "liker_cap": 5 },
-  "streak": { "days": 3, "cycle_day": 3, "next_bonus": 5 },  // days=0 表示已断签；next_bonus 是下一个投稿日通过后能拿的日奖励
+  "streak": { "days": 3, "cycle_day": 3, "next_bonus": 5, "today_counted": true },  // days=0 表示已断签；next_bonus 是下一个投稿日通过后能拿的日奖励；today_counted=true 表示今天已计入，下一个投稿日是明天，否则是今天
   "invites": { "pending": 2, "rewarded": 1 } }
 
 // Product
@@ -144,7 +144,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | POST | `/me/checkin` | ✓ | – | `{"bonus": 2\|0, "flower_balance": n}`；小程序每次 `onShow` 调用，当天重复调用 `bonus` 为 0 |
 | GET | `/me/flowers/summary` | ✓ | – | `FlowerSummary` |
 | GET | `/me/invitations` | ✓ | `?page=&page_size=` | 分页 `Invitation` |
-| GET | `/flower-rules` | – | – | `{"version": n, "rules": {upload, streak, invite, like, share, checkin, risk}}`，规则弹窗里的数字从这里取 |
+| GET | `/flower-rules` | – | – | `{"version": n, "rules": {upload, streak, invite, like, share, checkin}}`（不含 `risk` 风控阈值，仅后台可见），规则弹窗里的数字从这里取 |
 | GET | `/flowers/ledger` | ✓ | `?page=&page_size=` | `{"balance": n, "debt": n, "items": LedgerEntry[], "total": n}` |
 | GET | `/rankings` | – | `?event_id=&city=&category=&limit=20` | `[{"rank", "submission_id", "author_id", "title", "event_title", "author_nickname", "author_avatar_url", "city", "like_count", "flower_count"}]`，排序规则同赛道排行榜；不带 `event_id` 是全站人气榜，只做展示 |
 | GET | `/products` | – | `?category=&featured=1` | `Product[]` |

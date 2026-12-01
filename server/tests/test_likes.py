@@ -42,7 +42,7 @@ def _likes(db, sid):
 
 
 def _set_day(monkeypatch, day: date):
-    monkeypatch.setattr("app.services.likes.china_day", lambda: day)
+    monkeypatch.setattr("app.services.likes.china_day", lambda now=None: day)
 
 
 def _set_rules(db, section: str, **values):
