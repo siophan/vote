@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import FlowerLedger, Submission, User
 from app.services.flower_rules import current_rules
 from app.services.flowers import award, claw_back
+from app.services.invitations import lock_author_for_approval, reward_first_approval
 from app.services.ledger import lock_user
 from app.services.streaks import add_creation_day, remove_creation_day_if_empty
 
@@ -25,10 +26,12 @@ def _upload_entries(db: Session, sub: Submission):
 
 
 def on_approved(db: Session, sub: Submission) -> None:
-    """Pay the upload reward and count the upload day toward the streak."""
-    author = lock_user(db, sub.user_id)
+    """Pay the upload reward, count the upload day toward the streak and settle
+    the invitation rewards if this is the author's first approval."""
+    author = lock_author_for_approval(db, sub.user_id)
     _pay_upload_reward(db, author, sub)
     add_creation_day(db, author, sub)
+    reward_first_approval(db, sub)
 
 
 def _pay_upload_reward(db: Session, author: User, sub: Submission) -> None:

@@ -17,6 +17,7 @@ class Page(BaseModel, Generic[T]):
 class LoginIn(BaseModel):
     code: str = ""
     dev_openid: str | None = None
+    from_user_id: int | None = None
 
 
 class MePatch(BaseModel):
