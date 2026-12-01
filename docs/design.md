@@ -91,7 +91,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
   "author": { "id": 1, "nickname": "…", "avatar_url": null, "city": "杭州" }, "created_at": "…" }
 
 // LedgerEntry
-{ "id": 1, "delta": 100, "reason": "signup_bonus", "reason_text": "新人礼", "balance_after": 100, "note": null, "created_at": "…" }  // note：运营调整的备注
+{ "id": 1, "delta": 2, "reason": "checkin", "reason_text": "每日打卡", "balance_after": 2, "note": null, "created_at": "…" }  // note：运营调整的备注
 // reason_text: signup_bonus 新人礼 / enroll_bonus 报名奖励 / submission_approved 投稿通过 / send_flower 送出小红花 /
 //              receive_flower 收到小红花 / redeem 商城兑换 / refund 订单退回 / admin_adjust 运营调整 /
 //              upload_reward 投稿奖励 / streak_bonus 连续创作奖励 / invite_reward 邀请好友奖励 / invitee_bonus 新人首投奖励 /
@@ -132,7 +132,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | GET | `/events/summary` | – | – | `{"event_count": 110, "category_count": 15, "geo_levels": 6}` |
 | GET | `/events` | 可选 | `?category=&featured=1&page=&page_size=` | 分页 `Event`；`featured=1` 返回首页 6 个（原型索引 0,6,12,18,24,30） |
 | GET | `/events/{id}` | 可选 | – | `Event` |
-| POST | `/events/{id}/enroll` | ✓ | – | `{"enrolled": true, "first_time": bool, "bonus": 10\|0, "participant_count": n, "flower_balance": n}`（`bonus` 为本次实际发放，重复报名或当日已满 3 次为 0） |
+| POST | `/events/{id}/enroll` | ✓ | – | `{"enrolled": true, "first_time": bool, "bonus": 0, "participant_count": n, "flower_balance": n}`（报名不再发花，`bonus` 恒为 0，仅为兼容旧版小程序保留） |
 | GET | `/events/{id}/submissions` | 可选 | `?page=&page_size=` | 分页 `Submission`（仅 approved，排除冻结作者，按 `like_count desc, id asc`；带 `liked` 和 `rank`），这就是赛道排行榜 |
 | GET | `/me/enrollments` | ✓ | – | `Event[]` |
 | POST | `/submissions` | ✓ | `{"event_id", "title", "description"?, "video_url"}` | `Submission`（pending） |
