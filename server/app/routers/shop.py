@@ -7,8 +7,9 @@ from sqlalchemy import select
 from app.deps import DB, CurrentUser
 from app.models import Product
 from app.errors import not_found
-from app.schemas import OrderIn, OrderOut, ProductOut, QuoteIn, QuoteOut, ShopConfigOut
+from app.schemas import OrderIn, OrderOut, PayParams, ProductOut, QuoteIn, QuoteOut, ShopConfigOut
 from app.services.orders import cancel_order, create_order
+from app.services.payments import request_pay_params, sync_order
 from app.services.presenters import order_out, product_out
 from app.services.pricing import cash_pay_enabled, get_flower_rate, quote, require_cash_pay
 
@@ -38,6 +39,16 @@ def post_order(data: OrderIn, db: DB, user: CurrentUser) -> OrderOut:
 @router.post("/orders/{order_id}/cancel", response_model=OrderOut)
 def post_cancel(order_id: int, db: DB, user: CurrentUser) -> OrderOut:
     return order_out(cancel_order(db, user, order_id))
+
+
+@router.post("/orders/{order_id}/pay", response_model=PayParams)
+def post_pay(order_id: int, db: DB, user: CurrentUser) -> PayParams:
+    return request_pay_params(db, user, order_id)
+
+
+@router.post("/orders/{order_id}/sync", response_model=OrderOut)
+def post_sync(order_id: int, db: DB, user: CurrentUser) -> OrderOut:
+    return order_out(sync_order(db, user, order_id))
 
 
 @router.get("/shop/config", response_model=ShopConfigOut)

@@ -62,6 +62,7 @@ class OrderIn(BaseModel):
     product_id: int
     quantity: int = 1
     address: Address | None = None
+    use_flowers: bool = True  # cash products only: deduct flowers up to the product's cap
 
 
 class ReviewIn(BaseModel):
@@ -324,6 +325,24 @@ class OrderOut(BaseModel):
     address: Address | None
     tracking_no: str | None
     created_at: datetime
+    # Cash orders (cents); all 0 / None for flower-only orders.
+    cash_total: int
+    deduct_cash: int
+    deduct_flowers: int
+    pay_amount: int
+    expire_at: datetime | None
+    paid_at: datetime | None
+
+
+class PayParams(BaseModel):
+    """Arguments for the mini program's wx.requestPayment; `mock` means show a fake pay dialog."""
+
+    timeStamp: str
+    nonceStr: str
+    package: str
+    signType: str
+    paySign: str
+    mock: bool
 
 
 # ---------- admin ----------

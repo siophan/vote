@@ -136,4 +136,10 @@ def order_out(o: Order) -> OrderOut:
         address=Address(**o.address) if o.address else None,
         tracking_no=o.tracking_no,
         created_at=aware(o.created_at),
+        cash_total=o.cash_total,
+        deduct_cash=o.deduct_cash,
+        deduct_flowers=o.deduct_flowers,
+        pay_amount=o.pay_amount,
+        expire_at=aware(o.expire_at) if o.expire_at else None,
+        paid_at=aware(o.paid_at) if o.paid_at else None,
     )
