@@ -21,8 +21,8 @@ function rulesParagraphs(rules) {
   if (rules.invite.inviter > 0 || rules.invite.invitee_first > 0) {
     out.push('转发邀请老朋友来拍视频，朋友第一次成功投稿，你能拿到邀请奖励；新朋友也有新人小红花礼包。')
   }
-  // 每 liker_every 次点赞得 liker_amount 朵，每天最多 liker_cap 朵 => 每天可得奖励的点赞次数
-  const likeTimes = like.liker_amount > 0 ? Math.ceil(like.liker_cap / like.liker_amount) * like.liker_every : 0
+  // 每 liker_every 次点赞得 liker_amount 朵，每天最多 liker_daily_cap 朵 => 每天可得奖励的点赞次数
+  const likeTimes = like.liker_amount > 0 ? Math.ceil(like.liker_daily_cap / like.liker_amount) * like.liker_every : 0
   out.push(
     likeTimes > 0
       ? `朋友帮你点赞，你拿小红花；你帮别人点赞，每天前 ${likeTimes} 次点赞也能拿小红花。`
