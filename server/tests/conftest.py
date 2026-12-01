@@ -4,6 +4,12 @@ os.environ.update(
     DATABASE_URL="sqlite://",
     WECHAT_MOCK_LOGIN="true",
     WECHAT_PAY_MODE="mock",
+    # A developer's .env may carry merchant config; off-mode tests expect none.
+    **{k: "" for k in (
+        "WECHAT_APPID", "WECHAT_PAY_MCHID", "WECHAT_PAY_APIV3_KEY", "WECHAT_PAY_CERT_SERIAL",
+        "WECHAT_PAY_PRIVATE_KEY_PATH", "WECHAT_PAY_PUBLIC_KEY_ID", "WECHAT_PAY_PUBLIC_KEY_PATH",
+        "WECHAT_PAY_NOTIFY_BASE",
+    )},
     JWT_SECRET="test-secret-0123456789abcdef0123456789abcdef",
     ASSET_BASE_URL="http://assets.test/static/assets/",
     UPLOAD_BASE_URL="http://assets.test/static/uploads/",

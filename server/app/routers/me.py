@@ -31,6 +31,8 @@ from app.services.presenters import aware, event_out, order_out, submission_out,
 
 log = logging.getLogger(__name__)
 
+# Each close is a WeChat query (+ close) made while the page waits; the jobs timer does the rest.
+LAZY_CLOSE_MAX = 1
 router = APIRouter(prefix="/me", tags=["me"])
 
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -113,7 +115,7 @@ def my_submissions(user: CurrentUser, db: DB) -> list[SubmissionOut]:
 def my_orders(user: CurrentUser, db: DB) -> list[OrderOut]:
     uid = user.id
     try:
-        close_expired(db, user_id=uid)  # backstop for the jobs timer
+        close_expired(db, user_id=uid, max_orders=LAZY_CLOSE_MAX)  # backstop for the jobs timer
     except Exception:
         db.rollback()
         log.exception("closing expired orders for user %s failed", uid)

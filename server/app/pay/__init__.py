@@ -66,12 +66,29 @@ def _live_client() -> "WechatPayClient":
     return WechatPayClient.from_settings()
 
 
+def _uses_live_client() -> bool:
+    s = get_settings()
+    return s.WECHAT_PAY_MODE == "live" or (s.WECHAT_PAY_MODE == "off" and s.merchant_configured)
+
+
+def pay_available() -> bool:
+    """Whether a pay client exists to settle existing orders (notifies, closing, refunds).
+    Taking new cash orders is a separate switch: `pricing.cash_pay_enabled`."""
+    return get_settings().WECHAT_PAY_MODE == "mock" or _uses_live_client()
+
+
+def check_live_client() -> None:
+    """Load the live client now (key files, APIv3 key) so a misconfiguration fails at
+    startup instead of on every pay request. A no-op unless the live client is in use."""
+    if _uses_live_client():
+        _live_client()
+
+
 def pay_client_for(db: Session) -> PayClient:
-    mode = get_settings().WECHAT_PAY_MODE
-    if mode == "mock":
+    if get_settings().WECHAT_PAY_MODE == "mock":
         from app.pay.mock import MockPayClient
 
         return MockPayClient(db)
-    if mode == "live":
+    if _uses_live_client():
         return _live_client()
     raise bad_request("现金支付暂未开通")

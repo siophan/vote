@@ -13,6 +13,18 @@ UPLOADS_DIR = STATIC_DIR / "uploads"
 ADMIN_DIR = SERVER_DIR / "admin"
 
 
+MERCHANT_KEYS = (
+    "WECHAT_APPID",  # prepay, paySign and the notify appid check
+    "WECHAT_PAY_MCHID",
+    "WECHAT_PAY_APIV3_KEY",
+    "WECHAT_PAY_CERT_SERIAL",
+    "WECHAT_PAY_PRIVATE_KEY_PATH",
+    "WECHAT_PAY_PUBLIC_KEY_ID",
+    "WECHAT_PAY_PUBLIC_KEY_PATH",
+    "WECHAT_PAY_NOTIFY_BASE",
+)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=SERVER_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
@@ -30,7 +42,9 @@ class Settings(BaseSettings):
     # Comma separated list, or "*".
     CORS_ORIGINS: str = "*"
 
-    # off: cash products hidden, pay endpoints refuse. mock: local/tests only, never production.
+    # off: no new cash sales (cash products hidden, quote / order / pay refuse); notifies,
+    # closing and refunds of existing orders keep working while the merchant config is
+    # complete. mock: local/tests only, never production. live: WeChat Pay v3.
     WECHAT_PAY_MODE: Literal["off", "mock", "live"] = "off"
     WECHAT_PAY_MCHID: str = ""
     WECHAT_PAY_APIV3_KEY: str = ""
@@ -41,20 +55,16 @@ class Settings(BaseSettings):
     WECHAT_PAY_NOTIFY_BASE: str = ""
     ORDER_PAY_TIMEOUT_MINUTES: int = 15
 
+    @property
+    def merchant_configured(self) -> bool:
+        """Every WeChat Pay merchant setting is filled in (they are all required in live).
+        In off mode this keeps notifies, closing and refunds of existing orders working."""
+        return all(getattr(self, k) for k in MERCHANT_KEYS)
+
     @model_validator(mode="after")
     def _live_pay_needs_merchant_config(self) -> "Settings":
         if self.WECHAT_PAY_MODE == "live":
-            required = (
-                "WECHAT_APPID",  # prepay, paySign and the notify appid check
-                "WECHAT_PAY_MCHID",
-                "WECHAT_PAY_APIV3_KEY",
-                "WECHAT_PAY_CERT_SERIAL",
-                "WECHAT_PAY_PRIVATE_KEY_PATH",
-                "WECHAT_PAY_PUBLIC_KEY_ID",
-                "WECHAT_PAY_PUBLIC_KEY_PATH",
-                "WECHAT_PAY_NOTIFY_BASE",
-            )
-            missing = [k for k in required if not getattr(self, k)]
+            missing = [k for k in MERCHANT_KEYS if not getattr(self, k)]
             if missing:
                 raise ValueError("WECHAT_PAY_MODE=live requires: " + ", ".join(missing))
         return self
