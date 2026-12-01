@@ -53,7 +53,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 - 现金订单状态：`pending_payment`（待付款）→ 支付成功 `pending_shipment` →（运营发货）`shipped`；待付款超时或用户取消 → `closed`（已关闭）。已付款订单取消或运营退款 → `refunding`（退款中）→ `refunded`（已退款）。下单即扣库存和抵扣的小红花；关闭和退款会退回库存（已发货之后的运营退款不退库存）和小红花，现金原路退回。同一用户对同一商品已有待付款订单时再下单返回 400 `你有一笔该商品的待付款订单，请先去支付或取消`；超时后支付返回 400 `订单已超时，请重新下单`。
 - 待付款超时 `ORDER_PAY_TIMEOUT_MINUTES`（默认 15 分钟）。关单由 `vote-jobs.timer`（systemd，每分钟一次）执行 `python -m app.jobs close-expired`；`off` 模式下什么也不做。关单前先向微信查单，已支付的按已付款处理，不会误关。
 - 退款异常：微信退款同步失败（`failed`）或最终异常 / 关闭（`abnormal`）时订单停在 `refunding`，运营在后台订单详情有两个出口：「重试退款」（`POST /admin/orders/{id}/refund/retry`，沿用原 `out_refund_no`，微信按同一笔处理，不会重复打款）和「标记线下已退」（`POST /admin/orders/{id}/refund/mark-offline`，备注必填，订单变 `refunded`，不再动小红花和库存）。「标记线下已退」只对 `failed` / `abnormal` 的退款有效；「重试退款」另外也对卡住的退款有效：退款行 `pending`（微信没有确认）从最后一次变更（`updated_at`）起超过 10 分钟，或 `processing`（微信同步答复已受理、一直没有回调）超过 72 小时。其余返回 400 `该订单不需要重试退款` / `该订单不需要标记线下退款`，因为仍在微信处理中的退款可能重复打款。后台订单接口返回 `refund_retryable` / `refund_offline_allowed`，按钮按这两个字段显示。标记线下已退之后微信又回调退款成功，后端记 ERROR 日志（`possible double refund`），并在退款行 `notify_raw.wechat_after_offline` 留证，后台显示「微信也已退款，可能重复退款」。
-- 支付模式 `WECHAT_PAY_MODE`：`off`（默认）现金支付关闭，`/products` 不返回现金商品，现金下单 / 报价 / 支付返回 400 `现金支付暂未开通`；`mock` 本地开发和测试用，不调微信，`POST /orders/{id}/pay` 返回 `mock: true`，再调 `POST /pay/mock/{id}/succeed` 模拟支付成功，退款同步成功；`live` 走微信支付 v3，需要配齐商户配置，见下方「配置」。从 `live` 切回 `off` 之前必须先排空待付款和退款中的订单（`off` 会同时关掉回调、关单和退款），步骤见 `server/README.md`「现金商城 / 从 live 切回 off 之前」。
+- 支付模式 `WECHAT_PAY_MODE`：`off`（默认）现金支付关闭，`/products` 不返回现金商品，现金下单 / 报价 / 支付返回 400 `现金支付暂未开通`；`mock` 本地开发和测试用，不调微信，`POST /orders/{id}/pay` 返回 `mock: true`，再调 `POST /pay/mock/{id}/succeed` 模拟支付成功，退款同步成功；`live` 走微信支付 v3，需要配齐商户配置，见下方「配置」。`off` 只停新销售：商户配置填齐时，已有订单的支付 / 退款回调、超时关单、取消和退款照常走微信，所以从 `live` 切回 `off` 不会卡住进行中的钱；商户配置不全时这些都关闭，清空商户配置之前要先排空待付款和退款中的订单，见 `server/README.md`「现金商城 / 从 live 切回 off」。小程序调起微信支付成功后，如果 `/sync` 返回的订单仍是 `pending_payment`（微信还没确认到账），提示「支付结果确认中，请稍后查看订单」而不是「支付成功」。
 
 ## 种子数据
 
@@ -206,7 +206,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 
 `DATABASE_URL`（默认 `postgresql+psycopg://localhost/linghuali`）、`JWT_SECRET`、`WECHAT_APPID`、`WECHAT_SECRET`、`WECHAT_MOCK_LOGIN`（默认 true）、`ASSET_BASE_URL`（默认 `http://127.0.0.1:8001/static/assets/`）、`UPLOAD_BASE_URL`（默认 `http://127.0.0.1:8001/static/uploads/`）、`ADMIN_TOKEN_EXPIRE_HOURS`（默认 12）、`CORS_ORIGINS`。
 
-现金支付（详见 `server/README.md`）：`WECHAT_PAY_MODE`（`off` / `mock` / `live`，默认 `off`）、`WECHAT_PAY_MCHID`、`WECHAT_PAY_APIV3_KEY`、`WECHAT_PAY_CERT_SERIAL`、`WECHAT_PAY_PRIVATE_KEY_PATH`、`WECHAT_PAY_PUBLIC_KEY_ID`、`WECHAT_PAY_PUBLIC_KEY_PATH`、`WECHAT_PAY_NOTIFY_BASE`（`live` 时全部必填，缺任何一项后端启动即报错）、`ORDER_PAY_TIMEOUT_MINUTES`（默认 15）。
+现金支付（详见 `server/README.md`）：`WECHAT_PAY_MODE`（`off` / `mock` / `live`，默认 `off`）、`WECHAT_PAY_MCHID`、`WECHAT_PAY_APIV3_KEY`、`WECHAT_PAY_CERT_SERIAL`、`WECHAT_PAY_PRIVATE_KEY_PATH`、`WECHAT_PAY_PUBLIC_KEY_ID`、`WECHAT_PAY_PUBLIC_KEY_PATH`、`WECHAT_PAY_NOTIFY_BASE`（`live` 时全部必填，缺任何一项或密钥文件读不到，后端启动即报错；`off` 下填齐则继续处理已有订单）、`ORDER_PAY_TIMEOUT_MINUTES`（默认 15）。
 
 ## 小程序配置
 
