@@ -38,7 +38,13 @@ def apply_delta(
     ref_type: str | None = None,
     ref_id: int | None = None,
     growth: int = 0,
+    idem_key: str | None = None,
+    rule_version_id: int | None = None,
+    note: str | None = None,
 ) -> FlowerLedger:
+    """Write one ledger row and return it. A positive delta for a user with
+    outstanding `flower_debt` is followed by a `debt_repay` row that takes
+    back as much of the debt as the new balance covers."""
     new_balance = user.flower_balance + delta
     if new_balance < 0:
         raise bad_request(INSUFFICIENT_BALANCE)
@@ -52,7 +58,31 @@ def apply_delta(
         balance_after=new_balance,
         ref_type=ref_type,
         ref_id=ref_id,
+        idem_key=idem_key,
+        rule_version_id=rule_version_id,
+        note=note,
     )
     db.add(entry)
     db.flush()
+    if delta > 0 and user.flower_debt > 0:
+        _repay_debt(db, user, entry)
     return entry
+
+
+def _repay_debt(db: Session, user: User, source: FlowerLedger) -> None:
+    repay = min(user.flower_debt, user.flower_balance)
+    if repay <= 0:
+        return
+    user.flower_balance -= repay
+    user.flower_debt -= repay
+    db.add(
+        FlowerLedger(
+            user_id=user.id,
+            delta=-repay,
+            reason="debt_repay",
+            balance_after=user.flower_balance,
+            ref_type="ledger",
+            ref_id=source.id,
+        )
+    )
+    db.flush()
