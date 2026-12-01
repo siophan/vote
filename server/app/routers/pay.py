@@ -14,7 +14,13 @@ from app.models import Order
 from app.pay import NotifyError
 from app.schemas import OrderOut
 from app.services.orders import lock_order
-from app.services.payments import PayAmountMismatch, lock_user_order, mark_paid, record_pay_abnormal
+from app.services.payments import (
+    PayAmountMismatch,
+    lock_user_order,
+    mark_paid,
+    on_refund_result,
+    record_pay_abnormal,
+)
 from app.services.presenters import order_out
 
 log = logging.getLogger(__name__)
@@ -76,9 +82,29 @@ async def wechat_notify(request: Request, db: DB) -> Response:
     return await run_in_threadpool(_handle_notify, db, request.headers, body)
 
 
+def _handle_refund_notify(db: Session, headers, body: bytes) -> Response:
+    try:
+        resource = pay.pay_client_for(db).parse_notify(headers, body)
+    except NotifyError:
+        log.warning("wechat refund notify rejected: bad signature or payload")
+        return _fail(401, "签名错误")
+    try:
+        out_refund_no = resource["out_refund_no"]
+        if resource.get("mchid") != get_settings().WECHAT_PAY_MCHID:
+            log.error("wechat refund notify merchant mismatch on refund %s", out_refund_no)
+            on_refund_result(db, out_refund_no, "ABNORMAL", resource.get("refund_id"), resource)
+            return Response(status_code=200)  # an ack: retrying cannot fix a foreign notify
+        on_refund_result(db, out_refund_no, resource["refund_status"], resource.get("refund_id"), resource)
+        return Response(status_code=204)
+    except Exception:
+        log.exception("wechat refund notify failed")
+        db.rollback()
+        return _fail(500, "系统错误")
+
+
 @router.post("/pay/wechat/refund-notify")
-def wechat_refund_notify() -> Response:
-    """Placeholder until Task 7 handles refund callbacks."""
+async def wechat_refund_notify(request: Request, db: DB) -> Response:
     if get_settings().WECHAT_PAY_MODE == "off":
         raise not_found("接口不存在")
-    return Response(status_code=204)
+    body = await request.body()
+    return await run_in_threadpool(_handle_refund_notify, db, request.headers, body)

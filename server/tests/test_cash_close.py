@@ -246,8 +246,8 @@ def test_cancel_pending_payment_already_paid(client, db):
     db.commit()
     r = client.post(f"{API}/orders/{o['id']}/cancel", headers=h)
     assert r.status_code == 200, r.text
-    assert r.json()["status"] == "pending_shipment"  # Task 7 refunds it instead
-    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+    assert r.json()["status"] == "refunded"  # paid meanwhile: marked paid, then refunded in full
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
 
 
 def test_cancel_pending_payment_pay_error(client, db, monkeypatch):

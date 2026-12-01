@@ -159,5 +159,6 @@ def test_notify_off_mode_404(client, db, off_mode):
     assert r.status_code == 404
 
 
-def test_refund_notify_placeholder(client, db, wx):
-    assert client.post("/api/v1/pay/wechat/refund-notify", content=b"{}").status_code == 204
+def test_refund_notify_unsigned_rejected(client, db, wx):
+    r = client.post("/api/v1/pay/wechat/refund-notify", content=b"{}")
+    assert r.status_code == 401 and r.json() == {"code": "FAIL", "message": "签名错误"}

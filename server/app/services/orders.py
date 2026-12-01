@@ -87,6 +87,10 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
         return cancel_unpaid(db, order)
     if order.status != "pending_shipment":
         raise bad_request("只有待发货的订单可以取消")
+    if order.is_cash:
+        from app.services.payments import start_refund
+
+        return start_refund(db, order, restock=True)
     locked = lock_user(db, user.id)
     apply_delta(db, locked, order.total_price, "refund", ref_type="order", ref_id=order.id)
     db.execute(

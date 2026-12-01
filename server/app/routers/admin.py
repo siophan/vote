@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from app.config import get_settings
 from app.deps import DB, get_current_admin
 from app.errors import not_found
-from app.models import Category, Event, FlowerLedger, Like, Order, Submission, User
+from app.models import Category, Event, FlowerLedger, Like, Order, Payment, Submission, User
 from app.routers.common import Pagination
 from app.rules import today_start_utc
 from app.schemas import (
@@ -72,6 +72,21 @@ def admin_stats(db: DB) -> StatsOut:
             select(func.count()).select_from(Like).where(Like.created_at >= since, Like.status == "valid")
         ),
         risk_pending=count(select(func.count()).select_from(Submission).where(Submission.risk_flag.is_(True))),
+        refund_abnormal=count(_refund_abnormal_count()),
+    )
+
+
+def _refund_abnormal_count():
+    """Orders stuck in `refunding` whose latest refund row is `failed` / `abnormal`."""
+    latest = (
+        select(func.max(Payment.id))
+        .where(Payment.order_id == Order.id, Payment.kind == "refund")
+        .correlate(Order).scalar_subquery()
+    )
+    return (
+        select(func.count()).select_from(Order)
+        .join(Payment, Payment.id == latest)
+        .where(Order.status == "refunding", Payment.status.in_(("failed", "abnormal")))
     )
 
 

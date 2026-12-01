@@ -370,6 +370,7 @@ class StatsOut(BaseModel):
     flowers_today: int  # sum of today's positive ledger rows
     likes_today: int  # valid likes made today
     risk_pending: int  # works flagged for review
+    refund_abnormal: int  # refunding orders whose latest refund failed or ended abnormal
 
 
 class AdminAccountOut(BaseModel):
@@ -457,6 +458,12 @@ def _required_text(v: str) -> str:
     if not v:
         raise ValueError("不能为空")
     return v
+
+
+class RefundOfflineIn(BaseModel):
+    note: str = Field(max_length=200)
+
+    _note = field_validator("note")(_required_text)
 
 
 class FlowerRulesIn(BaseModel):
