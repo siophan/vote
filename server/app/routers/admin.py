@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from app.config import get_settings
 from app.deps import DB, get_current_admin
 from app.errors import not_found
-from app.models import Category, Event, FlowerGift, FlowerLedger, Order, Submission, User
+from app.models import Category, Event, FlowerLedger, Like, Order, Submission, User
 from app.routers.common import Pagination
 from app.rules import today_start_utc
 from app.schemas import (
@@ -64,7 +64,14 @@ def admin_stats(db: DB) -> StatsOut:
         pending_submissions=count(select(func.count()).select_from(Submission).where(Submission.status == "pending")),
         pending_shipments=count(select(func.count()).select_from(Order).where(Order.status == "pending_shipment")),
         users_today=count(select(func.count()).select_from(User).where(User.created_at >= since)),
-        flowers_today=count(select(func.coalesce(func.sum(FlowerGift.count), 0)).where(FlowerGift.created_at >= since)),
+        flowers_today=count(
+            select(func.coalesce(func.sum(FlowerLedger.delta), 0))
+            .where(FlowerLedger.created_at >= since, FlowerLedger.delta > 0)
+        ),
+        likes_today=count(
+            select(func.count()).select_from(Like).where(Like.created_at >= since, Like.status == "valid")
+        ),
+        risk_pending=count(select(func.count()).select_from(Submission).where(Submission.risk_flag.is_(True))),
     )
 
 

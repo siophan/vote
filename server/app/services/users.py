@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.models import User
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation
+from app.services.ledger import lock_user
 
 
 def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
@@ -26,3 +27,16 @@ def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
     db.commit()
     user = db.scalars(select(User).where(User.openid == openid)).one()
     return user, False
+
+
+def freeze_user(db: Session, user_id: int, frozen: bool, reason: str | None) -> User:
+    """Freeze or unfreeze an account (spec §5「冻结账号」). Frozen accounts get no
+    rewards, cannot like or submit, and their works leave the rankings;
+    nothing withheld while frozen is paid on unfreezing. Takes the user lock
+    so reward paths, which re-read `frozen` under it, see a settled value.
+    Does not commit."""
+    user = lock_user(db, user_id)
+    user.frozen = frozen
+    user.frozen_reason = reason if frozen else None
+    db.flush()
+    return user

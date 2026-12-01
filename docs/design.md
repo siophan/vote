@@ -92,11 +92,12 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 
 // LedgerEntry
 { "id": 1, "delta": 2, "reason": "checkin", "reason_text": "每日打卡", "balance_after": 2, "note": null, "created_at": "…" }  // note：运营调整的备注
-// reason_text: signup_bonus 新人礼 / enroll_bonus 报名奖励 / submission_approved 投稿通过 / send_flower 送出小红花 /
-//              receive_flower 收到小红花 / redeem 商城兑换 / refund 订单退回 / admin_adjust 运营调整 /
+// reason_text: redeem 商城兑换 / refund 订单退回 / admin_adjust 运营调整 /
 //              upload_reward 投稿奖励 / streak_bonus 连续创作奖励 / invite_reward 邀请好友奖励 / invitee_bonus 新人首投奖励 /
 //              like_received 作品获赞 / like_given 点赞奖励 / share_reward 分享奖励 / checkin 每日打卡 /
-//              clawback 奖励追回 / debt_repay 抵扣欠款（老的 reason 保留，只用于历史流水）
+//              clawback 奖励追回 / debt_repay 抵扣欠款
+//              仅历史流水（已停发，不再新写入）：signup_bonus 新人礼 / enroll_bonus 报名奖励 / submission_approved 投稿通过 /
+//              send_flower 送出小红花 / receive_flower 收到小红花
 
 // Invitation
 { "invitee": { "id": 2, "nickname": "…", "avatar_url": null }, "status": "pending|rewarded|invalid",
@@ -150,17 +151,29 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | POST | `/orders` | ✓ | `{"product_id", "quantity"?: 1, "address"?: {...}}` | `Order`；有欠款时 400 `账户有待处理的小红花欠款` |
 | GET | `/me/orders` | ✓ | – | `Order[]` |
 | POST | `/orders/{id}/cancel` | ✓ | – | `Order` |
-| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today"}` |
+| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数 |
 | GET | `/admin/submissions` | admin | `?status=pending&q=&page=` | `{"items": Submission[], "total"}` |
 | POST | `/admin/submissions/{id}/review` | admin | `{"action": "approve|reject", "reason"?, "finder_user_name"?, "feed_id"?, "feed_token"?}`（approve 须有 feed_token） | `Submission` |
 | PATCH | `/admin/submissions/{id}` | admin | 任意 `finder_user_name, feed_id, feed_token` | `Submission` |
 | GET | `/admin/orders` | admin | `?status=pending_shipment&page=` | `{"items": Order + {"user_id", "user_nickname"}[], "total"}` |
 | POST | `/admin/orders/{id}/ship` | admin | `{"tracking_no"?: "..."}` | `Order` |
 | GET | `/admin/events` | admin | `?q=&category=&featured=&page=` | `{"items": Event + {"featured", "sort_order"}[], "total"}` |
-| PATCH | `/admin/events/{id}` | admin | 任意 `heat, participant_count, like_count, voting_ends_at, reward_text, ai_allowed, ai_label, track, video_status, cover_url, featured` | `Event + {"featured", "sort_order"}` |
+| PATCH | `/admin/events/{id}` | admin | 任意 `heat, participant_count, like_count, voting_ends_at, reward_text, ai_allowed, ai_label, track, video_status, cover_url, featured`（`flower_count` 已改名 `like_count`；`voting_ends_at` 之后不能点赞，传 `null` 重新开放） | `Event + {"featured", "sort_order"}` |
 | GET | `/admin/users` | admin | `?q=`（昵称模糊或用户 ID）`&page=` | `{"items": User + {"openid"}[], "total"}` |
 | GET | `/admin/users/{id}/ledger` | admin | `?page=` | 同 `/flowers/ledger` |
 | POST | `/admin/users/{id}/flowers` | admin | `{"delta": ±n（≠0，绝对值 ≤100000）, "note": "必填"}`，记 `admin_adjust`，不改成长值 | `User + {"openid"}` |
+| POST | `/admin/users/{id}/freeze` | admin | `{"frozen": bool, "reason"?: "..."}`；冻结后不发任何奖励、不能点赞和投稿，作品不进榜也不能被点赞；解冻后恢复，冻结期间的奖励不补发 | `User + {"openid"}` |
+| POST | `/admin/users/{id}/debt/waive` | admin | `{"note": "必填"}`；欠款清零，写一条 `delta = 0` 的 `admin_adjust` 流水，note 为 `豁免欠款 n 朵：{note}`；没有欠款时不写流水 | `User + {"openid"}` |
+| GET | `/admin/flower-rules` | admin | – | `{"version", "rules", "note", "created_at", "created_by"}`（当前生效版本；种子版本 `created_by` 为 null） |
+| PUT | `/admin/flower-rules` | admin | `{"rules": {upload, streak, invite, like, share, checkin, risk}, "note": "必填"}`；校验不过返回 400 | 新版本，结构同上；之后发放的奖励按新参数，流水记新版本号 |
+| GET | `/admin/flower-rules/versions` | admin | `?page=&page_size=` | 分页版本列表（新的在前） |
+| GET | `/admin/submissions/{id}/likes` | admin | `?status=valid\|invalid&page=` | 分页 `{"id", "user": {"id", "nickname"}, "sharer_id", "status", "invalid_reason", "created_at"}`（新的在前） |
+| POST | `/admin/likes/invalidate` | admin | `{"like_ids"?: [n], "user_id"?: n, "since"?, "until"?, "reason": "必填"}`；`like_ids` 和 `user_id` 至少给一个（否则 400 `请指定要作废的点赞或用户`），单次最多 1000 条（否则 400 `单次最多处理 1000 条`）；只处理有效点赞：作品和赛事 `like_count` 各减 1，追回作者和分享奖励（不够扣记欠款），点赞者奖励不追回 | `{"invalidated": n, "clawed_back": n}`（`clawed_back` 是追回的流水笔数） |
+| POST | `/admin/likes/restore` | admin | `{"like_ids": [n], "reason": "必填"}`，单次最多 1000 条；只处理已作废的点赞：计数加回，按当前规则和作品剩余上限重新发作者和分享奖励（冻结账号不发），之前的追回和欠款不撤销；`invalid_reason` 记为 `已恢复：{reason}` | `{"restored": n}` |
+| GET | `/admin/risk/submissions` | admin | `?page=` | 分页 `Submission + {"likes_last_hour"}`（`risk_flag = true` 的作品） |
+| POST | `/admin/risk/submissions/{id}/clear` | admin | – | 清除 `risk_flag`，返回 `Submission` |
+| GET | `/admin/invitations` | admin | `?inviter_id=&status=pending\|rewarded\|invalid&page=` | 分页 `{"inviter": {"id", "nickname"}, "invitee": {"id", "nickname"}, "status", "first_submission_id", "created_at", "rewarded_at"}` |
+| POST | `/admin/invitations/{invitee_id}/invalidate` | admin | `{"reason": "必填"}`；作废邀请并追回已发的邀请奖励；没有邀请记录 404 `邀请记录不存在` | 同上一行的单条 |
 
 ## 配置（后端环境变量，`server/.env`）
 

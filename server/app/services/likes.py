@@ -8,15 +8,15 @@ row first, then every user involved in one `lock_users` call (ascending id).
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Select, func, select, update
+from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
 from app.models import Event, Like, Submission, User
 from app.rules import china_day
 from app.services.common import insert_ignore
-from app.services.flower_rules import current_rules
-from app.services.flowers import award
+from app.services.flower_rules import FlowerRules, current_rules
+from app.services.flowers import award, claw_back, find_award
 from app.services.ledger import lock_users
 from app.services.presenters import aware
 from app.services.submissions import SUBMISSION_NOT_FOUND, lock_submission
@@ -58,6 +58,38 @@ def _sharer_id(db: Session, from_user_id: int | None, liker_id: int, author_id: 
     if sharer is None or sharer.frozen:
         return None
     return sharer.id
+
+
+def owner_key(like_id: int, generation: int) -> str:
+    return f"like_owner:{like_id}:{generation}"
+
+
+def share_key(like_id: int, generation: int) -> str:
+    return f"like_share:{like_id}:{generation}"
+
+
+def _pay_owner_and_share(
+    db: Session, sub: Submission, like_id: int, generation: int,
+    author: User, sharer: User | None, version_id: int, rules: FlowerRules,
+) -> None:
+    """Spec §5 step 5: the author's reward first, then the sharer's from
+    what is left under `work_cap`. Counts what was actually paid towards
+    `interaction_flowers`. Caller holds the submission and user locks."""
+    owner_amount = min(rules.like.owner, rules.like.work_cap - sub.interaction_flowers)
+    paid = award(
+        db, author, owner_amount, "like_received",
+        idem_key=owner_key(like_id, generation), ref_type="like", ref_id=like_id, rule_version_id=version_id,
+    )
+    if paid is not None:
+        sub.interaction_flowers += paid.delta
+    if sharer is not None:
+        share_amount = min(rules.share.amount, rules.like.work_cap - sub.interaction_flowers)
+        paid = award(
+            db, sharer, share_amount, "share_reward",
+            idem_key=share_key(like_id, generation), ref_type="like", ref_id=like_id, rule_version_id=version_id,
+        )
+        if paid is not None:
+            sub.interaction_flowers += paid.delta
 
 
 def like_submission(db: Session, user: User, submission_id: int, from_user_id: int | None) -> LikeResult:
@@ -108,21 +140,7 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
 
     version_id, rules = current_rules(db)
     # 5. author first, then the sharer from what is left under work_cap
-    owner_amount = min(rules.like.owner, rules.like.work_cap - sub.interaction_flowers)
-    paid = award(
-        db, author, owner_amount, "like_received",
-        idem_key=f"like_owner:{like_id}:1", ref_type="like", ref_id=like_id, rule_version_id=version_id,
-    )
-    if paid is not None:
-        sub.interaction_flowers += paid.delta
-    if sharer_id is not None:
-        share_amount = min(rules.share.amount, rules.like.work_cap - sub.interaction_flowers)
-        paid = award(
-            db, users[sharer_id], share_amount, "share_reward",
-            idem_key=f"like_share:{like_id}:1", ref_type="like", ref_id=like_id, rule_version_id=version_id,
-        )
-        if paid is not None:
-            sub.interaction_flowers += paid.delta
+    _pay_owner_and_share(db, sub, like_id, 1, author, users.get(sharer_id), version_id, rules)
 
     # 6. liker: one step every `liker_every` valid likes today, up to the daily cap
     liker_bonus = 0
@@ -177,3 +195,142 @@ def rankable(stmt: Select) -> Select:
     # correlate(None): stand-alone subquery even when the caller joins users
     frozen = select(User.id).where(User.frozen.is_(True)).correlate(None)
     return stmt.where(Submission.status == "approved", Submission.user_id.not_in(frozen))
+
+
+# ---------- operator review: void and restore likes ----------
+
+MAX_LIKE_BATCH = 1000
+LIKE_TARGET_REQUIRED = "请指定要作废的点赞或用户"
+LIKE_BATCH_TOO_LARGE = "单次最多处理 1000 条"
+
+
+def _lock_batch(db: Session, likes: list[Like]) -> tuple[dict[int, Submission], set[int]]:
+    """First step of a batch: lock every submission the likes touch, in
+    ascending id order, and re-read the likes. Every writer of a like's
+    status holds its submission lock, so the statuses seen now hold until
+    commit. Returns the locked submissions and the authors and sharers to
+    lock next.
+
+    Batch lock order is submissions -> events -> users, the order the like
+    path takes (submission, its event's UPDATE, then `lock_users`), so a
+    batch never holds a user or event lock while waiting on a submission."""
+    subs = {sid: lock_submission(db, sid) for sid in sorted({lk.submission_id for lk in likes})}
+    db.scalars(
+        select(Like).where(Like.id.in_([lk.id for lk in likes])).execution_options(populate_existing=True)
+    ).all()
+    user_ids = {lk.author_id for lk in likes} | {lk.sharer_id for lk in likes if lk.sharer_id is not None}
+    return subs, user_ids
+
+
+def _shift_event_counts(db: Session, likes: list[Like], step: int) -> None:
+    """Move each event's like_count by `step` per like, ascending event id.
+    Runs between the submission and user locks, where the like path updates
+    the event too (submission -> event -> users). A display count set by an
+    operator may be lower than the likes it holds; never go below 0."""
+    per_event: dict[int, int] = {}
+    for lk in likes:
+        per_event[lk.event_id] = per_event.get(lk.event_id, 0) + step
+    for event_id in sorted(per_event):
+        n = per_event[event_id]
+        db.execute(
+            update(Event).where(Event.id == event_id)
+            .values(like_count=case((Event.like_count + n < 0, 0), else_=Event.like_count + n))
+            .execution_options(synchronize_session=False)
+        )
+
+
+def invalidate_likes(
+    db: Session,
+    *,
+    like_ids: list[int] | None,
+    user_id: int | None,
+    since: datetime | None,
+    until: datetime | None,
+    reason: str,
+) -> tuple[int, int]:
+    """Void valid likes picked by id and/or liker (optionally within
+    [since, until)) and claw back the owner and share rewards of their
+    current generation. The liker's own reward stays (spec §5: one step
+    covers several likes). Returns (likes voided, ledger rows clawed back).
+    Does not commit."""
+    if not like_ids and user_id is None:
+        raise bad_request(LIKE_TARGET_REQUIRED)
+    if like_ids and len(set(like_ids)) > MAX_LIKE_BATCH:
+        raise bad_request(LIKE_BATCH_TOO_LARGE)
+    stmt = select(Like).where(Like.status == "valid")
+    if like_ids:
+        stmt = stmt.where(Like.id.in_(set(like_ids)))
+    if user_id is not None:
+        stmt = stmt.where(Like.user_id == user_id)
+    if since is not None:
+        stmt = stmt.where(Like.created_at >= aware(since))
+    if until is not None:
+        stmt = stmt.where(Like.created_at < aware(until))
+    likes = db.scalars(stmt.order_by(Like.id).limit(MAX_LIKE_BATCH + 1)).all()
+    if len(likes) > MAX_LIKE_BATCH:
+        raise bad_request(LIKE_BATCH_TOO_LARGE)
+    if not likes:
+        return 0, 0
+
+    subs, user_ids = _lock_batch(db, likes)
+    likes = [lk for lk in likes if lk.status == "valid"]
+    _shift_event_counts(db, likes, -1)
+    lock_users(db, *user_ids)
+
+    now = datetime.now(UTC)
+    note = f"点赞作废：{reason}"
+    clawed = 0
+    for lk in likes:
+        sub = subs[lk.submission_id]
+        lk.status = "invalid"
+        lk.invalid_reason = reason
+        lk.invalidated_at = now
+        sub.like_count -= 1
+        for key in (owner_key(lk.id, lk.generation), share_key(lk.id, lk.generation)):
+            entry = find_award(db, key)
+            if entry is None:
+                continue
+            amount = claw_back(db, entry, note)
+            if amount:
+                clawed += 1
+                sub.interaction_flowers = max(0, sub.interaction_flowers - amount)
+    db.flush()
+    return len(likes), clawed
+
+
+def restore_likes(db: Session, like_ids: list[int], reason: str) -> int:
+    """Bring voided likes back (appeal upheld): bump `generation`, count them
+    again and re-pay owner and share rewards under the current rules and the
+    work's remaining `work_cap`, with new-generation keys. Earlier clawbacks
+    and debt stand. Frozen authors or sharers get nothing (no back-pay), and
+    a work that is no longer approved pays nothing either, as a like there
+    would not. Returns the number restored. Does not commit."""
+    if len(set(like_ids)) > MAX_LIKE_BATCH:
+        raise bad_request(LIKE_BATCH_TOO_LARGE)
+    if not like_ids:
+        return 0
+    likes = db.scalars(
+        select(Like).where(Like.id.in_(set(like_ids)), Like.status == "invalid").order_by(Like.id)
+    ).all()
+    if not likes:
+        return 0
+
+    subs, user_ids = _lock_batch(db, likes)
+    likes = [lk for lk in likes if lk.status == "invalid"]
+    _shift_event_counts(db, likes, +1)
+    users = lock_users(db, *user_ids)
+
+    version_id, rules = current_rules(db)
+    for lk in likes:
+        sub = subs[lk.submission_id]
+        lk.status = "valid"
+        lk.generation += 1
+        lk.invalid_reason = f"已恢复：{reason}"
+        sub.like_count += 1
+        if sub.status == "approved":
+            _pay_owner_and_share(
+                db, sub, lk.id, lk.generation, users[lk.author_id],
+                users.get(lk.sharer_id), version_id, rules,
+            )
+    db.flush()
+    return len(likes)

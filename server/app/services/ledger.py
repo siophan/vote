@@ -91,3 +91,16 @@ def _repay_debt(db: Session, user: User, source: FlowerLedger) -> None:
         )
     )
     db.flush()
+
+
+def waive_debt(db: Session, user_id: int, note: str) -> User:
+    """Forgive a user's whole `flower_debt`, recorded as a `delta = 0`
+    `admin_adjust` row whose note says how much was waived. No-op when
+    nothing is owed. Does not commit."""
+    user = lock_user(db, user_id)
+    owed = user.flower_debt
+    if owed > 0:
+        apply_delta(db, user, 0, "admin_adjust", note=f"豁免欠款 {owed} 朵：{note}")
+        user.flower_debt = 0
+        db.flush()
+    return user

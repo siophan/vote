@@ -104,9 +104,9 @@ def test_stats(client):
     approve(client, s1)
     assert client.post(f"/api/v1/submissions/{s1}/like", json={}, headers=b).status_code == 200
     stats = client.get("/api/v1/admin/stats", headers=ADMIN).json()
-    # flowers_today still sums legacy gifts, which no longer happen; Task 8
-    # redefines it as today's positive ledger total.
-    assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 0}
+    # flowers_today: today's positive ledger rows (upload reward 10 + like received 1)
+    assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 11,
+                     "likes_today": 1, "risk_pending": 0}
     assert client.get("/api/v1/admin/stats").status_code == 401
 
 

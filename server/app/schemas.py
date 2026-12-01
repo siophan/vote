@@ -318,7 +318,9 @@ class StatsOut(BaseModel):
     pending_submissions: int
     pending_shipments: int
     users_today: int
-    flowers_today: int
+    flowers_today: int  # sum of today's positive ledger rows
+    likes_today: int  # valid likes made today
+    risk_pending: int  # works flagged for review
 
 
 class AdminAccountOut(BaseModel):
@@ -384,3 +386,108 @@ class InvitationOut(BaseModel):
 class FlowerRulesOut(BaseModel):
     version: int
     rules: FlowerRules
+
+
+# ---------- admin: flower points ----------
+
+
+def _required_text(v: str) -> str:
+    v = v.strip()
+    if not v:
+        raise ValueError("不能为空")
+    return v
+
+
+class FlowerRulesIn(BaseModel):
+    rules: FlowerRules
+    note: str = Field(max_length=200)
+
+    _note = field_validator("note")(_required_text)
+
+
+class FlowerRuleVersionOut(BaseModel):
+    version: int
+    rules: FlowerRules
+    note: str
+    created_at: datetime
+    created_by: int | None
+
+
+class UserRefOut(BaseModel):
+    id: int
+    nickname: str
+
+
+class AdminLikeOut(BaseModel):
+    id: int
+    user: UserRefOut
+    sharer_id: int | None
+    status: str
+    invalid_reason: str | None
+    created_at: datetime
+
+
+# Reasons end up in ledger notes and `likes.invalid_reason` (varchar 200)
+# behind a short prefix such as 「点赞作废：」, so cap them well below that.
+REASON_MAX = 100
+
+
+class InvalidateLikesIn(BaseModel):
+    like_ids: list[int] | None = None
+    user_id: int | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+    reason: str = Field(max_length=REASON_MAX)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class InvalidateLikesOut(BaseModel):
+    invalidated: int
+    clawed_back: int
+
+
+class RestoreLikesIn(BaseModel):
+    like_ids: list[int]
+    reason: str = Field(max_length=REASON_MAX)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class RestoreLikesOut(BaseModel):
+    restored: int
+
+
+class RiskSubmissionOut(SubmissionOut):
+    likes_last_hour: int
+
+
+class FreezeIn(BaseModel):
+    frozen: bool
+    reason: str | None = Field(default=None, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+
+class WaiveDebtIn(BaseModel):
+    note: str = Field(max_length=REASON_MAX)
+
+    _note = field_validator("note")(_required_text)
+
+
+class InvalidateInvitationIn(BaseModel):
+    reason: str = Field(max_length=REASON_MAX)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class AdminInvitationOut(BaseModel):
+    inviter: UserRefOut
+    invitee: UserRefOut
+    status: str
+    first_submission_id: int | None
+    created_at: datetime
+    rewarded_at: datetime | None
