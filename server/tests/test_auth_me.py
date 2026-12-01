@@ -6,13 +6,13 @@ def test_health(client):
     assert client.get("/api/v1/health").json() == {"ok": True}
 
 
-def test_mock_login_creates_user_with_signup_bonus(client):
+def test_mock_login_creates_user_with_zero_balance(client):
     r = client.post("/api/v1/auth/login", json={"code": "anything"})
     assert r.status_code == 200
     body = r.json()
     assert body["token"]
     user = body["user"]
-    assert user["flower_balance"] == 100
+    assert user["flower_balance"] == 0
     assert user["growth_value"] == 0
     assert user["level_name"] == "银龄新人"
     assert user["next_level_name"] == "社区新星"
@@ -26,15 +26,13 @@ def test_mock_login_creates_user_with_signup_bonus(client):
         "enrolled_count", "submission_count", "created_at",
     }
 
-    # second login: same user, no second bonus
+    # second login: same user
     again = client.post("/api/v1/auth/login", json={"code": "other"}).json()
     assert again["user"]["id"] == user["id"]
-    assert again["user"]["flower_balance"] == 100
+    assert again["user"]["flower_balance"] == 0
     h = {"Authorization": f"Bearer {again['token']}"}
     ledger = client.get("/api/v1/flowers/ledger", headers=h).json()
-    assert ledger["total"] == 1
-    assert ledger["items"][0]["reason"] == "signup_bonus"
-    assert ledger["items"][0]["reason_text"] == "新人礼"
+    assert ledger["total"] == 0 and ledger["items"] == []
 
 
 def test_dev_openid_gives_distinct_users(client):
@@ -53,7 +51,7 @@ def test_me_requires_auth(client):
 def test_me_get_and_patch(client):
     h = login(client)
     me = client.get("/api/v1/me", headers=h).json()
-    assert me["flower_balance"] == 100
+    assert me["flower_balance"] == 0
     r = client.patch("/api/v1/me", json={"nickname": " 桂香阿姨 ", "city": "苏州", "community": "幸福里"}, headers=h)
     assert r.status_code == 200
     body = r.json()

@@ -56,13 +56,9 @@ ORDER_STATUS_TEXT = {
     "cancelled": "已取消",
 }
 
-SIGNUP_BONUS = 100
-ENROLL_BONUS = 10
-APPROVAL_BONUS = 50
 GEO_LEVELS = 6
 
 # Anti-farming limits. "Today" is the China calendar day (UTC+8, no DST).
-ENROLL_BONUS_DAILY_LIMIT = 3  # enrollments per day that still earn ENROLL_BONUS
 DAILY_GIFT_LIMIT_PER_AUTHOR = 20  # flowers one sender may give one author per day
 CHINA_TZ = timezone(timedelta(hours=8))
 

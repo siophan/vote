@@ -116,3 +116,13 @@ def approve(client, submission_id: int, **extra):
 
 def balance(client, headers) -> int:
     return client.get("/api/v1/me", headers=headers).json()["flower_balance"]
+
+
+def fund(client, headers, n: int) -> None:
+    """Give the logged-in user `n` flowers via the admin adjust endpoint
+    (new users start at 0)."""
+    uid = client.get("/api/v1/me", headers=headers).json()["id"]
+    r = client.post(
+        f"/api/v1/admin/users/{uid}/flowers", json={"delta": n, "note": "test fund"}, headers=ADMIN
+    )
+    assert r.status_code == 200, r.text

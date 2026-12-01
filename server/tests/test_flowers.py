@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
 from app.models import FlowerLedger, User
-from tests.conftest import approve, balance, login, submit
+from tests.conftest import approve, balance, fund, login, submit
 
 
 def _approved_submission(client, author_openid="author", event_id=1, title="作品"):
@@ -14,6 +14,7 @@ def _approved_submission(client, author_openid="author", event_id=1, title="作�
 def test_send_flowers_updates_all_counters(client):
     author, sid = _approved_submission(client)
     fan = login(client, "fan")
+    fund(client, fan, 100)
     event_before = client.get("/api/v1/events/1").json()["flower_count"]
     author_before = client.get("/api/v1/me", headers=author).json()
     r = client.post(f"/api/v1/submissions/{sid}/flowers", json={"count": 20}, headers=fan)
@@ -47,6 +48,7 @@ def test_cannot_send_to_own_work(client):
 def test_insufficient_balance(client):
     sids = [_approved_submission(client, f"author{i}")[1] for i in range(6)]
     fan = login(client, "fan")
+    fund(client, fan, 100)
     for sid in sids[:4]:  # 4 × 20 (the per-author daily cap) + 19 → 1 left
         assert client.post(f"/api/v1/submissions/{sid}/flowers", json={"count": 20}, headers=fan).status_code == 200
     assert client.post(f"/api/v1/submissions/{sids[4]}/flowers", json={"count": 19}, headers=fan).status_code == 200
@@ -61,6 +63,7 @@ def test_count_bounds_and_pending(client):
     h = login(client, "author")
     pending_sid = submit(client, h).json()["id"]
     fan = login(client, "fan")
+    fund(client, fan, 100)
     assert client.post(f"/api/v1/submissions/{pending_sid}/flowers", json={"count": 1}, headers=fan).status_code == 404
     approve(client, pending_sid)
     for bad in (0, -5, 100):
@@ -74,6 +77,7 @@ def test_count_bounds_and_pending(client):
 def test_ledger_consistency_and_paging(client, db):
     _, sid = _approved_submission(client)
     fan = login(client, "fan")
+    fund(client, fan, 100)
     for _ in range(5):
         client.post(f"/api/v1/submissions/{sid}/flowers", json={"count": 3}, headers=fan)
     page1 = client.get("/api/v1/flowers/ledger", params={"page": 1, "page_size": 4}, headers=fan).json()
@@ -94,6 +98,7 @@ def test_rankings(client):
     client.patch("/api/v1/me", json={"city": "苏州"}, headers=b_h)
     pending = submit(client, a_h, title="未审核").json()["id"]
     fan = login(client, "fan")
+    fund(client, fan, 100)
     client.post(f"/api/v1/submissions/{s2}/flowers", json={"count": 9}, headers=fan)
     client.post(f"/api/v1/submissions/{s1}/flowers", json={"count": 4}, headers=fan)
 
@@ -117,6 +122,7 @@ def test_daily_gift_cap_per_author(client, monkeypatch):
     _, s1 = _approved_submission(client, "a")
     _, s2 = _approved_submission(client, "b", event_id=2)
     fan = login(client, "fan")
+    fund(client, fan, 100)
     assert client.post(f"/api/v1/submissions/{s1}/flowers", json={"count": 15}, headers=fan).status_code == 200
     r = client.post(f"/api/v1/submissions/{s1}/flowers", json={"count": 6}, headers=fan)
     assert r.status_code == 400 and r.json()["detail"] == "每天给同一位作者最多送 20 朵，今天还能送 5 朵"

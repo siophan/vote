@@ -69,26 +69,25 @@ def test_event_detail_and_404(client):
     assert r.json() == {"detail": "赛事不存在"}
 
 
-def test_enroll_idempotent_bonus(client):
+def test_enroll_gives_no_bonus(client):
     h = login(client)
     before = client.get("/api/v1/events/1").json()["participant_count"]
     r = client.post("/api/v1/events/1/enroll", headers=h).json()
-    assert r == {"enrolled": True, "first_time": True, "bonus": 10, "participant_count": before + 1,
-                 "flower_balance": 110}
+    assert r == {"enrolled": True, "first_time": True, "bonus": 0, "participant_count": before + 1,
+                 "flower_balance": 0}
     r = client.post("/api/v1/events/1/enroll", headers=h).json()
     assert r == {"enrolled": True, "first_time": False, "bonus": 0, "participant_count": before + 1,
-                 "flower_balance": 110}
+                 "flower_balance": 0}
 
     me = client.get("/api/v1/me", headers=h).json()
-    assert me["growth_value"] == 10 and me["enrolled_count"] == 1
+    assert me["growth_value"] == 0 and me["enrolled_count"] == 1
     assert client.get("/api/v1/events/1", headers=h).json()["enrolled"] is True
     assert client.get("/api/v1/events/1").json()["enrolled"] is False
     enrollments = client.get("/api/v1/me/enrollments", headers=h).json()
     assert [e["id"] for e in enrollments] == [1]
     assert enrollments[0]["enrolled"] is True
     ledger = client.get("/api/v1/flowers/ledger", headers=h).json()
-    assert [i["reason"] for i in ledger["items"]] == ["enroll_bonus", "signup_bonus"]
-    assert ledger["items"][0]["balance_after"] == 110
+    assert ledger["items"] == []
 
 
 def test_enroll_requires_auth_and_existing_event(client):
@@ -97,17 +96,12 @@ def test_enroll_requires_auth_and_existing_event(client):
     assert client.post("/api/v1/events/99999/enroll", headers=h).status_code == 404
 
 
-def test_enroll_bonus_daily_limit(client, monkeypatch):
+def test_enroll_many_events_counts_participants_without_flowers(client):
     h = login(client)
-    before = {i: client.get(f"/api/v1/events/{i}").json()["participant_count"] for i in (1, 2, 3, 4, 5)}
+    before = {i: client.get(f"/api/v1/events/{i}").json()["participant_count"] for i in (1, 2, 3, 4)}
     bonuses = [client.post(f"/api/v1/events/{i}/enroll", headers=h).json()["bonus"] for i in (1, 2, 3, 4)]
-    assert bonuses == [10, 10, 10, 0]
+    assert bonuses == [0, 0, 0, 0]
     for i in (1, 2, 3, 4):  # every first enrollment still counts as a participant
         assert client.get(f"/api/v1/events/{i}").json()["participant_count"] == before[i] + 1
     me = client.get("/api/v1/me", headers=h).json()
-    assert me["flower_balance"] == 130 and me["growth_value"] == 30 and me["enrolled_count"] == 4
-    # a new China day resets the allowance
-    from datetime import UTC, datetime, timedelta
-    import app.services.events as svc
-    monkeypatch.setattr(svc, "today_start_utc", lambda: datetime.now(UTC) + timedelta(minutes=1))
-    assert client.post("/api/v1/events/5/enroll", headers=h).json()["bonus"] == 10
+    assert me["flower_balance"] == 0 and me["growth_value"] == 0 and me["enrolled_count"] == 4

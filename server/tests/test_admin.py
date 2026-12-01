@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import ADMIN, approve, balance, login, submit
+from tests.conftest import ADMIN, approve, balance, fund, login, submit
 
 FEED_INFO_REQUIRED = "请填写视频 token"
 
@@ -19,7 +19,7 @@ def test_approve_requires_feed_info(client):
     r = _review(client, sid, feed_token="   ")
     assert r.status_code == 400 and r.json()["detail"] == FEED_INFO_REQUIRED
     assert client.get(f"/api/v1/submissions/{sid}", headers=h).json()["status"] == "pending"
-    assert balance(client, h) == 110
+    assert balance(client, h) == 0
     # reject needs no token
     r = client.post(f"/api/v1/admin/submissions/{sid}/review", json={"action": "reject", "reason": "x"}, headers=ADMIN)
     assert r.status_code == 200
@@ -102,6 +102,7 @@ def test_stats(client):
     s1 = submit(client, a).json()["id"]
     submit(client, a, event_id=2)
     approve(client, s1)
+    fund(client, b, 10)
     client.post(f"/api/v1/submissions/{s1}/flowers", json={"count": 3}, headers=b)
     stats = client.get("/api/v1/admin/stats", headers=ADMIN).json()
     assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 3}
@@ -139,7 +140,7 @@ def test_admin_users_search(client):
     assert page["items"][0]["id"] > page["items"][1]["id"]  # newest first
     by_name = client.get("/api/v1/admin/users", params={"q": "桂香"}, headers=ADMIN).json()
     assert [u["id"] for u in by_name["items"]] == [uid]
-    assert by_name["items"][0]["openid"] == "a" and by_name["items"][0]["flower_balance"] == 100
+    assert by_name["items"][0]["openid"] == "a" and by_name["items"][0]["flower_balance"] == 0
     by_id = client.get("/api/v1/admin/users", params={"q": str(uid)}, headers=ADMIN).json()
     assert [u["id"] for u in by_id["items"]] == [uid]
 
@@ -148,15 +149,15 @@ def test_admin_adjust_flowers(client):
     h = login(client)
     uid = client.get("/api/v1/me", headers=h).json()["id"]
     r = client.post(f"/api/v1/admin/users/{uid}/flowers", json={"delta": 30, "note": "线下活动补发"}, headers=ADMIN)
-    assert r.status_code == 200 and r.json()["flower_balance"] == 130
+    assert r.status_code == 200 and r.json()["flower_balance"] == 30
     growth = client.get("/api/v1/me", headers=h).json()["growth_value"]
     r = client.post(f"/api/v1/admin/users/{uid}/flowers", json={"delta": -20, "note": "误发扣回"}, headers=ADMIN)
-    assert r.json()["flower_balance"] == 110
+    assert r.json()["flower_balance"] == 10
     assert client.get("/api/v1/me", headers=h).json()["growth_value"] == growth  # no growth change
     ledger = client.get(f"/api/v1/admin/users/{uid}/ledger", headers=ADMIN).json()
     top = ledger["items"][0]
     assert top["reason"] == "admin_adjust" and top["delta"] == -20 and top["note"] == "误发扣回"
-    assert top["reason_text"] == "运营调整" and ledger["balance"] == 110 and ledger["total"] == 3
+    assert top["reason_text"] == "运营调整" and ledger["balance"] == 10 and ledger["total"] == 2
     # the user sees it in their own ledger too
     mine = client.get("/api/v1/flowers/ledger", headers=h).json()["items"][0]
     assert mine["note"] == "误发扣回"
@@ -166,10 +167,10 @@ def test_admin_adjust_flowers(client):
 def test_admin_adjust_negative_balance(client):
     h = login(client)
     uid = client.get("/api/v1/me", headers=h).json()["id"]
-    r = client.post(f"/api/v1/admin/users/{uid}/flowers", json={"delta": -101, "note": "扣"}, headers=ADMIN)
+    r = client.post(f"/api/v1/admin/users/{uid}/flowers", json={"delta": -1, "note": "扣"}, headers=ADMIN)
     assert r.status_code == 400 and r.json()["detail"] == "小红花余额不足"
-    assert balance(client, h) == 100
-    assert client.get(f"/api/v1/admin/users/{uid}/ledger", headers=ADMIN).json()["total"] == 1
+    assert balance(client, h) == 0
+    assert client.get(f"/api/v1/admin/users/{uid}/ledger", headers=ADMIN).json()["total"] == 0
 
 
 def test_admin_adjust_requires_note(client):
@@ -177,7 +178,7 @@ def test_admin_adjust_requires_note(client):
     uid = client.get("/api/v1/me", headers=h).json()["id"]
     for body in ({"delta": 5}, {"delta": 5, "note": "   "}, {"delta": 0, "note": "x"}, {"delta": 100001, "note": "x"}):
         assert client.post(f"/api/v1/admin/users/{uid}/flowers", json=body, headers=ADMIN).status_code == 400, body
-    assert balance(client, h) == 100
+    assert balance(client, h) == 0
 
 
 @pytest.mark.parametrize("raw,stored", [("ApYGPPNRF", "token/ApYGPPNRF"), (" token/ApYGPPNRF ", "token/ApYGPPNRF")])
