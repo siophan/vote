@@ -1,13 +1,11 @@
-import hmac
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.db import get_db
-from app.models import User
-from app.security import decode_token
+from app.models import AdminAccount, User
+from app.security import decode_admin_token, decode_token
 
 DB = Annotated[Session, Depends(get_db)]
 
@@ -40,11 +38,18 @@ def get_current_user(db: DB, authorization: Annotated[str | None, Header()] = No
     return user
 
 
-def require_admin(x_admin_token: Annotated[str | None, Header()] = None) -> None:
-    expected = get_settings().ADMIN_TOKEN
-    if not expected or not x_admin_token or not hmac.compare_digest(x_admin_token, expected):
-        raise HTTPException(status_code=403, detail="管理员令牌无效")
+ADMIN_LOGIN_REQUIRED = "登录已失效，请重新登录"
+
+
+def get_current_admin(db: DB, authorization: Annotated[str | None, Header()] = None) -> AdminAccount:
+    token = _bearer(authorization)
+    claims = decode_admin_token(token) if token else None
+    account = db.get(AdminAccount, claims[0]) if claims else None
+    if account is None or not account.is_active or account.token_version != claims[1]:
+        raise HTTPException(status_code=401, detail=ADMIN_LOGIN_REQUIRED)
+    return account
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+CurrentAdmin = Annotated[AdminAccount, Depends(get_current_admin)]

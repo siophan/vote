@@ -5,7 +5,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 ## 范围
 
 - 原生微信小程序，只做用户端：发现、赛事、赛事详情、投稿、小红花、商城、我的（+ 我的作品 / 我的订单 / 小红花账本 / 编辑资料）。
-- 小程序不做原型里的「封面管理」页；运营使用后端托管的网页后台 `/admin/`（调用 admin API，`X-Admin-Token`），设计见 `docs/superpowers/specs/2026-11-26-admin-console-design.md`。
+- 小程序不做原型里的「封面管理」页；运营使用后端托管的网页后台 `/admin/`（调用 admin API；用户名密码登录，账号存 `admin_accounts` 表，所有账号权限相同，可在后台增减账号、重置密码，见 `server/README.md`「后台账号」），设计见 `docs/superpowers/specs/2026-11-26-admin-console-design.md`。
 - 投稿不上传视频，只提交**视频号视频链接**。审核**通过时必须**补充 `feed_token`（用于 `<channel-video>`），否则 400 `请填写视频 token`。`<channel-video>` 只认带 `token/` 前缀的 token（不带报 `fail 1416106`），后端保存时统一补前缀（迁移 0004 补齐旧数据）；token 和小程序 AppID 绑定，别的小程序的 token 也报 1416106；驳回不要求。`finder_user_name` / `feed_id` 字段保留但后台不再填写。已通过作品用 PATCH 修改时不能清空 `feed_token`。作品页：有 `feed_token` 时用 `<channel-video>` 页内播放（基础库 ≥ 2.31.1，非同主体不能自动播放）；没有 token 或播放器报错时退回复制链接，开发版 / 体验版会显示报错原因。
 - 图片全部走网络地址：后端返回完整 URL，前缀由 `ASSET_BASE_URL` 配置。开发期由后端 `/static/assets/` 直接托管；上线换 CDN。
 
@@ -134,7 +134,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 
 ## 配置（后端环境变量，`server/.env`）
 
-`DATABASE_URL`（默认 `postgresql+psycopg://localhost/linghuali`）、`JWT_SECRET`、`WECHAT_APPID`、`WECHAT_SECRET`、`WECHAT_MOCK_LOGIN`（默认 true）、`ASSET_BASE_URL`（默认 `http://127.0.0.1:8001/static/assets/`）、`UPLOAD_BASE_URL`（默认 `http://127.0.0.1:8001/static/uploads/`）、`ADMIN_TOKEN`、`CORS_ORIGINS`。
+`DATABASE_URL`（默认 `postgresql+psycopg://localhost/linghuali`）、`JWT_SECRET`、`WECHAT_APPID`、`WECHAT_SECRET`、`WECHAT_MOCK_LOGIN`（默认 true）、`ASSET_BASE_URL`（默认 `http://127.0.0.1:8001/static/assets/`）、`UPLOAD_BASE_URL`（默认 `http://127.0.0.1:8001/static/uploads/`）、`ADMIN_TOKEN_EXPIRE_HOURS`（默认 12）、`CORS_ORIGINS`。
 
 ## 小程序配置
 

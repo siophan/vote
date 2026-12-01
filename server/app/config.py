@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     WECHAT_MOCK_LOGIN: bool = True
     ASSET_BASE_URL: str = "http://127.0.0.1:8001/static/assets/"
     UPLOAD_BASE_URL: str = "http://127.0.0.1:8001/static/uploads/"
-    ADMIN_TOKEN: str = ""
+    ADMIN_TOKEN_EXPIRE_HOURS: int = 12
     # Comma separated list, or "*".
     CORS_ORIGINS: str = "*"
 

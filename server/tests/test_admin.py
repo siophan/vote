@@ -105,7 +105,7 @@ def test_stats(client):
     client.post(f"/api/v1/submissions/{s1}/flowers", json={"count": 3}, headers=b)
     stats = client.get("/api/v1/admin/stats", headers=ADMIN).json()
     assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 3}
-    assert client.get("/api/v1/admin/stats").status_code == 403
+    assert client.get("/api/v1/admin/stats").status_code == 401
 
 
 # ---------- events ----------

@@ -3,10 +3,13 @@
 Checks that every field the mini-program pages read is present. Requires a running
 server with WECHAT_MOCK_LOGIN=true. Creates throwaway users (random dev_openid).
 
-Usage: python3 scripts/smoke_api.py [--base http://127.0.0.1:8001/api/v1] [--admin-token TOKEN]
+Needs an operator console account (create one: `uv run python -m app.admin_cli create <name>`).
+
+Usage: SMOKE_ADMIN_PASSWORD=... python3 scripts/smoke_api.py [--base http://127.0.0.1:8001/api/v1] [--admin-user NAME]
 """
 import argparse
 import json
+import os
 import random
 import string
 import sys
@@ -47,8 +50,8 @@ def has_fields(obj, kind):
 
 
 class Client:
-    def __init__(self, base, token=None, admin=None):
-        self.base, self.token, self.admin = base, token, admin
+    def __init__(self, base, token=None):
+        self.base, self.token = base, token
 
     def call(self, method, path, body=None, expect=200):
         data = json.dumps(body).encode() if body is not None else None
@@ -56,8 +59,6 @@ class Client:
         req.add_header("Content-Type", "application/json")
         if self.token:
             req.add_header("Authorization", "Bearer " + self.token)
-        if self.admin:
-            req.add_header("X-Admin-Token", self.admin)
         try:
             with urllib.request.urlopen(req) as res:
                 status, payload = res.status, json.loads(res.read() or b"null")
@@ -78,10 +79,19 @@ def login(base, tag):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8001/api/v1")
-    ap.add_argument("--admin-token", default="dev-admin-token")
+    ap.add_argument("--admin-user", default="admin")
     args = ap.parse_args()
     base = args.base
-    admin = Client(base, admin=args.admin_token)
+    password = os.environ.get("SMOKE_ADMIN_PASSWORD")
+    if not password:
+        sys.exit("set SMOKE_ADMIN_PASSWORD to the password of --admin-user")
+
+    print("[admin login]")
+    Client(base).call("POST", "/admin/auth/login", {"username": args.admin_user, "password": password + "-wrong"},
+                      expect=401)
+    session = Client(base).call("POST", "/admin/auth/login", {"username": args.admin_user, "password": password})
+    admin = Client(base, session["token"])
+    check(admin.call("GET", "/admin/me")["username"] == args.admin_user, "admin /me")
 
     print("[public catalog]")
     anon = Client(base)
@@ -131,7 +141,7 @@ def main():
     check(len(alice.call("GET", "/me/enrollments")) >= 1, "me/enrollments")
 
     print("[admin review]")
-    Client(base).call("GET", "/admin/submissions?status=pending", expect=403)
+    Client(base).call("GET", "/admin/submissions?status=pending", expect=401)
     pend = admin.call("GET", "/admin/submissions?status=pending")
     check(any(s["id"] == sub["id"] for s in pend["items"]), "pending list has submission")
     admin.call("POST", f"/admin/submissions/{sub['id']}/review", {"action": "approve"}, expect=400)  # needs 视频号 info

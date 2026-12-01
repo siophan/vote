@@ -3,7 +3,6 @@ import os
 os.environ.update(
     DATABASE_URL="sqlite://",
     WECHAT_MOCK_LOGIN="true",
-    ADMIN_TOKEN="test-admin",
     JWT_SECRET="test-secret-0123456789abcdef0123456789abcdef",
     ASSET_BASE_URL="http://assets.test/static/assets/",
     UPLOAD_BASE_URL="http://assets.test/static/uploads/",
@@ -22,8 +21,13 @@ get_settings.cache_clear()
 from app.db import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import seed  # noqa: E402
+from app.security import create_admin_token  # noqa: E402
+from app.services.admin_accounts import create_account  # noqa: E402
 
-ADMIN = {"X-Admin-Token": "test-admin"}
+ADMIN_USERNAME = "ops"
+ADMIN_PASSWORD = "test-pass-123"
+# The fixture DB always creates this account first (id 1, token_version 0).
+ADMIN = {"Authorization": f"Bearer {create_admin_token(1, 0)}"}
 GOOD_LINK = "https://weixin.qq.com/sph/AbCdEf123"
 
 
@@ -50,6 +54,8 @@ def session_factory():
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with factory() as db:
         seed(db)
+        create_account(db, ADMIN_USERNAME, ADMIN_PASSWORD, "运营")
+        db.commit()
     yield factory
     engine.dispose()
 

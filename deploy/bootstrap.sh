@@ -43,7 +43,6 @@ WECHAT_SECRET=
 WECHAT_MOCK_LOGIN=false
 ASSET_BASE_URL=https://$DOMAIN/static/assets/
 UPLOAD_BASE_URL=https://$DOMAIN/static/uploads/
-ADMIN_TOKEN=$(openssl rand -hex 24)
 CORS_ORIGINS=*
 ENV
   chown "$USER_NAME:$USER_NAME" "$BASE/.env"

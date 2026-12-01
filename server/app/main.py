@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import ADMIN_DIR, ASSETS_DIR, STATIC_DIR, UPLOADS_DIR, get_settings
 from app.errors import install_error_handlers
-from app.routers import admin, auth, events, me, shop, submissions
+from app.routers import admin, admin_accounts, auth, events, me, shop, submissions
 
 API_PREFIX = "/api/v1"
 
@@ -23,14 +23,15 @@ def create_app() -> FastAPI:
     )
     install_error_handlers(app)
 
-    for r in (auth.router, me.router, events.router, submissions.router, shop.router, admin.router):
+    for r in (auth.router, me.router, events.router, submissions.router, shop.router, admin.router,
+              admin_accounts.auth_router, admin_accounts.router):
         app.include_router(r, prefix=API_PREFIX)
 
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     # follow_symlink: on the server static/uploads links to a directory outside the release tree
     app.mount("/static", StaticFiles(directory=STATIC_DIR, follow_symlink=True), name="static")
-    # Operator console (static SPA; talks to /api/v1/admin with X-Admin-Token).
+    # Operator console (static SPA; talks to /api/v1/admin with an admin account's bearer token).
     app.mount("/admin", StaticFiles(directory=ADMIN_DIR, html=True), name="admin")
     return app
 

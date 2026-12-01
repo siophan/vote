@@ -67,6 +67,31 @@ class FeedPatch(BaseModel):
     feed_token: str | None = Field(default=None, max_length=1000)
 
 
+class AdminLoginIn(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+
+
+class AdminAccountIn(BaseModel):
+    username: str = Field(max_length=64)
+    display_name: str = Field(default="", max_length=40)
+    password: str = Field(max_length=256)
+
+
+class AdminAccountPatch(BaseModel):
+    display_name: str | None = Field(default=None, max_length=40)
+    is_active: bool | None = None
+
+
+class AdminPasswordChangeIn(BaseModel):
+    old_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+class AdminPasswordResetIn(BaseModel):
+    new_password: str = Field(max_length=256)
+
+
 class AdjustIn(BaseModel):
     delta: int = Field(ge=-100000, le=100000)
     note: str = Field(max_length=200)
@@ -280,3 +305,18 @@ class StatsOut(BaseModel):
     pending_shipments: int
     users_today: int
     flowers_today: int
+
+
+class AdminAccountOut(BaseModel):
+    id: int
+    username: str
+    display_name: str
+    is_active: bool
+    locked: bool
+    last_login_at: datetime | None
+    created_at: datetime
+
+
+class AdminLoginOut(BaseModel):
+    token: str
+    account: AdminAccountOut

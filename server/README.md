@@ -13,7 +13,7 @@ app/
   schemas.py       请求与响应模型（契约里的 User / Event / Submission …）
   rules.py         等级、reason_text、视频号链接校验、资源 URL 拼接
   security.py      JWT（HS256）    wechat.py  jscode2session（httpx，支持 mock）
-  deps.py          当前用户 / 可选用户 / X-Admin-Token
+  deps.py          当前用户 / 可选用户 / 后台账号
   services/        ledger（余额 + 账本，行锁）、events（报名）、submissions（投稿/审核/送花）、orders、presenters
   routers/         auth、me、events、submissions（含账本 / 排行）、shop、admin
   seed_data.py     从 ui/dist/index.html 移植的分类 / 110 个赛事 / 计算公式 / 商品
@@ -58,7 +58,7 @@ TEST_DATABASE_URL=postgresql+psycopg://localhost/linghuali_test uv run pytest
 | `WECHAT_MOCK_LOGIN` | `true` | true 时 openid = 请求体 `dev_openid` 或 `mock_dev_user` |
 | `ASSET_BASE_URL` | `http://127.0.0.1:8001/static/assets/` | 图片前缀，上线换 CDN |
 | `UPLOAD_BASE_URL` | `http://127.0.0.1:8001/static/uploads/` | 上传文件前缀 |
-| `ADMIN_TOKEN` | 空（= 禁用 admin 接口） | admin 接口请求头 `X-Admin-Token` |
+| `ADMIN_TOKEN_EXPIRE_HOURS` | `12` | 运营后台登录有效期（小时） |
 | `CORS_ORIGINS` | `*` | 逗号分隔 |
 
 ## 常用调试
@@ -76,21 +76,51 @@ curl -X POST $BASE/submissions -H "Authorization: Bearer $TOKEN" -H 'Content-Typ
 
 ## 运营后台
 
-后端启动后打开 <http://127.0.0.1:8001/admin/>，输入管理员令牌（即 `ADMIN_TOKEN`）登录。页面是 `server/admin/` 下的静态文件（原生 HTML/JS，无需构建），包含：
+后端启动后打开 <http://127.0.0.1:8001/admin/>，用后台账号的用户名和密码登录。页面是 `server/admin/` 下的静态文件（原生 HTML/JS，无需构建），包含：
 
 - **概览**：待审核投稿、待发货订单、今日新用户、今日送出小红花（今日按北京时间）。
 - **投稿审核**：按状态筛选、搜索标题/作者；通过时**必须**填视频 token；驳回需填原因；已通过的作品可修改视频号信息。
 - **订单发货**：查看收货地址（可复制）、填快递单号发货。
 - **赛事运营**：搜索 / 按分类筛选，切换首页精选，编辑热度、奖励、封面等字段。
 - **用户与小红花**：按昵称或 ID 查用户，看账本，增减小红花（备注必填，记为「运营调整」，用户账本可见）。
+- **后台账号**：新增账号、改显示名、重置别人的密码、停用 / 启用；左下角「修改密码」改自己的密码。所有账号权限相同；不能停用自己。
+
+### 后台账号
+
+- 第一个账号（或所有人都登不进去时）用命令行建 / 找回，密码在提示符下输入两次。本地在 `server/` 下运行；线上在开发机运行 `deploy/admin-cli.sh`，参数相同：
+
+  ```bash
+  uv run python -m app.admin_cli create admin --name 管理员
+  uv run python -m app.admin_cli reset-password admin   # 重置密码，同时启用并解锁
+  uv run python -m app.admin_cli list
+  ```
+
+- 密码用 scrypt 加盐哈希存储，长度 8-128；用户名 3-32 位小写字母、数字或 `_ . -`，不区分大小写。
+- 登录令牌 12 小时过期（`ADMIN_TOKEN_EXPIRE_HOURS`）。改密码、被重置密码、被停用后，该账号已登录的会话立即失效（`token_version` 加 1）。
+- 同一账号连续输错 5 次密码锁定 15 分钟；别人重置该账号密码可立即解锁。
 
 ## 运营（admin）接口
 
-所有 admin 接口需要请求头 `X-Admin-Token: $ADMIN_TOKEN`（本地 `.env` 里是 `dev-admin-token`），否则 403。
+除登录外，所有 admin 接口需要请求头 `Authorization: Bearer <后台登录令牌>`，否则 401。
 
 ```bash
 BASE=http://127.0.0.1:8001/api/v1
-ADMIN='X-Admin-Token: dev-admin-token'
+ADMIN_TOKEN=$(curl -s -X POST $BASE/admin/auth/login -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"你的密码"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+ADMIN="Authorization: Bearer $ADMIN_TOKEN"
+
+# 当前账号、修改自己的密码（返回新令牌，旧令牌作废）
+curl "$BASE/admin/me" -H "$ADMIN"
+curl -X POST $BASE/admin/me/password -H "$ADMIN" -H 'Content-Type: application/json' \
+  -d '{"old_password":"旧密码","new_password":"新密码"}'
+
+# 后台账号：列表、新增、改显示名 / 停用（is_active=false）、重置别人的密码
+curl "$BASE/admin/accounts" -H "$ADMIN"
+curl -X POST $BASE/admin/accounts -H "$ADMIN" -H 'Content-Type: application/json' \
+  -d '{"username":"xiaowang","display_name":"小王","password":"初始密码"}'
+curl -X PATCH $BASE/admin/accounts/2 -H "$ADMIN" -H 'Content-Type: application/json' -d '{"is_active":false}'
+curl -X POST $BASE/admin/accounts/2/password -H "$ADMIN" -H 'Content-Type: application/json' \
+  -d '{"new_password":"新密码"}'
 
 # 概览数字
 curl "$BASE/admin/stats" -H "$ADMIN"

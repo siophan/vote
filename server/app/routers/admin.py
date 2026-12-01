@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, or_, select
 
 from app.config import get_settings
-from app.deps import DB, require_admin
+from app.deps import DB, get_current_admin
 from app.errors import not_found
 from app.models import Category, Event, FlowerGift, FlowerLedger, Order, Submission, User
 from app.routers.common import Pagination
@@ -30,7 +30,7 @@ from app.services.orders import ship_order
 from app.services.presenters import event_out, ledger_out, order_out, submission_out, user_out
 from app.services.submissions import review_submission, update_feed_info
 
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
 
 SUBMISSION_STATUSES = {"pending", "approved", "rejected"}
 ORDER_STATUSES = {"pending_shipment", "shipped", "completed", "cancelled"}

@@ -138,15 +138,15 @@ def test_admin_list_and_review_404(client):
     assert r.status_code == 400
 
 
-def test_admin_token_required(client):
-    for headers in ({}, {"X-Admin-Token": "wrong"}):
-        assert client.get("/api/v1/admin/submissions", headers=headers).status_code == 403
-        assert client.post("/api/v1/admin/submissions/1/review", json={"action": "approve"}, headers=headers).status_code == 403
-        assert client.post("/api/v1/admin/orders/1/ship", json={}, headers=headers).status_code == 403
-        assert client.patch("/api/v1/admin/events/1", json={"heat": 1}, headers=headers).status_code == 403
-    # a user JWT is not an admin token
+def test_admin_login_required(client):
+    for headers in ({}, {"Authorization": "Bearer wrong"}):
+        assert client.get("/api/v1/admin/submissions", headers=headers).status_code == 401
+        assert client.post("/api/v1/admin/submissions/1/review", json={"action": "approve"}, headers=headers).status_code == 401
+        assert client.post("/api/v1/admin/orders/1/ship", json={}, headers=headers).status_code == 401
+        assert client.patch("/api/v1/admin/events/1", json={"heat": 1}, headers=headers).status_code == 401
+    # a mini-program user token is not an admin token
     h = login(client)
-    assert client.get("/api/v1/admin/submissions", headers=h).status_code == 403
+    assert client.get("/api/v1/admin/submissions", headers=h).status_code == 401
 
 
 def test_admin_event_patch(client):
