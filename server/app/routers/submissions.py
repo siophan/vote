@@ -8,7 +8,8 @@ from app.errors import bad_request, not_found
 from app.models import Category, Event, FlowerLedger, Submission, User
 from app.routers.common import Pagination
 from app.rules import normalize_city
-from app.schemas import LedgerPage, LikeIn, LikeOut, RankingOut, SubmissionIn, SubmissionOut
+from app.schemas import FlowerRulesOut, LedgerPage, LikeIn, LikeOut, RankingOut, SubmissionIn, SubmissionOut
+from app.services.flower_rules import current_rules
 from app.services.likes import like_submission, liked_ids, rankable
 from app.services.presenters import ledger_out, submission_out
 from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission
@@ -55,7 +56,13 @@ def flower_ledger(db: DB, user: CurrentUser, pg: Annotated[Pagination, Depends()
         select(FlowerLedger).where(FlowerLedger.user_id == user.id)
         .order_by(FlowerLedger.id.desc()).offset(pg.offset).limit(pg.page_size)
     ).all()
-    return LedgerPage(balance=user.flower_balance, items=[ledger_out(e) for e in entries], total=total)
+    return LedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[ledger_out(e) for e in entries], total=total)
+
+
+@router.get("/flower-rules", response_model=FlowerRulesOut)
+def flower_rules(db: DB) -> FlowerRulesOut:
+    version_id, rules = current_rules(db)
+    return FlowerRulesOut(version=version_id, rules=rules)
 
 
 @router.get("/rankings", response_model=list[RankingOut])

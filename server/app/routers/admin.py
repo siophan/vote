@@ -188,7 +188,7 @@ def admin_user_ledger(user_id: int, db: DB, pg: PG) -> LedgerPage:
     user = _user_or_404(db, user_id)
     stmt = select(FlowerLedger).where(FlowerLedger.user_id == user.id)
     entries, total = _page(db, stmt, pg, FlowerLedger.id.desc())
-    return LedgerPage(balance=user.flower_balance, items=[ledger_out(e) for e in entries], total=total)
+    return LedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[ledger_out(e) for e in entries], total=total)
 
 
 @router.post("/users/{user_id}/flowers", response_model=AdminUserOut)

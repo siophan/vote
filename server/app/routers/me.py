@@ -1,15 +1,31 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, UploadFile
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, UploadFile
+from sqlalchemy import func, select
 
 from app.config import UPLOADS_DIR
 from app.deps import DB, CurrentUser
 from app.errors import bad_request
-from app.models import Enrollment, Event, Order, Submission
+from app.models import Enrollment, Event, Invitation, Order, Submission, User
+from app.routers.common import Pagination
 from app.rules import normalize_city, upload_url
-from app.schemas import AvatarOut, EventOut, MePatch, OrderOut, SubmissionOut, UserOut
-from app.services.presenters import event_out, order_out, submission_out, user_out
+from app.schemas import (
+    AvatarOut,
+    CheckinOut,
+    EventOut,
+    FlowerSummaryOut,
+    InvitationOut,
+    InviteeOut,
+    MePatch,
+    OrderOut,
+    Page,
+    SubmissionOut,
+    UserOut,
+)
+from app.services.checkins import checkin
+from app.services.flower_summary import flower_summary
+from app.services.presenters import aware, event_out, order_out, submission_out, user_out
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -93,3 +109,35 @@ def my_submissions(user: CurrentUser, db: DB) -> list[SubmissionOut]:
 def my_orders(user: CurrentUser, db: DB) -> list[OrderOut]:
     orders = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.id.desc())).unique().all()
     return [order_out(o) for o in orders]
+
+
+@router.post("/checkin", response_model=CheckinOut)
+def daily_checkin(user: CurrentUser, db: DB) -> CheckinOut:
+    bonus = checkin(db, user)
+    return CheckinOut(bonus=bonus, flower_balance=user.flower_balance)
+
+
+@router.get("/flowers/summary", response_model=FlowerSummaryOut)
+def my_flower_summary(user: CurrentUser, db: DB) -> FlowerSummaryOut:
+    return flower_summary(db, user)
+
+
+@router.get("/invitations", response_model=Page[InvitationOut])
+def my_invitations(user: CurrentUser, db: DB, pg: Annotated[Pagination, Depends()]) -> Page[InvitationOut]:
+    total = db.scalar(select(func.count()).select_from(Invitation).where(Invitation.inviter_id == user.id)) or 0
+    rows = db.execute(
+        select(Invitation, User).join(User, User.id == Invitation.invitee_id)
+        .where(Invitation.inviter_id == user.id)
+        .order_by(Invitation.created_at.desc(), Invitation.invitee_id.desc())
+        .offset(pg.offset).limit(pg.page_size)
+    ).all()
+    items = [
+        InvitationOut(
+            invitee=InviteeOut(id=u.id, nickname=u.nickname, avatar_url=u.avatar_url),
+            status=inv.status,
+            created_at=aware(inv.created_at),
+            rewarded_at=aware(inv.rewarded_at) if inv.rewarded_at else None,
+        )
+        for inv, u in rows
+    ]
+    return Page(items=items, total=total)

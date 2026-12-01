@@ -3,6 +3,8 @@ from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.services.flower_rules import FlowerRules
+
 T = TypeVar("T")
 
 
@@ -148,6 +150,8 @@ class UserOut(BaseModel):
     next_level_value: int | None
     enrolled_count: int
     submission_count: int
+    flower_debt: int
+    frozen: bool
     created_at: datetime
 
 
@@ -250,6 +254,7 @@ class LedgerEntryOut(BaseModel):
 
 class LedgerPage(BaseModel):
     balance: int
+    debt: int
     items: list[LedgerEntryOut]
     total: int
 
@@ -329,3 +334,53 @@ class AdminAccountOut(BaseModel):
 class AdminLoginOut(BaseModel):
     token: str
     account: AdminAccountOut
+
+
+class CheckinOut(BaseModel):
+    bonus: int
+    flower_balance: int
+
+
+class TodaySummaryOut(BaseModel):
+    checked_in: bool
+    uploads_rewarded: int
+    upload_limit: int
+    liker_flowers: int
+    liker_cap: int
+
+
+class StreakSummaryOut(BaseModel):
+    days: int
+    cycle_day: int
+    next_bonus: int
+
+
+class InviteSummaryOut(BaseModel):
+    pending: int
+    rewarded: int
+
+
+class FlowerSummaryOut(BaseModel):
+    balance: int
+    debt: int
+    today: TodaySummaryOut
+    streak: StreakSummaryOut
+    invites: InviteSummaryOut
+
+
+class InviteeOut(BaseModel):
+    id: int
+    nickname: str
+    avatar_url: str | None
+
+
+class InvitationOut(BaseModel):
+    invitee: InviteeOut
+    status: str
+    created_at: datetime
+    rewarded_at: datetime | None
+
+
+class FlowerRulesOut(BaseModel):
+    version: int
+    rules: FlowerRules

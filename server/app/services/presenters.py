@@ -42,6 +42,8 @@ def user_out(db: Session, user: User) -> UserOut:
         next_level_value=next_value,
         enrolled_count=enrolled,
         submission_count=submitted,
+        flower_debt=user.flower_debt,
+        frozen=user.frozen,
         created_at=aware(user.created_at),
     )
 
