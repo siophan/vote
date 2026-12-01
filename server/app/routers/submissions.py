@@ -4,13 +4,16 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
 from app.deps import DB, CurrentUser, OptionalUser
-from app.errors import not_found
+from app.errors import bad_request, not_found
 from app.models import Category, Event, FlowerLedger, Submission, User
 from app.routers.common import Pagination
 from app.rules import normalize_city
-from app.schemas import FlowersIn, FlowersOut, LedgerPage, RankingOut, SubmissionIn, SubmissionOut
+from app.schemas import LedgerPage, LikeIn, LikeOut, RankingOut, SubmissionIn, SubmissionOut
+from app.services.likes import like_submission, liked_ids, rankable
 from app.services.presenters import ledger_out, submission_out
-from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission, send_flowers
+from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission
+
+FLOWERS_RETIRED = "送花已升级为点赞，请更新小程序到最新版本"
 
 router = APIRouter(tags=["submissions"])
 
@@ -25,13 +28,24 @@ def get_submission(submission_id: int, db: DB, user: OptionalUser) -> Submission
     sub = db.get(Submission, submission_id)
     if sub is None or (sub.status != "approved" and (user is None or user.id != sub.user_id)):
         raise not_found(SUBMISSION_NOT_FOUND)
-    return submission_out(sub)
+    return submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]))
 
 
-@router.post("/submissions/{submission_id}/flowers", response_model=FlowersOut)
-def post_flowers(submission_id: int, data: FlowersIn, db: DB, user: CurrentUser) -> FlowersOut:
-    balance, count = send_flowers(db, user, submission_id, data.count)
-    return FlowersOut(flower_balance=balance, submission_flower_count=count)
+@router.post("/submissions/{submission_id}/like", response_model=LikeOut)
+def post_like(submission_id: int, db: DB, user: CurrentUser, data: LikeIn | None = None) -> LikeOut:
+    result = like_submission(db, user, submission_id, data.from_user_id if data else None)
+    return LikeOut(
+        already_liked=result.already_liked,
+        like_count=result.like_count,
+        liker_bonus=result.liker_bonus,
+        flower_balance=result.flower_balance,
+    )
+
+
+@router.post("/submissions/{submission_id}/flowers")
+def post_flowers(submission_id: int) -> None:
+    """Retired flower gifting; old mini-program builds still call it."""
+    raise bad_request(FLOWERS_RETIRED)
 
 
 @router.get("/flowers/ledger", response_model=LedgerPage)
@@ -45,21 +59,30 @@ def flower_ledger(db: DB, user: CurrentUser, pg: Annotated[Pagination, Depends()
 
 
 @router.get("/rankings", response_model=list[RankingOut])
-def rankings(db: DB, city: str | None = None, category: str | None = None, limit: int = 20) -> list[RankingOut]:
+def rankings(
+    db: DB,
+    event_id: int | None = None,
+    city: str | None = None,
+    category: str | None = None,
+    limit: int = 20,
+) -> list[RankingOut]:
+    """Without event_id this is the site-wide popularity list (display only);
+    the per-event list is the award ranking."""
     limit = min(100, max(1, limit))
-    stmt = (
+    stmt = rankable(
         select(Submission)
         .join(User, User.id == Submission.user_id)
         .join(Event, Event.id == Submission.event_id)
-        .where(Submission.status == "approved")
     )
+    if event_id is not None:
+        stmt = stmt.where(Submission.event_id == event_id)
     city = normalize_city(city)
     if city:
         stmt = stmt.where(User.city == city)
     if category and category != "全部":
         stmt = stmt.join(Category, Category.id == Event.category_id).where(Category.name == category)
     subs = db.scalars(
-        stmt.order_by(Submission.flower_count.desc(), Submission.id.asc()).limit(limit)
+        stmt.order_by(Submission.like_count.desc(), Submission.id.asc()).limit(limit)
     ).unique().all()
     return [
         RankingOut(
@@ -71,7 +94,8 @@ def rankings(db: DB, city: str | None = None, category: str | None = None, limit
             author_nickname=s.author.nickname,
             author_avatar_url=s.author.avatar_url,
             city=s.author.city,
-            flower_count=s.flower_count,
+            like_count=s.like_count,
+            flower_count=s.like_count,
         )
         for i, s in enumerate(subs)
     ]

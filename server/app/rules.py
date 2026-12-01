@@ -58,8 +58,7 @@ ORDER_STATUS_TEXT = {
 
 GEO_LEVELS = 6
 
-# Anti-farming limits. "Today" is the China calendar day (UTC+8, no DST).
-DAILY_GIFT_LIMIT_PER_AUTHOR = 20  # flowers one sender may give one author per day
+# "Today" is the China calendar day (UTC+8, no DST).
 CHINA_TZ = timezone(timedelta(hours=8))
 
 

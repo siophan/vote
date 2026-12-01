@@ -70,7 +70,7 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
     )
 
 
-def submission_out(sub: Submission) -> SubmissionOut:
+def submission_out(sub: Submission, liked: bool = False, rank: int | None = None) -> SubmissionOut:
     a = sub.author
     return SubmissionOut(
         id=sub.id,
@@ -84,7 +84,10 @@ def submission_out(sub: Submission) -> SubmissionOut:
         feed_token=sub.feed_token,
         status=sub.status,
         reject_reason=sub.reject_reason,
-        flower_count=sub.flower_count,
+        like_count=sub.like_count,
+        flower_count=sub.like_count,
+        liked=liked,
+        rank=rank,
         author=AuthorOut(id=a.id, nickname=a.nickname, avatar_url=a.avatar_url, city=a.city),
         created_at=aware(sub.created_at),
     )

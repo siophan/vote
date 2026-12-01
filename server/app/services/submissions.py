@@ -1,29 +1,25 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import Event, FlowerGift, Submission, User
+from app.models import Submission, User
 from app.rules import (
-    DAILY_GIFT_LIMIT_PER_AUTHOR,
     DUPLICATE_VIDEO_OTHER,
     DUPLICATE_VIDEO_OWN,
     VIDEO_LINK_ERROR,
     china_day,
     normalize_video_url,
-    today_start_utc,
 )
 from app.schemas import FeedPatch, ReviewIn, SubmissionIn
 from app.services.events import enroll, get_event_or_404
-from app.services.ledger import apply_delta, lock_users
 from app.services.review_rewards import on_approved, on_unapproved
 
 SUBMISSION_NOT_FOUND = "作品不存在"
 FEED_INFO_REQUIRED = "请填写视频 token"
 FEED_FIELDS = ("finder_user_name", "feed_id", "feed_token")
-MIN_FLOWERS, MAX_FLOWERS = 1, 99
 
 
 def ensure_video_unused(db: Session, video_url: str, user_id: int, exclude_id: int | None = None) -> None:
@@ -165,49 +161,3 @@ def update_feed_info(db: Session, submission_id: int, data: FeedPatch) -> Submis
     db.commit()
     db.refresh(sub)
     return sub
-
-
-def send_flowers(db: Session, sender: User, submission_id: int, count: int) -> tuple[int, int]:
-    """Returns (sender_balance, submission_flower_count)."""
-    if not isinstance(count, int) or not (MIN_FLOWERS <= count <= MAX_FLOWERS):
-        raise bad_request("每次可送 1–99 朵小红花")
-    sub = db.get(Submission, submission_id)
-    if sub is None or (sub.status != "approved" and sub.user_id != sender.id):
-        raise not_found(SUBMISSION_NOT_FOUND)
-    if sub.user_id == sender.id:
-        raise bad_request("不能给自己的作品送花")
-    if sub.status != "approved":
-        raise bad_request("作品审核通过后才能送花")
-
-    users = lock_users(db, sender.id, sub.user_id)
-    giver, author = users[sender.id], users[sub.user_id]
-    # Caps how fast flowers can be funnelled from throwaway accounts into one
-    # author. The sender row is locked, so concurrent sends see each other.
-    given_today = db.scalar(
-        select(func.coalesce(func.sum(FlowerGift.count), 0)).where(
-            FlowerGift.sender_id == giver.id,
-            FlowerGift.receiver_id == author.id,
-            FlowerGift.created_at >= today_start_utc(),
-        )
-    ) or 0
-    remaining = DAILY_GIFT_LIMIT_PER_AUTHOR - given_today
-    if count > remaining:
-        if remaining <= 0:
-            raise bad_request(f"今天已给这位作者送了 {DAILY_GIFT_LIMIT_PER_AUTHOR} 朵，明天再来支持吧")
-        raise bad_request(f"每天给同一位作者最多送 {DAILY_GIFT_LIMIT_PER_AUTHOR} 朵，今天还能送 {remaining} 朵")
-    apply_delta(db, giver, -count, "send_flower", ref_type="submission", ref_id=sub.id, growth=count)
-    apply_delta(db, author, count, "receive_flower", ref_type="submission", ref_id=sub.id, growth=count)
-    db.execute(
-        update(Submission).where(Submission.id == sub.id)
-        .values(flower_count=Submission.flower_count + count)
-        .execution_options(synchronize_session=False)
-    )
-    db.execute(
-        update(Event).where(Event.id == sub.event_id)
-        .values(like_count=Event.like_count + count)
-        .execution_options(synchronize_session=False)
-    )
-    db.add(FlowerGift(sender_id=giver.id, receiver_id=author.id, submission_id=sub.id, count=count))
-    db.commit()
-    db.refresh(sub)
-    return giver.flower_balance, sub.flower_count

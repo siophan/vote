@@ -22,17 +22,19 @@ FIELDS = {
              "level_name", "next_level_name", "next_level_value", "enrolled_count", "submission_count"],
     "category": ["name", "note", "icon_key", "image_url", "event_count"],
     "event": ["id", "title", "category", "desc", "geo", "status_text", "emoji", "icon_key", "cover_url", "heat",
-              "participant_count", "flower_count", "reward_text", "ai_allowed", "ai_label", "track", "video_status",
+              "participant_count", "like_count", "flower_count", "reward_text", "ai_allowed", "ai_label", "track", "video_status",
               "enrolled"],
     "submission": ["id", "event_id", "event_title", "title", "description", "video_url", "finder_user_name", "feed_id",
-                   "feed_token", "status", "reject_reason", "flower_count", "author", "created_at"],
+                   "feed_token", "status", "reject_reason", "like_count", "flower_count", "liked", "rank", "author",
+                   "created_at"],
     "author": ["id", "nickname", "avatar_url", "city"],
     "ledger": ["id", "delta", "reason", "reason_text", "balance_after", "created_at"],
     "product": ["id", "name", "subtitle", "reward_desc", "category", "kind", "price", "image_url", "stock", "featured"],
     "order": ["id", "product", "quantity", "total_price", "status", "status_text", "address", "tracking_no",
               "created_at"],
     "ranking": ["rank", "submission_id", "author_id", "title", "event_title", "author_nickname", "author_avatar_url", "city",
-                "flower_count"],
+                "like_count", "flower_count"],
+    "like": ["already_liked", "like_count", "liker_bonus", "flower_balance"],
 }
 
 failures = []
@@ -120,13 +122,12 @@ def main():
 
     print("[author: enroll + submit]")
     alice, alice_user = login(base, "alice")
-    check(alice_user["flower_balance"] == 100, "signup bonus 100")
     alice.call("PATCH", "/me", {"nickname": "桂香阿姨", "city": "杭州市", "district": "西湖区", "community": "翠苑一区"})
     event_id = items[0]["id"]
     first = alice.call("POST", f"/events/{event_id}/enroll")
-    check(first["first_time"] is True and first["bonus"] == 10 and first["flower_balance"] == 110, "first enroll +10")
+    check(first["first_time"] is True, "first enroll")
     again = alice.call("POST", f"/events/{event_id}/enroll")
-    check(again["first_time"] is False and again["bonus"] == 0 and again["flower_balance"] == 110, "re-enroll no bonus")
+    check(again["first_time"] is False and again["bonus"] == 0, "re-enroll is not a first time")
     check(alice.call("GET", f"/events/{event_id}")["enrolled"] is True, "event.enrolled true for author")
     alice.call("POST", "/submissions", {"event_id": event_id, "title": "x", "video_url": "https://example.com/v"}, expect=400)
     link = "https://weixin.qq.com/sph/smoke" + "".join(random.choices(string.ascii_letters, k=10))
@@ -149,22 +150,31 @@ def main():
                           {"action": "approve", "finder_user_name": "sphTest", "feed_id": "export/" + link[-10:],
                            "feed_token": "smoke-" + link[-10:]})
     check(approved["status"] == "approved", "approved")
-    check(alice.call("GET", "/me")["flower_balance"] == 160, "approval bonus +50")
 
-    print("[fan: send flowers]")
-    bob, _ = login(base, "bob")
-    bob.call("POST", f"/submissions/{sub['id']}/flowers", {"count": 1000}, expect=400)
-    sent = bob.call("POST", f"/submissions/{sub['id']}/flowers", {"count": 5})
-    check(sent == {"flower_balance": 95, "submission_flower_count": 5}, f"send 5 -> {sent}")
-    alice.call("POST", f"/submissions/{sub['id']}/flowers", {"count": 1}, expect=400)
-    check(alice.call("GET", "/me")["flower_balance"] == 165, "author received +5")
-    bob.call("POST", f"/submissions/{sub['id']}/flowers", {"count": 16}, expect=400)  # 5 + 16 > 20 per author per day
+    print("[fans: like]")
+    bob, bob_user = login(base, "bob")
+    carol, _ = login(base, "carol")
+    bob.call("POST", f"/submissions/{sub['id']}/flowers", {"count": 5}, expect=400)  # gifting retired
+    alice.call("POST", f"/submissions/{sub['id']}/like", {}, expect=400)  # own work
+    author_before = alice.call("GET", "/me")["flower_balance"]
+    liked = bob.call("POST", f"/submissions/{sub['id']}/like", {})
+    has_fields(liked, "like")
+    check(liked["already_liked"] is False and liked["like_count"] == 1, f"first like -> {liked}")
+    again = bob.call("POST", f"/submissions/{sub['id']}/like", {})
+    check(again["already_liked"] is True and again["like_count"] == 1, f"repeat like is a no-op -> {again}")
+    shared = carol.call("POST", f"/submissions/{sub['id']}/like", {"from_user_id": bob_user["id"]})
+    check(shared["like_count"] == 2, f"like via share link -> {shared}")
+    check(alice.call("GET", "/me")["flower_balance"] > author_before, "author rewarded for likes")
+    check(bob.call("GET", f"/submissions/{sub['id']}")["liked"] is True, "submission.liked for liker")
     works = anon.call("GET", f"/events/{event_id}/submissions")
-    check(any(w["id"] == sub["id"] for w in works["items"]), "approved work listed on event")
+    mine = [w for w in works["items"] if w["id"] == sub["id"]]
+    check(len(mine) == 1 and mine[0]["like_count"] == 2 and mine[0]["rank"] >= 1, "approved work ranked on event")
     ranks = anon.call("GET", "/rankings?city=杭州市&limit=20")
     check(any(r["submission_id"] == sub["id"] for r in ranks), "rankings by city include work")
     if ranks:
         has_fields(ranks[0], "ranking")
+    by_event = anon.call("GET", f"/rankings?event_id={event_id}&limit=100")
+    check(all(r["event_title"] == items[0]["title"] for r in by_event), "rankings filtered by event")
 
     print("[mall]")
     all_products = anon.call("GET", "/products")
@@ -172,16 +182,13 @@ def main():
     charity = next(p for p in all_products if p["kind"] == "charity")
     address = {"name": "张桂香", "phone": "13800000000", "province": "浙江省", "city": "杭州市",
                "district": "西湖区", "detail": "翠苑一区 1 幢"}
-    alice.call("POST", "/orders", {"product_id": goods["id"], "address": address}, expect=400)  # 165 < price
-    # earn enough for goods: 7 more approved works (+50 each); only 2 more enroll bonuses today (3/day)
-    more = [e["id"] for e in anon.call("GET", "/events?page=1&page_size=12")["items"] if e["id"] != event_id][:7]
-    for i, eid in enumerate(more):
-        extra = alice.call("POST", "/submissions", {"event_id": eid, "title": f"作品{i}", "video_url": f"{link}x{i}"})
-        admin.call("POST", f"/admin/submissions/{extra['id']}/review",
-                   {"action": "approve", "feed_token": f"smoke-{link[-10:]}-{i}",
-                    "finder_user_name": "sphTest", "feed_id": f"export/{link[-10:]}-{i}"})
-    bal = alice.call("GET", "/me")["flower_balance"]
-    check(bal == 165 + 7 * 50 + 2 * 10, f"balance after approvals {bal}")
+    earned = alice.call("GET", "/me")["flower_balance"]
+    check(earned < goods["price"], f"likes alone do not buy goods ({earned})")
+    alice.call("POST", "/orders", {"product_id": goods["id"], "address": address}, expect=400)  # earned < price
+    # top up to one short of goods + charity: both fit separately, a second goods order does not
+    bal = goods["price"] + charity["price"] - 1
+    admin.call("POST", f"/admin/users/{alice_user['id']}/flowers", {"delta": bal - earned, "note": "smoke 充值"})
+    check(alice.call("GET", "/me")["flower_balance"] == bal, f"balance after top-up {bal}")
     alice.call("POST", "/orders", {"product_id": goods["id"]}, expect=400)  # goods needs address
     order = alice.call("POST", "/orders", {"product_id": goods["id"], "address": address})
     has_fields(order, "order")
@@ -193,7 +200,7 @@ def main():
     alice.call("POST", f"/orders/{order['id']}/cancel", expect=400)
     order2 = alice.call("POST", "/orders", {"product_id": charity["id"]})
     check(order2["status"] == "completed" and order2["address"] is None, "charity order completed")
-    order3 = alice.call("POST", "/orders", {"product_id": goods["id"], "address": address}, expect=400)  # 235 < 520
+    order3 = alice.call("POST", "/orders", {"product_id": goods["id"], "address": address}, expect=400)  # price - 1 left
     check(len(alice.call("GET", "/me/orders")) == 2, "me/orders lists 2")
     shipped = admin.call("POST", f"/admin/orders/{order2['id']}/ship", {"tracking_no": "SF123"}, expect=400)
 
@@ -213,7 +220,7 @@ def main():
     check("balance" in ledger and "total" in ledger, "ledger envelope")
     has_fields(ledger["items"][0], "ledger")
     reasons = {e["reason"] for e in ledger["items"]}
-    check({"signup_bonus", "enroll_bonus", "submission_approved", "receive_flower", "redeem", "refund", "admin_adjust"} <= reasons,
+    check({"upload_reward", "like_received", "redeem", "refund", "admin_adjust"} <= reasons,
           f"ledger reasons {sorted(reasons)}")
 
     print()

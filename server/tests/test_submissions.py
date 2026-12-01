@@ -51,12 +51,14 @@ def test_submit_auto_enrolls_and_is_pending(client):
     sub = r.json()
     assert sub["status"] == "pending"
     assert sub["event_id"] == 1 and sub["event_title"] == "银龄才艺开放麦"
-    assert sub["flower_count"] == 0 and sub["reject_reason"] is None
+    assert sub["like_count"] == sub["flower_count"] == 0 and sub["reject_reason"] is None
+    assert sub["liked"] is False and sub["rank"] is None
     assert sub["description"] == ""
     assert sub["author"]["nickname"] == "银龄生活家"
     assert set(sub) == {
         "id", "event_id", "event_title", "title", "description", "video_url", "finder_user_name",
-        "feed_id", "feed_token", "status", "reject_reason", "flower_count", "author", "created_at",
+        "feed_id", "feed_token", "status", "reject_reason", "like_count", "flower_count", "liked", "rank",
+        "author", "created_at",
     }
     me = client.get("/api/v1/me", headers=h).json()
     assert me["enrolled_count"] == 1 and me["submission_count"] == 1
@@ -116,9 +118,10 @@ def test_admin_reject(client):
     assert r.json()["status"] == "rejected" and r.json()["reject_reason"] == "链接打不开"
     assert balance(client, h) == 0
     assert client.get(f"/api/v1/submissions/{sid}", headers=h).json()["status"] == "rejected"
-    # rejected work cannot receive flowers
+    # rejected work cannot be liked
     other = login(client, "other")
-    assert client.post(f"/api/v1/submissions/{sid}/flowers", json={"count": 1}, headers=other).status_code == 404
+    r = client.post(f"/api/v1/submissions/{sid}/like", json={}, headers=other)
+    assert r.status_code == 400 and r.json()["detail"] == "作品审核通过后才能点赞"
 
 
 def test_admin_list_and_review_404(client):

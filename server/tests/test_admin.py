@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import ADMIN, approve, balance, fund, login, submit
+from tests.conftest import ADMIN, approve, balance, login, submit
 
 FEED_INFO_REQUIRED = "请填写视频 token"
 
@@ -102,10 +102,11 @@ def test_stats(client):
     s1 = submit(client, a).json()["id"]
     submit(client, a, event_id=2)
     approve(client, s1)
-    fund(client, b, 10)
-    client.post(f"/api/v1/submissions/{s1}/flowers", json={"count": 3}, headers=b)
+    assert client.post(f"/api/v1/submissions/{s1}/like", json={}, headers=b).status_code == 200
     stats = client.get("/api/v1/admin/stats", headers=ADMIN).json()
-    assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 3}
+    # flowers_today still sums legacy gifts, which no longer happen; Task 8
+    # redefines it as today's positive ledger total.
+    assert stats == {"pending_submissions": 1, "pending_shipments": 0, "users_today": 2, "flowers_today": 0}
     assert client.get("/api/v1/admin/stats").status_code == 401
 
 

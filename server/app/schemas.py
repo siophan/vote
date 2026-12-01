@@ -35,8 +35,8 @@ class SubmissionIn(BaseModel):
     video_url: str = Field(max_length=1000)
 
 
-class FlowersIn(BaseModel):
-    count: int = 1
+class LikeIn(BaseModel):
+    from_user_id: int | None = None  # whose share link brought the liker
 
 
 class Address(BaseModel):
@@ -223,14 +223,19 @@ class SubmissionOut(BaseModel):
     feed_token: str | None
     status: str
     reject_reason: str | None
-    flower_count: int
+    like_count: int
+    flower_count: int  # legacy alias of like_count
+    liked: bool = False
+    rank: int | None = None
     author: AuthorOut
     created_at: datetime
 
 
-class FlowersOut(BaseModel):
+class LikeOut(BaseModel):
+    already_liked: bool
+    like_count: int
+    liker_bonus: int
     flower_balance: int
-    submission_flower_count: int
 
 
 class LedgerEntryOut(BaseModel):
@@ -258,7 +263,8 @@ class RankingOut(BaseModel):
     author_nickname: str
     author_avatar_url: str | None
     city: str
-    flower_count: int
+    like_count: int
+    flower_count: int  # legacy alias of like_count
 
 
 class ProductOut(BaseModel):
