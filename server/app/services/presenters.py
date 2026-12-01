@@ -63,6 +63,7 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
         participant_count=event.participant_count,
         flower_count=event.like_count,
         like_count=event.like_count,
+        voting_ends_at=aware(event.voting_ends_at) if event.voting_ends_at else None,
         reward_text=event.reward_text,
         ai_allowed=event.ai_allowed,
         ai_label=event.ai_label,

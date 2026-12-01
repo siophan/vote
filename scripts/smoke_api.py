@@ -22,7 +22,7 @@ FIELDS = {
              "level_name", "next_level_name", "next_level_value", "enrolled_count", "submission_count"],
     "category": ["name", "note", "icon_key", "image_url", "event_count"],
     "event": ["id", "title", "category", "desc", "geo", "status_text", "emoji", "icon_key", "cover_url", "heat",
-              "participant_count", "like_count", "flower_count", "reward_text", "ai_allowed", "ai_label", "track", "video_status",
+              "participant_count", "like_count", "flower_count", "voting_ends_at", "reward_text", "ai_allowed", "ai_label", "track", "video_status",
               "enrolled"],
     "submission": ["id", "event_id", "event_title", "title", "description", "video_url", "finder_user_name", "feed_id",
                    "feed_token", "status", "reject_reason", "like_count", "flower_count", "liked", "rank", "author",

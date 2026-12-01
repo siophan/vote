@@ -27,7 +27,7 @@ from app.schemas import (
 from app.services.events import get_event_or_404
 from app.services.ledger import apply_delta, lock_user
 from app.services.orders import ship_order
-from app.services.presenters import event_out, ledger_out, order_out, submission_out, user_out
+from app.services.presenters import aware, event_out, ledger_out, order_out, submission_out, user_out
 from app.services.submissions import review_submission, update_feed_info
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
@@ -157,7 +157,7 @@ def admin_patch_event(event_id: int, data: EventPatch, db: DB) -> EventAdminOut:
         event.cover = cover[len(base):] if cover.startswith(base) else cover
     for field, value in changes.items():
         if value is not None or field == "voting_ends_at":  # null reopens voting
-            setattr(event, field, value)
+            setattr(event, field, aware(value) if field == "voting_ends_at" and value is not None else value)
     db.commit()
     db.refresh(event)
     return event_admin_out(event)
@@ -167,7 +167,7 @@ def admin_patch_event(event_id: int, data: EventPatch, db: DB) -> EventAdminOut:
 
 
 def user_admin_out(db: DB, u: User) -> AdminUserOut:
-    return AdminUserOut(**user_out(db, u).model_dump(), openid=u.openid)
+    return AdminUserOut(**user_out(db, u).model_dump(), openid=u.openid, frozen_reason=u.frozen_reason)
 
 
 def _user_or_404(db: DB, user_id: int) -> User:

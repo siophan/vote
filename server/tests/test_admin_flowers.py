@@ -372,6 +372,9 @@ def test_freeze_and_unfreeze(client, db):
     r = client.post(f"{API}/users/{uid}/freeze", json={"frozen": True, "reason": "刷赞"}, headers=ADMIN)
     assert r.status_code == 200, r.text
     assert r.json()["frozen"] is True and r.json()["id"] == uid and "openid" in r.json()
+    assert r.json()["frozen_reason"] == "刷赞"
+    listed = client.get(f"{API}/users", params={"q": str(uid)}, headers=ADMIN).json()["items"]
+    assert [u["frozen_reason"] for u in listed if u["id"] == uid] == ["刷赞"]
     db.expire_all()
     assert db.get(User, uid).frozen_reason == "刷赞"
     assert client.get("/api/v1/rankings").json() == []
@@ -381,7 +384,7 @@ def test_freeze_and_unfreeze(client, db):
     assert client.post("/api/v1/me/checkin", headers=author).json()["bonus"] == 0
 
     r = client.post(f"{API}/users/{uid}/freeze", json={"frozen": False}, headers=ADMIN)
-    assert r.status_code == 200 and r.json()["frozen"] is False
+    assert r.status_code == 200 and r.json()["frozen"] is False and r.json()["frozen_reason"] is None
     db.expire_all()
     assert db.get(User, uid).frozen_reason is None
     assert [x["submission_id"] for x in client.get("/api/v1/rankings").json()] == [sid]
@@ -469,11 +472,23 @@ def test_event_patch_like_count_and_voting_end(client, db):
     assert r.json()["like_count"] == 5 and r.json()["flower_count"] == 5
     db.expire_all()
     assert db.get(Event, 1).voting_ends_at is not None
+    # echoed with an explicit offset, same instant
+    assert datetime.fromisoformat(r.json()["voting_ends_at"]) == ends
+    assert datetime.fromisoformat(r.json()["voting_ends_at"]).utcoffset() is not None
+    public = client.get("/api/v1/events/1").json()
+    assert datetime.fromisoformat(public["voting_ends_at"]) == ends
+    listed = client.get(f"{API}/events", params={"q": "银龄才艺开放麦"}, headers=ADMIN).json()["items"]
+    assert datetime.fromisoformat(listed[0]["voting_ends_at"]) == ends
+    # a +08:00 value round-trips to the same instant
+    r = client.patch(f"{API}/events/1", json={"voting_ends_at": "2030-01-02T10:30:00+08:00"}, headers=ADMIN)
+    assert datetime.fromisoformat(r.json()["voting_ends_at"]) == datetime(2030, 1, 2, 2, 30, tzinfo=UTC)
+    r = client.patch(f"{API}/events/1", json={"voting_ends_at": ends.isoformat()}, headers=ADMIN)
     r = _like(client, fan, sid)
     assert r.status_code == 400 and r.json() == {"detail": "本赛事已结束点赞"}
     # null reopens voting; other fields untouched
     r = client.patch(f"{API}/events/1", json={"voting_ends_at": None}, headers=ADMIN)
-    assert r.status_code == 200 and r.json()["like_count"] == 5
+    assert r.status_code == 200 and r.json()["like_count"] == 5 and r.json()["voting_ends_at"] is None
+    assert client.get("/api/v1/events/1").json()["voting_ends_at"] is None
     db.expire_all()
     assert db.get(Event, 1).voting_ends_at is None
     assert _like(client, fan, sid).status_code == 200

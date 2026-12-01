@@ -192,6 +192,7 @@ class EventOut(BaseModel):
     participant_count: int
     like_count: int
     flower_count: int  # legacy alias of like_count
+    voting_ends_at: datetime | None  # no likes after this time; null = open
     reward_text: str
     ai_allowed: bool
     ai_label: str
@@ -302,6 +303,7 @@ class OrderOut(BaseModel):
 
 class AdminUserOut(UserOut):
     openid: str
+    frozen_reason: str | None
 
 
 class EventAdminOut(EventOut):

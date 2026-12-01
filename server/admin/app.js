@@ -8,6 +8,8 @@
   const REJECT_REASONS = ["视频链接打不开", "非本人作品", "内容与赛事不符", "重复投稿", "画面或声音不清晰"];
   const $ = (sel, root = document) => root.querySelector(sel);
   const main = $("#main");
+  /** Loaders await the network; the page may have been replaced by then. */
+  const live = (el) => !!el && el.isConnected;
 
   // ---------- utils ----------
 
@@ -16,6 +18,8 @@
   const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
   /** `datetime-local` value (Beijing wall-clock) -> ISO string with an explicit +08:00 offset. */
   const beijingIso = (v) => `${v.length === 16 ? v + ":00" : v}+08:00`;
+  /** ISO instant -> `datetime-local` value in Beijing time (minute precision). */
+  const beijingLocal = (iso) => new Date(new Date(iso).getTime() + 8 * 3600e3).toISOString().slice(0, 16);
   const addressText = (a) => (a ? `${a.name} ${a.phone}　${a.province}${a.city}${a.district}${a.detail}` : "");
 
   function storage(fn) {
@@ -175,6 +179,8 @@
   function route() {
     const tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "overview";
     document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+    const dlg = $("#dialog");
+    if (dlg.open) dlg.close();
     main.innerHTML = "";
     TABS[tab]();
     refreshCounts();
@@ -254,15 +260,18 @@
 
   async function loadSubmissions() {
     const list = $("#sub-list");
+    const pagerEl = $("#sub-pager");
+    if (!list) return;
     list.innerHTML = `<p class="empty">加载中…</p>`;
     const data = await busy(null, null, () => api("/admin/submissions", {
       params: { status: subState.status, q: subState.q, page: subState.page, page_size: PAGE_SIZE },
     }));
+    if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
     if (!data.items.length && subState.page > 1) { subState.page -= 1; loadSubmissions(); return; }
     list.innerHTML = data.items.length ? "" : `<p class="empty">${subState.status === "pending" ? "没有待审核的投稿 🎉" : "没有记录"}</p>`;
     data.items.forEach((s) => list.append(submissionCard(s)));
-    $("#sub-pager").replaceChildren(data.total > PAGE_SIZE ? pager(subState.page, data.total, (p) => { subState.page = p; loadSubmissions(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(subState.page, data.total, (p) => { subState.page = p; loadSubmissions(); }) : "");
   }
 
   const STATUS_TEXT = { pending: "待审核", approved: "已通过", rejected: "已驳回" };
@@ -397,13 +406,16 @@
 
   async function loadOrders() {
     const list = $("#ord-list");
+    const pagerEl = $("#ord-pager");
+    if (!list) return;
     list.innerHTML = `<p class="empty">加载中…</p>`;
     const data = await busy(null, null, () => api("/admin/orders", { params: { status: orderState.status, page: orderState.page, page_size: PAGE_SIZE } }));
+    if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
     if (!data.items.length && orderState.page > 1) { orderState.page -= 1; loadOrders(); return; }
     list.innerHTML = data.items.length ? "" : `<p class="empty">${orderState.status === "pending_shipment" ? "没有待发货的订单" : "没有记录"}</p>`;
     data.items.forEach((o) => list.append(orderCard(o)));
-    $("#ord-pager").replaceChildren(data.total > PAGE_SIZE ? pager(orderState.page, data.total, (p) => { orderState.page = p; loadOrders(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(orderState.page, data.total, (p) => { orderState.page = p; loadOrders(); }) : "");
   }
 
   function orderCard(o) {
@@ -463,8 +475,10 @@
 
   async function loadEvents() {
     const body = $("#ev-body");
+    const pagerEl = $("#ev-pager");
+    if (!body) return;
     const data = await busy(null, null, () => api("/admin/events", { params: { q: evState.q, category: evState.category, featured: evState.featured || "", page: evState.page, page_size: PAGE_SIZE } }));
-    if (!data) return;
+    if (!data || !live(body)) return;
     body.innerHTML = data.items.length ? "" : `<tr><td colspan="9" class="empty">没有匹配的赛事</td></tr>`;
     data.items.forEach((ev) => {
       const tr = document.createElement("tr");
@@ -489,7 +503,7 @@
       tr.querySelector("[data-edit]").addEventListener("click", () => editEvent(ev));
       body.append(tr);
     });
-    $("#ev-pager").replaceChildren(data.total > PAGE_SIZE ? pager(evState.page, data.total, (p) => { evState.page = p; loadEvents(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(evState.page, data.total, (p) => { evState.page = p; loadEvents(); }) : "");
   }
 
   const EVENT_FIELDS = [
@@ -505,9 +519,9 @@
       <div class="grid2">${EVENT_FIELDS.map(([k, label, type, max]) => `<label ${["reward_text", "track", "cover_url"].includes(k) ? 'style="grid-column:1/-1"' : ""}>${label}
         <input name="${k}" type="${type}" ${type === "number" ? 'min="0" step="1" required' : `maxlength="${max}"`} value="${esc(ev[k])}"></label>`).join("")}</div>
       <div class="vote-end">
-        <label>点赞截止时间（北京时间）<input name="voting_ends_at" type="datetime-local" step="60"></label>
+        <label>点赞截止时间（北京时间）<input name="voting_ends_at" type="datetime-local" step="60" value="${ev.voting_ends_at ? beijingLocal(ev.voting_ends_at) : ""}"></label>
         <label class="check"><input type="checkbox" name="clear_voting"> 清除截止时间（重新开放点赞）</label>
-        <p class="hint">留空表示不修改；这个时间之后不能再点赞。当前已设的时间接口不返回，如需确认请在小程序里查看。</p>
+        <p class="hint">这个时间之后不能再点赞；留空表示一直开放。已设的截止时间会显示在输入框里，不改动就不会提交。</p>
       </div>
       <div class="actions"><label class="check"><input type="checkbox" name="ai_allowed" ${ev.ai_allowed ? "checked" : ""}> 允许 AI 辅助</label>
         <label class="check"><input type="checkbox" name="featured" ${ev.featured ? "checked" : ""}> 首页精选</label></div>
@@ -526,8 +540,10 @@
         if (String(val) !== String(ev[k] ?? "")) changes[k] = val;
       });
       ["ai_allowed", "featured"].forEach((k) => { if (form.elements[k].checked !== ev[k]) changes[k] = form.elements[k].checked; });
-      if (form.clear_voting.checked) changes.voting_ends_at = null;
-      else if (form.voting_ends_at.value) changes.voting_ends_at = beijingIso(form.voting_ends_at.value);
+      const voteInit = ev.voting_ends_at ? beijingLocal(ev.voting_ends_at) : "";
+      const voteNow = form.voting_ends_at.value;
+      if (form.clear_voting.checked) { if (ev.voting_ends_at) changes.voting_ends_at = null; }
+      else if (voteNow !== voteInit) changes.voting_ends_at = voteNow ? beijingIso(voteNow) : null;
       if (!Object.keys(changes).length) { dlg.close(); return; }
       const res = await submitForm(e.submitter, form, () => api(`/admin/events/${ev.id}`, { method: "PATCH", body: changes }));
       if (res) { dlg.close(); toast("已保存"); loadEvents(); }
@@ -553,8 +569,10 @@
 
   async function loadUsers() {
     const body = $("#u-body");
+    const pagerEl = $("#u-pager");
+    if (!body) return;
     const data = await busy(null, null, () => api("/admin/users", { params: { q: userState.q, page: userState.page, page_size: PAGE_SIZE } }));
-    if (!data) return;
+    if (!data || !live(body)) return;
     body.innerHTML = data.items.length ? "" : `<tr><td colspan="7" class="empty">没有匹配的用户</td></tr>`;
     data.items.forEach((u) => {
       const tr = document.createElement("tr");
@@ -571,7 +589,7 @@
       });
       body.append(tr);
     });
-    $("#u-pager").replaceChildren(data.total > PAGE_SIZE ? pager(userState.page, data.total, (p) => { userState.page = p; loadUsers(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(userState.page, data.total, (p) => { userState.page = p; loadUsers(); }) : "");
   }
 
   async function loadUserPanel(uid, user, reveal = false) {
@@ -580,16 +598,18 @@
     if (!user) {
       const found = await api("/admin/users", { params: { q: String(uid), page_size: 100 } }).catch(() => null);
       user = found && found.items.find((u) => u.id === uid);
+      if (!live(panel)) return;
       if (!user) { panel.innerHTML = ""; return; }
     }
     const ledger = await busy(null, null, () => api(`/admin/users/${uid}/ledger`, { params: { page: userState.ledgerPage, page_size: PAGE_SIZE } }));
-    if (!ledger) return;
+    if (!ledger || !live(panel)) return;
     panel.innerHTML = `<article class="card">
       <h2>${esc(user.nickname)} <span class="hint">ID ${user.id}</span></h2>
       <div class="meta"><span>openid：${esc(user.openid)}</span><span>${esc(user.level_name)}</span><span>${esc([user.city, user.district, user.community].filter(Boolean).join(" "))}</span></div>
       <p style="margin:12px 0 0">当前余额 <b style="font-size:22px;color:var(--olive-dark)">${ledger.balance}</b> 朵
         <span class="badge ${ledger.debt ? "locked" : "active"}" style="margin-left:8px">欠款 ${ledger.debt} 朵</span>
         <span class="badge ${user.frozen ? "disabled" : "active"}">${user.frozen ? "已冻结" : "正常"}</span></p>
+      ${user.frozen && user.frozen_reason ? `<p class="hint" style="margin:4px 0 0">冻结原因：${esc(user.frozen_reason)}</p>` : ""}
       <form class="adjust" id="adjust">
         <label>增减数量<input name="delta" type="number" step="1" required placeholder="如 50 或 -20"></label>
         <label>备注（必填，用户可见）<input name="note" maxlength="200" required placeholder="如：线下活动补发"></label>
@@ -638,7 +658,7 @@
       <form class="adjust" data-form="freeze"><label>${user.frozen ? "解冻原因（选填）" : "冻结原因（必填）"}
         <input name="reason" maxlength="200" ${user.frozen ? "" : "required"} placeholder="${user.frozen ? "如：申诉通过" : "如：刷赞"}"></label>
         <button class="btn ${user.frozen ? "" : "danger"}">${user.frozen ? "解冻账号" : "冻结账号"}</button></form>
-      <p class="hint" style="margin:0">冻结后不发任何奖励，不能点赞和投稿，作品不进榜也不能被点赞。冻结原因接口不返回，请记在别处。</p>
+      <p class="hint" style="margin:0">冻结后不发任何奖励，不能点赞和投稿，作品不进榜也不能被点赞。</p>
       ${debt > 0 ? `<form class="adjust" data-form="waive"><label>豁免欠款 ${debt} 朵的说明（必填）<input name="note" maxlength="100" required placeholder="如：申诉通过"></label>
         <button class="btn">豁免欠款</button></form>` : ""}
       <form class="review" data-form="void">
@@ -788,8 +808,10 @@
 
   async function loadRisk() {
     const list = $("#risk-list");
+    const pagerEl = $("#risk-pager");
     if (!list) return;
     const data = await busy(null, null, () => api("/admin/risk/submissions", { params: { page: riskState.page, page_size: PAGE_SIZE } }));
+    if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
     if (!data.items.length && riskState.page > 1) { riskState.page -= 1; loadRisk(); return; }
     list.innerHTML = data.items.length ? "" : `<p class="empty">没有待复核的作品 🎉</p>`;
@@ -810,7 +832,7 @@
       });
       list.append(card);
     });
-    $("#risk-pager").replaceChildren(data.total > PAGE_SIZE ? pager(riskState.page, data.total, (p) => { riskState.page = p; loadRisk(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(riskState.page, data.total, (p) => { riskState.page = p; loadRisk(); }) : "");
     refreshCounts();
   }
 
@@ -835,7 +857,7 @@
       <article class="card" id="rules-card"><p class="empty">加载中…</p></article>
       <h2 style="margin:22px 0 10px">历史版本</h2><div class="list" id="rules-versions"></div><div id="rules-pager"></div>`;
     const cur = await busy(null, null, () => api("/admin/flower-rules"));
-    if (!cur || !$("#rules-card")) return;
+    if (!cur || !live($("#rules-card"))) return;
     renderRulesForm(cur);
     loadRuleVersions();
   }
@@ -885,15 +907,20 @@
       const err = form.querySelector(".error");
       if (!note) { err.textContent = "请填写修改说明"; err.hidden = false; form.note.focus(); return; }
       const res = await submitForm(e.submitter, form, () => api("/admin/flower-rules", { method: "PUT", body: { rules, note } }));
-      if (res) { toast(`已保存为第 ${res.version} 版`); rulesState.page = 1; renderRulesForm(res); loadRuleVersions(); }
+      if (res) {
+        toast(`已保存为第 ${res.version} 版`);
+        if (live(card)) { rulesState.page = 1; renderRulesForm(res); loadRuleVersions(); }
+      }
     });
     card._load = (rules) => { renderRulesForm({ ...cur, rules }); };
   }
 
   async function loadRuleVersions() {
     const list = $("#rules-versions");
+    const pagerEl = $("#rules-pager");
     if (!list) return;
     const data = await busy(null, null, () => api("/admin/flower-rules/versions", { params: { page: rulesState.page, page_size: PAGE_SIZE } }));
+    if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
     list.innerHTML = "";
     data.items.forEach((v, i) => {
@@ -906,13 +933,14 @@
           ${isCur ? "" : `<button class="btn small" data-load>载入到表单</button>`}</div>
         <details><summary class="hint">查看参数</summary><pre class="json">${esc(JSON.stringify(v.rules, null, 2))}</pre></details>`;
       card.querySelector("[data-load]")?.addEventListener("click", () => {
-        $("#rules-card")._load(v.rules);
+        const rc = $("#rules-card");
+        if (rc) rc._load(v.rules);
         toast(`已把第 ${v.version} 版参数载入表单，填写说明后保存才会生效`);
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
       list.append(card);
     });
-    $("#rules-pager").replaceChildren(data.total > PAGE_SIZE ? pager(rulesState.page, data.total, (p) => { rulesState.page = p; loadRuleVersions(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(rulesState.page, data.total, (p) => { rulesState.page = p; loadRuleVersions(); }) : "");
   }
 
   // ---------- admin accounts ----------
