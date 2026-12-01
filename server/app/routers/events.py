@@ -9,6 +9,7 @@ from app.rules import GEO_LEVELS, asset_url
 from app.routers.common import Pagination
 from app.schemas import CategoryOut, EnrollOut, EventOut, Page, SubmissionOut, SummaryOut
 from app.services.events import enroll, enrolled_event_ids, get_event_or_404
+from app.services.likes import liked_ids, rankable
 from app.services.presenters import event_out, submission_out
 
 router = APIRouter(tags=["events"])
@@ -74,13 +75,19 @@ def enroll_event(event_id: int, db: DB, user: CurrentUser) -> EnrollOut:
 
 
 @router.get("/events/{event_id}/submissions", response_model=Page[SubmissionOut])
-def event_submissions(event_id: int, db: DB, pg: Annotated[Pagination, Depends()]) -> Page[SubmissionOut]:
+def event_submissions(
+    event_id: int, db: DB, user: OptionalUser, pg: Annotated[Pagination, Depends()]
+) -> Page[SubmissionOut]:
+    """The event's award ranking: valid likes desc, then earliest first."""
     get_event_or_404(db, event_id)
-    cond = (Submission.event_id == event_id) & (Submission.status == "approved")
-    total = db.scalar(select(func.count()).select_from(Submission).where(cond)) or 0
+    stmt = rankable(select(Submission).where(Submission.event_id == event_id))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     subs = db.scalars(
-        select(Submission).where(cond)
-        .order_by(Submission.flower_count.desc(), Submission.id.asc())
+        stmt.order_by(Submission.like_count.desc(), Submission.id.asc())
         .offset(pg.offset).limit(pg.page_size)
     ).unique().all()
-    return Page(items=[submission_out(s) for s in subs], total=total)
+    mine = liked_ids(db, user, [s.id for s in subs])
+    return Page(
+        items=[submission_out(s, liked=s.id in mine, rank=pg.offset + i + 1) for i, s in enumerate(subs)],
+        total=total,
+    )

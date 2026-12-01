@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from app.config import get_settings
 from app.deps import DB, get_current_admin
 from app.errors import not_found
-from app.models import Category, Event, FlowerGift, FlowerLedger, Order, Submission, User
+from app.models import Category, Event, FlowerLedger, Like, Order, Submission, User
 from app.routers.common import Pagination
 from app.rules import today_start_utc
 from app.schemas import (
@@ -27,7 +27,7 @@ from app.schemas import (
 from app.services.events import get_event_or_404
 from app.services.ledger import apply_delta, lock_user
 from app.services.orders import ship_order
-from app.services.presenters import event_out, ledger_out, order_out, submission_out, user_out
+from app.services.presenters import aware, event_out, ledger_out, order_out, submission_out, user_out
 from app.services.submissions import review_submission, update_feed_info
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
@@ -64,7 +64,14 @@ def admin_stats(db: DB) -> StatsOut:
         pending_submissions=count(select(func.count()).select_from(Submission).where(Submission.status == "pending")),
         pending_shipments=count(select(func.count()).select_from(Order).where(Order.status == "pending_shipment")),
         users_today=count(select(func.count()).select_from(User).where(User.created_at >= since)),
-        flowers_today=count(select(func.coalesce(func.sum(FlowerGift.count), 0)).where(FlowerGift.created_at >= since)),
+        flowers_today=count(
+            select(func.coalesce(func.sum(FlowerLedger.delta), 0))
+            .where(FlowerLedger.created_at >= since, FlowerLedger.delta > 0)
+        ),
+        likes_today=count(
+            select(func.count()).select_from(Like).where(Like.created_at >= since, Like.status == "valid")
+        ),
+        risk_pending=count(select(func.count()).select_from(Submission).where(Submission.risk_flag.is_(True))),
     )
 
 
@@ -149,8 +156,8 @@ def admin_patch_event(event_id: int, data: EventPatch, db: DB) -> EventAdminOut:
         base = get_settings().ASSET_BASE_URL
         event.cover = cover[len(base):] if cover.startswith(base) else cover
     for field, value in changes.items():
-        if value is not None:
-            setattr(event, field, value)
+        if value is not None or field == "voting_ends_at":  # null reopens voting
+            setattr(event, field, aware(value) if field == "voting_ends_at" and value is not None else value)
     db.commit()
     db.refresh(event)
     return event_admin_out(event)
@@ -160,7 +167,7 @@ def admin_patch_event(event_id: int, data: EventPatch, db: DB) -> EventAdminOut:
 
 
 def user_admin_out(db: DB, u: User) -> AdminUserOut:
-    return AdminUserOut(**user_out(db, u).model_dump(), openid=u.openid)
+    return AdminUserOut(**user_out(db, u).model_dump(), openid=u.openid, frozen_reason=u.frozen_reason)
 
 
 def _user_or_404(db: DB, user_id: int) -> User:
@@ -188,7 +195,7 @@ def admin_user_ledger(user_id: int, db: DB, pg: PG) -> LedgerPage:
     user = _user_or_404(db, user_id)
     stmt = select(FlowerLedger).where(FlowerLedger.user_id == user.id)
     entries, total = _page(db, stmt, pg, FlowerLedger.id.desc())
-    return LedgerPage(balance=user.flower_balance, items=[ledger_out(e) for e in entries], total=total)
+    return LedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[ledger_out(e) for e in entries], total=total)
 
 
 @router.post("/users/{user_id}/flowers", response_model=AdminUserOut)

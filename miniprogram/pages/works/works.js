@@ -23,7 +23,7 @@ Page({
             Object.assign({}, w, {
               statusInfo: format.SUBMISSION_STATUS[w.status] || { text: w.status, tone: '' },
               created: format.datetime(w.created_at),
-              flowers: format.number(w.flower_count)
+              likes: format.number(w.like_count)
             })
           )
         })

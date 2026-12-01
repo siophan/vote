@@ -20,10 +20,24 @@ function date(iso) {
   return datetime(iso).slice(0, 10)
 }
 
+// ISO8601（带时区偏移）→ 北京时间 2026-11-26 14:03，不受手机时区影响
+function beijingDatetime(iso) {
+  if (!iso) return ''
+  const t = new Date(String(iso).replace(/(\.\d{3})\d+/, '$1')).getTime()
+  if (isNaN(t)) return ''
+  const d = new Date(t + 8 * 3600 * 1000)
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+}
+
+// 北京日期 2026-11-26，用来判断「今天」是否已打卡
+function chinaDay(now) {
+  return new Date((now || Date.now()) + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
+
 const SUBMISSION_STATUS = {
   pending: { text: '审核中', tone: 'wait' },
   approved: { text: '已通过', tone: 'ok' },
   rejected: { text: '未通过', tone: 'bad' }
 }
 
-module.exports = { number, datetime, date, SUBMISSION_STATUS }
+module.exports = { number, datetime, date, beijingDatetime, chinaDay, SUBMISSION_STATUS }

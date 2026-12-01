@@ -42,6 +42,8 @@ def user_out(db: Session, user: User) -> UserOut:
         next_level_value=next_value,
         enrolled_count=enrolled,
         submission_count=submitted,
+        flower_debt=user.flower_debt,
+        frozen=user.frozen,
         created_at=aware(user.created_at),
     )
 
@@ -59,7 +61,9 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
         cover_url=asset_url(event.cover),
         heat=event.heat,
         participant_count=event.participant_count,
-        flower_count=event.flower_count,
+        flower_count=event.like_count,
+        like_count=event.like_count,
+        voting_ends_at=aware(event.voting_ends_at) if event.voting_ends_at else None,
         reward_text=event.reward_text,
         ai_allowed=event.ai_allowed,
         ai_label=event.ai_label,
@@ -69,7 +73,7 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
     )
 
 
-def submission_out(sub: Submission) -> SubmissionOut:
+def submission_out(sub: Submission, liked: bool = False, rank: int | None = None) -> SubmissionOut:
     a = sub.author
     return SubmissionOut(
         id=sub.id,
@@ -83,7 +87,10 @@ def submission_out(sub: Submission) -> SubmissionOut:
         feed_token=sub.feed_token,
         status=sub.status,
         reject_reason=sub.reject_reason,
-        flower_count=sub.flower_count,
+        like_count=sub.like_count,
+        flower_count=sub.like_count,
+        liked=liked,
+        rank=rank,
         author=AuthorOut(id=a.id, nickname=a.nickname, avatar_url=a.avatar_url, city=a.city),
         created_at=aware(sub.created_at),
     )

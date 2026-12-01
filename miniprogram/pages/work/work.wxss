@@ -31,8 +31,4 @@
 .link-text { flex: 1; min-width: 0; color: var(--muted); }
 .go { color: var(--orange); font-weight: 800; margin-left: 16rpx; white-space: nowrap; }
 
-.steps-title { font-size: 32rpx; font-weight: 900; }
-.balance { color: var(--muted); font-size: 24rpx; }
-.counts { margin: 28rpx 0; display: flex; }
-.hint { margin-top: 18rpx; color: var(--muted); font-size: 24rpx; text-align: center; }
 .share { margin-top: 28rpx; }

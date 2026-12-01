@@ -3,6 +3,16 @@ from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.services.flower_rules import (
+    CheckinRules,
+    FlowerRules,
+    InviteRules,
+    LikeRules,
+    ShareRules,
+    StreakRules,
+    UploadRules,
+)
+
 T = TypeVar("T")
 
 
@@ -17,6 +27,7 @@ class Page(BaseModel, Generic[T]):
 class LoginIn(BaseModel):
     code: str = ""
     dev_openid: str | None = None
+    from_user_id: int | None = None
 
 
 class MePatch(BaseModel):
@@ -34,8 +45,8 @@ class SubmissionIn(BaseModel):
     video_url: str = Field(max_length=1000)
 
 
-class FlowersIn(BaseModel):
-    count: int = 1
+class LikeIn(BaseModel):
+    from_user_id: int | None = None  # whose share link brought the liker
 
 
 class Address(BaseModel):
@@ -119,7 +130,8 @@ class ShipIn(BaseModel):
 class EventPatch(BaseModel):
     heat: int | None = None
     participant_count: int | None = Field(default=None, ge=0)
-    flower_count: int | None = Field(default=None, ge=0)
+    like_count: int | None = Field(default=None, ge=0)
+    voting_ends_at: datetime | None = None
     reward_text: str | None = Field(default=None, max_length=100)
     ai_allowed: bool | None = None
     ai_label: str | None = Field(default=None, max_length=40)
@@ -146,6 +158,8 @@ class UserOut(BaseModel):
     next_level_value: int | None
     enrolled_count: int
     submission_count: int
+    flower_debt: int
+    frozen: bool
     created_at: datetime
 
 
@@ -184,7 +198,9 @@ class EventOut(BaseModel):
     cover_url: str | None
     heat: int
     participant_count: int
-    flower_count: int
+    like_count: int
+    flower_count: int  # legacy alias of like_count
+    voting_ends_at: datetime | None  # no likes after this time; null = open
     reward_text: str
     ai_allowed: bool
     ai_label: str
@@ -196,7 +212,7 @@ class EventOut(BaseModel):
 class EnrollOut(BaseModel):
     enrolled: bool
     first_time: bool
-    bonus: int  # flowers granted by this call: ENROLL_BONUS, or 0 (repeat / daily limit reached)
+    bonus: int  # always 0: enrolling no longer pays flowers (kept for client compatibility)
     participant_count: int
     flower_balance: int
 
@@ -220,14 +236,19 @@ class SubmissionOut(BaseModel):
     feed_token: str | None
     status: str
     reject_reason: str | None
-    flower_count: int
+    like_count: int
+    flower_count: int  # legacy alias of like_count
+    liked: bool = False
+    rank: int | None = None
     author: AuthorOut
     created_at: datetime
 
 
-class FlowersOut(BaseModel):
+class LikeOut(BaseModel):
+    already_liked: bool
+    like_count: int
+    liker_bonus: int
     flower_balance: int
-    submission_flower_count: int
 
 
 class LedgerEntryOut(BaseModel):
@@ -242,6 +263,7 @@ class LedgerEntryOut(BaseModel):
 
 class LedgerPage(BaseModel):
     balance: int
+    debt: int
     items: list[LedgerEntryOut]
     total: int
 
@@ -255,7 +277,8 @@ class RankingOut(BaseModel):
     author_nickname: str
     author_avatar_url: str | None
     city: str
-    flower_count: int
+    like_count: int
+    flower_count: int  # legacy alias of like_count
 
 
 class ProductOut(BaseModel):
@@ -288,6 +311,7 @@ class OrderOut(BaseModel):
 
 class AdminUserOut(UserOut):
     openid: str
+    frozen_reason: str | None
 
 
 class EventAdminOut(EventOut):
@@ -304,7 +328,9 @@ class StatsOut(BaseModel):
     pending_submissions: int
     pending_shipments: int
     users_today: int
-    flowers_today: int
+    flowers_today: int  # sum of today's positive ledger rows
+    likes_today: int  # valid likes made today
+    risk_pending: int  # works flagged for review
 
 
 class AdminAccountOut(BaseModel):
@@ -320,3 +346,170 @@ class AdminAccountOut(BaseModel):
 class AdminLoginOut(BaseModel):
     token: str
     account: AdminAccountOut
+
+
+class CheckinOut(BaseModel):
+    bonus: int
+    flower_balance: int
+
+
+class TodaySummaryOut(BaseModel):
+    checked_in: bool
+    uploads_rewarded: int
+    upload_limit: int
+    liker_flowers: int
+    liker_cap: int
+
+
+class StreakSummaryOut(BaseModel):
+    days: int
+    cycle_day: int
+    next_bonus: int  # reward for the next creation day (position days + 1)
+    today_counted: bool  # True: today already has a creation day, so next_bonus is for tomorrow
+
+
+class InviteSummaryOut(BaseModel):
+    pending: int
+    rewarded: int
+
+
+class FlowerSummaryOut(BaseModel):
+    balance: int
+    debt: int
+    today: TodaySummaryOut
+    streak: StreakSummaryOut
+    invites: InviteSummaryOut
+
+
+class InviteeOut(BaseModel):
+    id: int
+    nickname: str
+    avatar_url: str | None
+
+
+class InvitationOut(BaseModel):
+    invitee: InviteeOut
+    status: str
+    created_at: datetime
+    rewarded_at: datetime | None
+
+
+class PublicFlowerRules(BaseModel):
+    """FlowerRules without `risk`: the anti-cheat thresholds stay admin-only."""
+
+    upload: UploadRules
+    streak: StreakRules
+    invite: InviteRules
+    like: LikeRules
+    share: ShareRules
+    checkin: CheckinRules
+
+
+class FlowerRulesOut(BaseModel):
+    version: int
+    rules: PublicFlowerRules
+
+
+# ---------- admin: flower points ----------
+
+
+def _required_text(v: str) -> str:
+    v = v.strip()
+    if not v:
+        raise ValueError("不能为空")
+    return v
+
+
+class FlowerRulesIn(BaseModel):
+    rules: FlowerRules
+    note: str = Field(max_length=200)
+
+    _note = field_validator("note")(_required_text)
+
+
+class FlowerRuleVersionOut(BaseModel):
+    version: int
+    rules: FlowerRules
+    note: str
+    created_at: datetime
+    created_by: int | None
+
+
+class UserRefOut(BaseModel):
+    id: int
+    nickname: str
+
+
+class AdminLikeOut(BaseModel):
+    id: int
+    user: UserRefOut
+    sharer_id: int | None
+    status: str
+    invalid_reason: str | None
+    created_at: datetime
+
+
+# Reasons end up in ledger notes and `likes.invalid_reason` (varchar 200)
+# behind a short prefix such as 「点赞作废：」, so cap them well below that.
+REASON_MAX = 100
+
+
+class InvalidateLikesIn(BaseModel):
+    like_ids: list[int] | None = None
+    user_id: int | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+    reason: str = Field(max_length=REASON_MAX)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class InvalidateLikesOut(BaseModel):
+    invalidated: int
+    clawed_back: int
+
+
+class RestoreLikesIn(BaseModel):
+    like_ids: list[int]
+    reason: str = Field(max_length=REASON_MAX)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class RestoreLikesOut(BaseModel):
+    restored: int
+
+
+class RiskSubmissionOut(SubmissionOut):
+    likes_last_hour: int
+
+
+class FreezeIn(BaseModel):
+    frozen: bool
+    reason: str | None = Field(default=None, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+
+class WaiveDebtIn(BaseModel):
+    note: str = Field(max_length=REASON_MAX)
+
+    _note = field_validator("note")(_required_text)
+
+
+class InvalidateInvitationIn(BaseModel):
+    reason: str = Field(max_length=REASON_MAX)
+
+    _reason = field_validator("reason")(_required_text)
+
+
+class AdminInvitationOut(BaseModel):
+    inviter: UserRefOut
+    invitee: UserRefOut
+    status: str
+    first_submission_id: int | None
+    created_at: datetime
+    rewarded_at: datetime | None

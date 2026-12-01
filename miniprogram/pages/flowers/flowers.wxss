@@ -2,3 +2,9 @@
 .rank-main { margin: 0 16rpx; }
 .rank-score { margin-right: 12rpx; }
 .head-actions .chip.last { margin-right: 0; }
+
+.rules-mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 100; background: rgba(40, 30, 20, 0.5); display: flex; align-items: center; justify-content: center; padding: 48rpx; }
+.rules-panel { width: 100%; max-height: 80vh; padding: 36rpx; background: var(--paper); border-radius: var(--radius-lg); display: flex; flex-direction: column; box-sizing: border-box; }
+.rules-title { font-size: 36rpx; font-weight: 900; text-align: center; }
+.rules-body { margin: 24rpx 0; max-height: 56vh; }
+.rules-p { margin-bottom: 20rpx; font-size: 30rpx; line-height: 1.7; }

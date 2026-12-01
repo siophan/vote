@@ -12,6 +12,7 @@ ORDER_NOT_FOUND = "订单不存在"
 PRODUCT_NOT_FOUND = "商品不存在"
 ADDRESS_REQUIRED = "请填写收货地址（收货人、手机号、详细地址）"
 OUT_OF_STOCK = "库存不足"
+DEBT_PENDING = "账户有待处理的小红花欠款"
 MIN_QTY, MAX_QTY = 1, 99
 
 
@@ -24,6 +25,8 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
         raise bad_request("兑换数量需在 1–99 之间")
     # Lock order: user row first, then product row (same as cancel_order).
     locked = lock_user(db, user.id)
+    if locked.flower_debt > 0:
+        raise bad_request(DEBT_PENDING)
     product = db.scalars(
         select(Product).where(Product.id == data.product_id, Product.active.is_(True))
         .with_for_update().execution_options(populate_existing=True)

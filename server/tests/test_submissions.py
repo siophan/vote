@@ -51,21 +51,23 @@ def test_submit_auto_enrolls_and_is_pending(client):
     sub = r.json()
     assert sub["status"] == "pending"
     assert sub["event_id"] == 1 and sub["event_title"] == "银龄才艺开放麦"
-    assert sub["flower_count"] == 0 and sub["reject_reason"] is None
+    assert sub["like_count"] == sub["flower_count"] == 0 and sub["reject_reason"] is None
+    assert sub["liked"] is False and sub["rank"] is None
     assert sub["description"] == ""
     assert sub["author"]["nickname"] == "银龄生活家"
     assert set(sub) == {
         "id", "event_id", "event_title", "title", "description", "video_url", "finder_user_name",
-        "feed_id", "feed_token", "status", "reject_reason", "flower_count", "author", "created_at",
+        "feed_id", "feed_token", "status", "reject_reason", "like_count", "flower_count", "liked", "rank",
+        "author", "created_at",
     }
     me = client.get("/api/v1/me", headers=h).json()
     assert me["enrolled_count"] == 1 and me["submission_count"] == 1
-    assert me["flower_balance"] == 110  # signup + enroll bonus
+    assert me["flower_balance"] == 0  # nothing is paid before approval
     # enrolling explicitly afterwards is not a first time
     assert client.post("/api/v1/events/1/enroll", headers=h).json()["first_time"] is False
-    # second submission to same event: no extra enroll bonus
+    # second submission to same event: still nothing paid
     submit(client, h, title="第二条")
-    assert balance(client, h) == 110
+    assert balance(client, h) == 0
 
 
 def test_submit_validation(client):
@@ -92,20 +94,20 @@ def test_pending_visibility(client):
     assert listing["total"] == 1 and listing["items"][0]["id"] == sid
 
 
-def test_admin_approve_grants_bonus_once(client):
+def test_admin_approve_grants_upload_reward_once(client):
     h = login(client)
     sid = submit(client, h).json()["id"]
-    assert balance(client, h) == 110
+    assert balance(client, h) == 0
     body = approve(client, sid, finder_user_name="sphABC", feed_id="export/xyz", feed_token="tok")
     assert body["status"] == "approved"
     assert body["finder_user_name"] == "sphABC" and body["feed_id"] == "export/xyz" and body["feed_token"] == "token/tok"
-    assert balance(client, h) == 160
-    approve(client, sid)  # re-approve: no second bonus
-    assert balance(client, h) == 160
+    assert balance(client, h) == 10
+    approve(client, sid)  # re-approve: no second reward
+    assert balance(client, h) == 10
     me = client.get("/api/v1/me", headers=h).json()
-    assert me["growth_value"] == 60
+    assert me["growth_value"] == 10
     reasons = [i["reason"] for i in client.get("/api/v1/flowers/ledger", headers=h).json()["items"]]
-    assert reasons.count("submission_approved") == 1
+    assert reasons == ["upload_reward"]
 
 
 def test_admin_reject(client):
@@ -114,11 +116,12 @@ def test_admin_reject(client):
     r = client.post(f"/api/v1/admin/submissions/{sid}/review", json={"action": "reject", "reason": "链接打不开"}, headers=ADMIN)
     assert r.status_code == 200
     assert r.json()["status"] == "rejected" and r.json()["reject_reason"] == "链接打不开"
-    assert balance(client, h) == 110
+    assert balance(client, h) == 0
     assert client.get(f"/api/v1/submissions/{sid}", headers=h).json()["status"] == "rejected"
-    # rejected work cannot receive flowers
+    # rejected work cannot be liked
     other = login(client, "other")
-    assert client.post(f"/api/v1/submissions/{sid}/flowers", json={"count": 1}, headers=other).status_code == 404
+    r = client.post(f"/api/v1/submissions/{sid}/like", json={}, headers=other)
+    assert r.status_code == 400 and r.json()["detail"] == "作品审核通过后才能点赞"
 
 
 def test_admin_list_and_review_404(client):
@@ -175,7 +178,7 @@ def test_same_video_only_one_live_submission(client):
     a = login(client, "a")
     first = submit(client, a, event_id=1, url=link)
     assert first.status_code == 200
-    # same user, another event: farming APPROVAL_BONUS again is blocked
+    # same user, another event: farming the upload reward again is blocked
     r = submit(client, a, event_id=2, url=link)
     assert r.status_code == 400 and r.json()["detail"] == DUPLICATE_VIDEO_OWN
     # another user cannot enter someone else's video either
@@ -184,7 +187,7 @@ def test_same_video_only_one_live_submission(client):
     # once approved it is still taken
     approve(client, first.json()["id"])
     assert submit(client, a, event_id=2, url=link).status_code == 400
-    assert balance(client, a) == 100 + 10 + 50
+    assert balance(client, a) == 10
 
 
 def test_rejected_video_can_be_resubmitted(client):
@@ -234,7 +237,7 @@ def test_same_feed_with_different_links_blocked_at_review(client):
                           "feed_token": "tok-s2"}, headers=ADMIN)
     assert r.status_code == 400 and r.json()["detail"] == f"这条视频与作品 #{s1} 是同一条视频，请驳回本条投稿"
     assert client.get(f"/api/v1/submissions/{s2}", headers=b).json()["status"] == "pending"
-    assert balance(client, b) == 110  # no approval bonus
+    assert balance(client, b) == 0  # no upload reward
     # same check for feed_token
     s3 = submit(client, b, event_id=3).json()["id"]
     approve(client, s1, feed_token="tok-1", finder_user_name="sphAuthor", feed_id="export/xyz")

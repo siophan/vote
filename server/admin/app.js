@@ -8,12 +8,18 @@
   const REJECT_REASONS = ["视频链接打不开", "非本人作品", "内容与赛事不符", "重复投稿", "画面或声音不清晰"];
   const $ = (sel, root = document) => root.querySelector(sel);
   const main = $("#main");
+  /** Loaders await the network; the page may have been replaced by then. */
+  const live = (el) => !!el && el.isConnected;
 
   // ---------- utils ----------
 
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("zh-CN", { hour12: false }) : "");
   const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
+  /** `datetime-local` value (Beijing wall-clock) -> ISO string with an explicit +08:00 offset. */
+  const beijingIso = (v) => `${v.length === 16 ? v + ":00" : v}+08:00`;
+  /** ISO instant -> `datetime-local` value in Beijing time (minute precision). */
+  const beijingLocal = (iso) => new Date(new Date(iso).getTime() + 8 * 3600e3).toISOString().slice(0, 16);
   const addressText = (a) => (a ? `${a.name} ${a.phone}　${a.province}${a.city}${a.district}${a.detail}` : "");
 
   function storage(fn) {
@@ -70,6 +76,29 @@
       return await fn();
     } catch (e) {
       if (errEl) { errEl.textContent = e.message; errEl.hidden = false; } else toast(e.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  /** Like busy(), for a form: a 400 `请求参数有误：<field>` is shown next to that field, anything else at the top. */
+  async function submitForm(btn, form, fn) {
+    const err = form.querySelector(".error");
+    form.querySelectorAll(".field-err").forEach((x) => x.remove());
+    if (err) err.hidden = true;
+    if (btn) btn.disabled = true;
+    try {
+      return await fn();
+    } catch (e) {
+      const m = /^请求参数有误：(.+)$/.exec(e.message);
+      const el = m && [...form.elements].find((x) => (x.dataset?.path || x.name) === m[1]);
+      if (el) {
+        const note = document.createElement("small");
+        note.className = "field-err";
+        note.textContent = "这一项的值不合法，请检查";
+        (el.closest("label") || el.parentElement).append(note);
+        el.focus();
+      } else if (err) { err.textContent = e.message; err.hidden = false; } else toast(e.message, true);
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -145,11 +174,13 @@
   $("#logout").addEventListener("click", () => logout());
   $("#change-password").addEventListener("click", changeOwnPassword);
 
-  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, events: renderEvents, users: renderUsers, accounts: renderAccounts };
+  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, events: renderEvents, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
 
   function route() {
     const tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "overview";
     document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+    const dlg = $("#dialog");
+    if (dlg.open) dlg.close();
     main.innerHTML = "";
     TABS[tab]();
     refreshCounts();
@@ -193,7 +224,9 @@
         ["pending_submissions", "待审核投稿", "submissions", s.pending_submissions > 0],
         ["pending_shipments", "待发货订单", "orders", s.pending_shipments > 0],
         ["users_today", "今日新用户", "users", false],
-        ["flowers_today", "今日送出小红花", "", false],
+        ["flowers_today", "今日发放小红花", "", false],
+        ["likes_today", "今日点赞", "", false],
+        ["risk_pending", "待复核", "risk", s.risk_pending > 0],
       ].map(([k, label, tab, alert]) => `<button class="stat ${alert ? "alert" : ""}" data-tab="${tab}"><b>${s[k]}</b><span>${label}</span></button>`).join("");
     };
     box.addEventListener("click", (e) => {
@@ -227,15 +260,18 @@
 
   async function loadSubmissions() {
     const list = $("#sub-list");
+    const pagerEl = $("#sub-pager");
+    if (!list) return;
     list.innerHTML = `<p class="empty">加载中…</p>`;
     const data = await busy(null, null, () => api("/admin/submissions", {
       params: { status: subState.status, q: subState.q, page: subState.page, page_size: PAGE_SIZE },
     }));
+    if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
     if (!data.items.length && subState.page > 1) { subState.page -= 1; loadSubmissions(); return; }
     list.innerHTML = data.items.length ? "" : `<p class="empty">${subState.status === "pending" ? "没有待审核的投稿 🎉" : "没有记录"}</p>`;
     data.items.forEach((s) => list.append(submissionCard(s)));
-    $("#sub-pager").replaceChildren(data.total > PAGE_SIZE ? pager(subState.page, data.total, (p) => { subState.page = p; loadSubmissions(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(subState.page, data.total, (p) => { subState.page = p; loadSubmissions(); }) : "");
   }
 
   const STATUS_TEXT = { pending: "待审核", approved: "已通过", rejected: "已驳回" };
@@ -266,15 +302,17 @@
     card.innerHTML = `<div class="card-head"><div>
         <h2>#${s.id} ${esc(s.title)}</h2>
         <div class="meta"><span>赛事：${esc(s.event_title)}</span><span>作者：${esc(s.author.nickname)}（ID ${s.author.id}${s.author.city ? " · " + esc(s.author.city) : ""}）</span>
-          <span>投稿于 ${fmtTime(s.created_at)}</span>${s.status === "approved" ? `<span>收到 ${s.flower_count} 朵</span>` : ""}</div>
+          <span>投稿于 ${fmtTime(s.created_at)}</span>${s.status === "approved" ? `<span>有效点赞 ${s.like_count}</span>` : ""}</div>
       </div><span class="badge ${s.status}">${STATUS_TEXT[s.status] || s.status}</span></div>
       ${s.description ? `<p class="desc">${esc(s.description)}</p>` : ""}
       <div class="link-row">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(s.video_url)}</a>` : `<span>${esc(s.video_url)}</span>`}
         <button class="btn small" type="button" data-copy>复制链接</button></div>
+      ${s.status === "approved" ? `<div class="actions" style="margin-top:8px"><button class="btn small" type="button" data-likes>查看点赞明细</button></div>` : ""}
       ${s.status === "rejected" ? `<p class="feed-info">驳回原因：<b>${esc(s.reject_reason || "")}</b></p>` : ""}
       ${s.status !== "pending" ? `<p class="feed-info">${feedSummary(s)}</p>` : ""}
       <div class="review-slot"></div>`;
     card.querySelector("[data-copy]").addEventListener("click", () => copy(s.video_url));
+    card.querySelector("[data-likes]")?.addEventListener("click", () => showLikes(s, loadSubmissions));
     const slot = card.querySelector(".review-slot");
 
     if (s.status === "pending") {
@@ -303,7 +341,7 @@
     const form = document.createElement("form");
     form.className = "review";
     form.innerHTML = `${only === "reject" ? "" : `${feedFields(s)}
-      <div class="actions"><button class="btn primary" data-do="approve">通过（作者 +50 朵）</button></div>`}
+      <div class="actions"><button class="btn primary" data-do="approve">通过</button></div>`}
       <div class="actions"><input class="grow" name="reason" placeholder="驳回原因（必填，作者可见）" maxlength="200">
         <button class="btn danger" data-do="reject">驳回</button></div>
       <div class="chips">${REJECT_REASONS.map((r) => `<button type="button" class="chip">${esc(r)}</button>`).join("")}</div>
@@ -325,7 +363,7 @@
       } else {
         const reason = form.reason.value.trim();
         if (!reason) { err.textContent = "请填写驳回原因"; err.hidden = false; form.reason.focus(); return; }
-        if (s.status === "approved" && !confirm("撤回后作品从榜单下架，已发放的 50 朵投稿奖励不会扣回。确定驳回？")) return;
+        if (s.status === "approved" && !confirm("撤回后作品从榜单下架。确定驳回？")) return;
         body = { action, reason };
       }
       const res = await busy(btn, err, () => api(`/admin/submissions/${s.id}/review`, { method: "POST", body }));
@@ -368,13 +406,16 @@
 
   async function loadOrders() {
     const list = $("#ord-list");
+    const pagerEl = $("#ord-pager");
+    if (!list) return;
     list.innerHTML = `<p class="empty">加载中…</p>`;
     const data = await busy(null, null, () => api("/admin/orders", { params: { status: orderState.status, page: orderState.page, page_size: PAGE_SIZE } }));
+    if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
     if (!data.items.length && orderState.page > 1) { orderState.page -= 1; loadOrders(); return; }
     list.innerHTML = data.items.length ? "" : `<p class="empty">${orderState.status === "pending_shipment" ? "没有待发货的订单" : "没有记录"}</p>`;
     data.items.forEach((o) => list.append(orderCard(o)));
-    $("#ord-pager").replaceChildren(data.total > PAGE_SIZE ? pager(orderState.page, data.total, (p) => { orderState.page = p; loadOrders(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(orderState.page, data.total, (p) => { orderState.page = p; loadOrders(); }) : "");
   }
 
   function orderCard(o) {
@@ -417,7 +458,7 @@
         <label class="check"><input type="checkbox" name="featured" ${evState.featured ? "checked" : ""}> 只看精选</label>
         <button class="btn small">筛选</button>
       </form>
-      <div class="table-wrap"><table><thead><tr><th>ID</th><th>封面</th><th>赛事</th><th>分类</th><th class="num">热度</th><th class="num">参与</th><th class="num">小红花</th><th>精选</th><th></th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>封面</th><th>赛事</th><th>分类</th><th class="num">热度</th><th class="num">参与</th><th class="num">点赞</th><th>精选</th><th></th></tr></thead>
       <tbody id="ev-body"></tbody></table></div><div id="ev-pager"></div>`;
     const bar = $("#ev-bar");
     bar.addEventListener("submit", (e) => {
@@ -434,15 +475,17 @@
 
   async function loadEvents() {
     const body = $("#ev-body");
+    const pagerEl = $("#ev-pager");
+    if (!body) return;
     const data = await busy(null, null, () => api("/admin/events", { params: { q: evState.q, category: evState.category, featured: evState.featured || "", page: evState.page, page_size: PAGE_SIZE } }));
-    if (!data) return;
+    if (!data || !live(body)) return;
     body.innerHTML = data.items.length ? "" : `<tr><td colspan="9" class="empty">没有匹配的赛事</td></tr>`;
     data.items.forEach((ev) => {
       const tr = document.createElement("tr");
       const cover = safeUrl(ev.cover_url);
       tr.innerHTML = `<td>${ev.id}</td><td>${cover ? `<img class="thumb" src="${esc(cover)}" alt="" loading="lazy">` : `<span class="thumb"></span>`}</td>
         <td><b>${esc(ev.emoji)} ${esc(ev.title)}</b><div class="meta">${esc(ev.geo)} · ${esc(ev.status_text)}</div></td>
-        <td>${esc(ev.category)}</td><td class="num">${ev.heat}</td><td class="num">${ev.participant_count}</td><td class="num">${ev.flower_count}</td>
+        <td>${esc(ev.category)}</td><td class="num">${ev.heat}</td><td class="num">${ev.participant_count}</td><td class="num">${ev.like_count}</td>
         <td><label class="check"><input type="checkbox" data-featured ${ev.featured ? "checked" : ""}></label></td>
         <td><button class="btn small" data-edit>编辑</button></td>`;
       tr.querySelector("[data-featured]").addEventListener("change", async (e) => {
@@ -460,11 +503,11 @@
       tr.querySelector("[data-edit]").addEventListener("click", () => editEvent(ev));
       body.append(tr);
     });
-    $("#ev-pager").replaceChildren(data.total > PAGE_SIZE ? pager(evState.page, data.total, (p) => { evState.page = p; loadEvents(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(evState.page, data.total, (p) => { evState.page = p; loadEvents(); }) : "");
   }
 
   const EVENT_FIELDS = [
-    ["heat", "热度", "number"], ["participant_count", "参与人数", "number"], ["flower_count", "小红花数", "number"],
+    ["heat", "热度", "number"], ["participant_count", "参与人数", "number"], ["like_count", "点赞数（展示）", "number"],
     ["reward_text", "奖励说明", "text", 100], ["track", "赛道", "text", 100], ["video_status", "视频状态文案", "text", 40],
     ["ai_label", "AI 标签", "text", 40], ["cover_url", "封面", "text", 500],
   ];
@@ -475,12 +518,18 @@
       <h2>编辑赛事 · ${esc(ev.title)}</h2>
       <div class="grid2">${EVENT_FIELDS.map(([k, label, type, max]) => `<label ${["reward_text", "track", "cover_url"].includes(k) ? 'style="grid-column:1/-1"' : ""}>${label}
         <input name="${k}" type="${type}" ${type === "number" ? 'min="0" step="1" required' : `maxlength="${max}"`} value="${esc(ev[k])}"></label>`).join("")}</div>
+      <div class="vote-end">
+        <label>点赞截止时间（北京时间）<input name="voting_ends_at" type="datetime-local" step="60" value="${ev.voting_ends_at ? beijingLocal(ev.voting_ends_at) : ""}"></label>
+        <label class="check"><input type="checkbox" name="clear_voting"> 清除截止时间（重新开放点赞）</label>
+        <p class="hint">这个时间之后不能再点赞；留空表示一直开放。已设的截止时间会显示在输入框里，不改动就不会提交。</p>
+      </div>
       <div class="actions"><label class="check"><input type="checkbox" name="ai_allowed" ${ev.ai_allowed ? "checked" : ""}> 允许 AI 辅助</label>
         <label class="check"><input type="checkbox" name="featured" ${ev.featured ? "checked" : ""}> 首页精选</label></div>
       <p class="error" hidden></p>
       <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn primary" value="save">保存</button></div>
     </form>`;
     const form = dlg.querySelector("form");
+    form.clear_voting.addEventListener("change", () => { form.voting_ends_at.disabled = form.clear_voting.checked; });
     form.addEventListener("submit", async (e) => {
       if (e.submitter?.value !== "save") return;
       e.preventDefault();
@@ -491,8 +540,12 @@
         if (String(val) !== String(ev[k] ?? "")) changes[k] = val;
       });
       ["ai_allowed", "featured"].forEach((k) => { if (form.elements[k].checked !== ev[k]) changes[k] = form.elements[k].checked; });
+      const voteInit = ev.voting_ends_at ? beijingLocal(ev.voting_ends_at) : "";
+      const voteNow = form.voting_ends_at.value;
+      if (form.clear_voting.checked) { if (ev.voting_ends_at) changes.voting_ends_at = null; }
+      else if (voteNow !== voteInit) changes.voting_ends_at = voteNow ? beijingIso(voteNow) : null;
       if (!Object.keys(changes).length) { dlg.close(); return; }
-      const res = await busy(e.submitter, form.querySelector(".error"), () => api(`/admin/events/${ev.id}`, { method: "PATCH", body: changes }));
+      const res = await submitForm(e.submitter, form, () => api(`/admin/events/${ev.id}`, { method: "PATCH", body: changes }));
       if (res) { dlg.close(); toast("已保存"); loadEvents(); }
     });
     dlg.showModal();
@@ -516,14 +569,16 @@
 
   async function loadUsers() {
     const body = $("#u-body");
+    const pagerEl = $("#u-pager");
+    if (!body) return;
     const data = await busy(null, null, () => api("/admin/users", { params: { q: userState.q, page: userState.page, page_size: PAGE_SIZE } }));
-    if (!data) return;
+    if (!data || !live(body)) return;
     body.innerHTML = data.items.length ? "" : `<tr><td colspan="7" class="empty">没有匹配的用户</td></tr>`;
     data.items.forEach((u) => {
       const tr = document.createElement("tr");
       tr.className = "clickable" + (u.id === userState.selected ? " selected" : "");
       const avatar = safeUrl(u.avatar_url);
-      tr.innerHTML = `<td>${u.id}</td><td>${avatar ? `<img class="avatar" src="${esc(avatar)}" alt=""> ` : ""}${esc(u.nickname)}</td>
+      tr.innerHTML = `<td>${u.id}</td><td>${avatar ? `<img class="avatar" src="${esc(avatar)}" alt=""> ` : ""}${esc(u.nickname)}${u.frozen ? ` <span class="badge disabled">已冻结</span>` : ""}${u.flower_debt ? ` <span class="badge locked">欠 ${u.flower_debt}</span>` : ""}</td>
         <td>${esc([u.city, u.district].filter(Boolean).join(" ") || "—")}</td><td class="num">${u.flower_balance}</td><td class="num">${u.growth_value}</td>
         <td class="num">${u.enrolled_count} / ${u.submission_count}</td><td>${fmtTime(u.created_at).split(" ")[0]}</td>`;
       tr.addEventListener("click", () => {
@@ -534,7 +589,7 @@
       });
       body.append(tr);
     });
-    $("#u-pager").replaceChildren(data.total > PAGE_SIZE ? pager(userState.page, data.total, (p) => { userState.page = p; loadUsers(); }) : "");
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(userState.page, data.total, (p) => { userState.page = p; loadUsers(); }) : "");
   }
 
   async function loadUserPanel(uid, user, reveal = false) {
@@ -543,24 +598,33 @@
     if (!user) {
       const found = await api("/admin/users", { params: { q: String(uid), page_size: 100 } }).catch(() => null);
       user = found && found.items.find((u) => u.id === uid);
+      if (!live(panel)) return;
       if (!user) { panel.innerHTML = ""; return; }
     }
     const ledger = await busy(null, null, () => api(`/admin/users/${uid}/ledger`, { params: { page: userState.ledgerPage, page_size: PAGE_SIZE } }));
-    if (!ledger) return;
+    if (!ledger || !live(panel)) return;
     panel.innerHTML = `<article class="card">
       <h2>${esc(user.nickname)} <span class="hint">ID ${user.id}</span></h2>
       <div class="meta"><span>openid：${esc(user.openid)}</span><span>${esc(user.level_name)}</span><span>${esc([user.city, user.district, user.community].filter(Boolean).join(" "))}</span></div>
-      <p style="margin:12px 0 0">当前余额 <b style="font-size:22px;color:var(--olive-dark)">${ledger.balance}</b> 朵</p>
+      <p style="margin:12px 0 0">当前余额 <b style="font-size:22px;color:var(--olive-dark)">${ledger.balance}</b> 朵
+        <span class="badge ${ledger.debt ? "locked" : "active"}" style="margin-left:8px">欠款 ${ledger.debt} 朵</span>
+        <span class="badge ${user.frozen ? "disabled" : "active"}">${user.frozen ? "已冻结" : "正常"}</span></p>
+      ${user.frozen && user.frozen_reason ? `<p class="hint" style="margin:4px 0 0">冻结原因：${esc(user.frozen_reason)}</p>` : ""}
       <form class="adjust" id="adjust">
         <label>增减数量<input name="delta" type="number" step="1" required placeholder="如 50 或 -20"></label>
         <label>备注（必填，用户可见）<input name="note" maxlength="200" required placeholder="如：线下活动补发"></label>
         <button class="btn primary">确认</button>
       </form><p class="error" id="adjust-err" hidden></p>
+      <div id="u-risk"></div>
       <h2 style="margin-top:16px">小红花账本</h2>
       <div id="ledger">${ledger.items.map((l) => `<div class="ledger-row"><div>${esc(l.reason_text)}${l.note ? `<div class="hint" style="margin:0">${esc(l.note)}</div>` : ""}
         <div class="hint" style="margin:0">${fmtTime(l.created_at)}</div></div>
         <div style="text-align:right"><span class="${l.delta > 0 ? "plus" : "minus"}">${l.delta > 0 ? "+" : ""}${l.delta}</span><div class="hint" style="margin:0">余 ${l.balance_after}</div></div></div>`).join("") || `<p class="empty">暂无记录</p>`}</div>
-      <div id="ledger-pager"></div></article>`;
+      <div id="ledger-pager"></div>
+      <h2 style="margin-top:16px">邀请记录（TA 邀请的人）</h2><div id="u-inv"></div></article>`;
+    const refresh = (u) => { loadUserPanel(uid, u || user); loadUsers(); };
+    $("#u-risk").append(userRiskControls(user, ledger.debt, refresh));
+    loadInvitations(uid, $("#u-inv"));
     if (ledger.total > PAGE_SIZE) {
       $("#ledger-pager").append(pager(userState.ledgerPage, ledger.total, (p) => { userState.ledgerPage = p; loadUserPanel(uid, user); }));
     }
@@ -583,6 +647,300 @@
         loadUsers();
       }
     });
+  }
+
+  // ---------- user risk controls: freeze, waive debt, void likes ----------
+
+  function userRiskControls(user, debt, refresh) {
+    const box = document.createElement("div");
+    box.className = "risk-controls";
+    box.innerHTML = `<h2 style="margin-top:16px">风控</h2>
+      <form class="adjust" data-form="freeze"><label>${user.frozen ? "解冻原因（选填）" : "冻结原因（必填）"}
+        <input name="reason" maxlength="200" ${user.frozen ? "" : "required"} placeholder="${user.frozen ? "如：申诉通过" : "如：刷赞"}"></label>
+        <button class="btn ${user.frozen ? "" : "danger"}">${user.frozen ? "解冻账号" : "冻结账号"}</button></form>
+      <p class="hint" style="margin:0">冻结后不发任何奖励，不能点赞和投稿，作品不进榜也不能被点赞。</p>
+      ${debt > 0 ? `<form class="adjust" data-form="waive"><label>豁免欠款 ${debt} 朵的说明（必填）<input name="note" maxlength="100" required placeholder="如：申诉通过"></label>
+        <button class="btn">豁免欠款</button></form>` : ""}
+      <form class="review" data-form="void">
+        <div class="hint" style="margin:0">作废 TA 的点赞（追回作者和分享奖励，点赞者自己的奖励保留）。时间段用北京时间，留空表示不限。</div>
+        <div class="row"><label>从<input name="since" type="datetime-local" step="60"></label><label>到（不含）<input name="until" type="datetime-local" step="60"></label></div>
+        <div class="actions"><input class="grow" name="reason" maxlength="100" required placeholder="作废原因（必填）"><button class="btn danger">作废 TA 的点赞</button></div>
+      </form><p class="error" hidden></p>`;
+    const err = box.querySelector(".error");
+    const form = (n) => box.querySelector(`[data-form="${n}"]`);
+
+    form("freeze").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const frozen = !user.frozen;
+      const reason = e.target.reason.value.trim();
+      if (frozen && !reason) { err.textContent = "请填写冻结原因"; err.hidden = false; return; }
+      if (!confirm(`确定${frozen ? "冻结" : "解冻"}「${user.nickname}」？`)) return;
+      const res = await busy(e.submitter, err, () => api(`/admin/users/${user.id}/freeze`, { method: "POST", body: { frozen, reason: reason || null } }));
+      if (res) { toast(frozen ? "已冻结" : "已解冻"); refresh(res); }
+    });
+    form("waive")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const note = e.target.note.value.trim();
+      if (!note) { err.textContent = "请填写说明"; err.hidden = false; return; }
+      if (!confirm(`确定豁免「${user.nickname}」的 ${debt} 朵欠款？`)) return;
+      const res = await busy(e.submitter, err, () => api(`/admin/users/${user.id}/debt/waive`, { method: "POST", body: { note } }));
+      if (res) { toast("已豁免欠款"); refresh(res); }
+    });
+    form("void").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const reason = f.reason.value.trim();
+      if (!reason) { err.textContent = "请填写作废原因"; err.hidden = false; return; }
+      const body = { user_id: user.id, reason };
+      if (f.since.value) body.since = beijingIso(f.since.value);
+      if (f.until.value) body.until = beijingIso(f.until.value);
+      const range = f.since.value || f.until.value ? `（${f.since.value || "不限"} 至 ${f.until.value || "不限"}）` : "（全部时间）";
+      if (!confirm(`确定作废「${user.nickname}」的点赞${range}？奖励会被追回。`)) return;
+      const res = await busy(e.submitter, err, () => api("/admin/likes/invalidate", { method: "POST", body }));
+      if (res) { toast(`已作废 ${res.invalidated} 个点赞，追回 ${res.clawed_back} 笔奖励`); refresh(); }
+    });
+    return box;
+  }
+
+  const INVITE_TEXT = { pending: "待奖励", rewarded: "已奖励", invalid: "已作废" };
+
+  async function loadInvitations(uid, box) {
+    const data = await busy(null, null, () => api("/admin/invitations", { params: { inviter_id: uid, page_size: PAGE_SIZE } }));
+    if (!data || !box.isConnected) return;
+    if (!data.items.length) { box.innerHTML = `<p class="hint">暂无邀请记录</p>`; return; }
+    box.innerHTML = data.items.map((inv) => `<div class="ledger-row"><div>${esc(inv.invitee.nickname)} <span class="hint">ID ${inv.invitee.id}</span>
+        <div class="hint" style="margin:0">邀请于 ${fmtTime(inv.created_at)}${inv.rewarded_at ? `，奖励于 ${fmtTime(inv.rewarded_at)}` : ""}${inv.first_submission_id ? `，首投 #${inv.first_submission_id}` : ""}</div></div>
+      <div style="text-align:right"><span class="badge ${inv.status === "invalid" ? "rejected" : inv.status === "rewarded" ? "approved" : "pending"}">${INVITE_TEXT[inv.status] || esc(inv.status)}</span>
+        ${inv.status !== "invalid" ? `<div><button class="btn small danger" data-invalidate="${inv.invitee.id}">作废</button></div>` : ""}</div></div>`).join("")
+      + (data.total > data.items.length ? `<p class="hint">只显示最近 ${data.items.length} 条，共 ${data.total} 条</p>` : "");
+    box.onclick = async (e) => {
+      const b = e.target.closest("[data-invalidate]");
+      if (!b) return;
+      const reason = (window.prompt("作废这条邀请并追回已发的邀请奖励。原因（必填，最多 100 字）：") || "").trim();
+      if (!reason) return;
+      const res = await busy(b, null, () => api(`/admin/invitations/${b.dataset.invalidate}/invalidate`, { method: "POST", body: { reason } }));
+      if (res) { toast("邀请已作废"); loadInvitations(uid, box); }
+    };
+  }
+
+  // ---------- like details (shared by submissions and risk review) ----------
+
+  function showLikes(sub, onChange) {
+    const dlg = $("#dialog");
+    const st = { status: "", page: 1, sel: new Set(), changed: false };
+    dlg.innerHTML = `<form method="dialog" class="likes-dlg">
+      <h2>#${sub.id} ${esc(sub.title)} · 点赞明细</h2>
+      <div class="toolbar" data-bar style="margin:0"></div>
+      <div class="table-wrap"><table class="nowrap"><thead><tr><th><input type="checkbox" data-all aria-label="全选本页"></th><th>ID</th><th>点赞人</th><th>时间</th><th>分享人</th><th>状态</th></tr></thead>
+        <tbody data-body></tbody></table></div>
+      <div data-pager></div>
+      <p class="hint" style="margin:0" data-sel></p>
+      <div class="actions"><input class="grow" name="reason" maxlength="100" placeholder="原因（必填，最多 100 字）">
+        <button type="button" class="btn danger small" data-do="invalidate">作废所选</button>
+        <button type="button" class="btn small" data-do="restore">恢复所选</button></div>
+      <p class="error" hidden></p>
+      <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>关闭</button></div>
+    </form>`;
+    const form = dlg.querySelector("form");
+    const err = form.querySelector(".error");
+    const body = form.querySelector("[data-body]");
+    const selText = () => { form.querySelector("[data-sel]").textContent = `已选 ${st.sel.size} 个点赞。作废只对有效点赞生效，恢复只对已作废的生效。`; };
+
+    form.querySelector("[data-bar]").append(seg([["", "全部"], ["valid", "有效"], ["invalid", "已作废"]], st.status, (v) => {
+      st.status = v; st.page = 1; form.querySelector("[data-bar]").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === v)); load();
+    }));
+
+    async function load() {
+      body.innerHTML = `<tr><td colspan="6" class="empty">加载中…</td></tr>`;
+      const data = await busy(null, err, () => api(`/admin/submissions/${sub.id}/likes`, { params: { status: st.status, page: st.page, page_size: PAGE_SIZE } }));
+      if (!data) return;
+      body.innerHTML = data.items.length ? "" : `<tr><td colspan="6" class="empty">没有点赞记录</td></tr>`;
+      data.items.forEach((lk) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td><input type="checkbox" data-id="${lk.id}" ${st.sel.has(lk.id) ? "checked" : ""}></td><td>${lk.id}</td>
+          <td>${esc(lk.user.nickname)} <span class="hint">ID ${lk.user.id}</span></td><td>${fmtTime(lk.created_at)}</td><td>${lk.sharer_id ?? "—"}</td>
+          <td><span class="badge ${lk.status === "valid" ? "approved" : "rejected"}">${lk.status === "valid" ? "有效" : "已作废"}</span>${lk.invalid_reason ? ` <span class="hint">${esc(lk.invalid_reason)}</span>` : ""}</td>`;
+        body.append(tr);
+      });
+      form.querySelector("[data-all]").checked = false;
+      form.querySelector("[data-pager]").replaceChildren(data.total > PAGE_SIZE ? pager(st.page, data.total, (p) => { st.page = p; load(); }) : "");
+      selText();
+    }
+    body.addEventListener("change", (e) => {
+      const id = Number(e.target.dataset.id);
+      if (!id) return;
+      e.target.checked ? st.sel.add(id) : st.sel.delete(id);
+      selText();
+    });
+    form.querySelector("[data-all]").addEventListener("change", (e) => {
+      body.querySelectorAll("[data-id]").forEach((c) => { c.checked = e.target.checked; e.target.checked ? st.sel.add(Number(c.dataset.id)) : st.sel.delete(Number(c.dataset.id)); });
+      selText();
+    });
+    form.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-do]");
+      if (!btn) return;
+      const reason = form.reason.value.trim();
+      if (!st.sel.size) { err.textContent = "请先勾选点赞"; err.hidden = false; return; }
+      if (!reason) { err.textContent = "请填写原因"; err.hidden = false; form.reason.focus(); return; }
+      const void_ = btn.dataset.do === "invalidate";
+      if (!confirm(void_ ? `确定作废 ${st.sel.size} 个点赞？会追回作者和分享奖励。` : `确定恢复 ${st.sel.size} 个点赞？`)) return;
+      const res = await busy(btn, err, () => api(void_ ? "/admin/likes/invalidate" : "/admin/likes/restore", { method: "POST", body: { like_ids: [...st.sel], reason } }));
+      if (!res) return;
+      toast(void_ ? `已作废 ${res.invalidated} 个点赞，追回 ${res.clawed_back} 笔奖励` : `已恢复 ${res.restored} 个点赞`);
+      st.sel.clear(); st.changed = true; load();
+    });
+    dlg.addEventListener("close", () => { if (st.changed && onChange) onChange(); }, { once: true });
+    load();
+    dlg.showModal();
+  }
+
+  // ---------- risk review ----------
+
+  const riskState = { page: 1 };
+
+  function renderRisk() {
+    main.innerHTML = `<div class="page-head"><div><h1>风控复核</h1>
+      <p class="hint">短时间内点赞暴增的作品会被自动标记。点开看点赞明细，勾选可疑点赞作废（追回奖励），确认没问题就清除标记。</p></div>
+      <button class="btn small" id="risk-reload">刷新</button></div><div class="list" id="risk-list"></div><div id="risk-pager"></div>`;
+    $("#risk-reload").addEventListener("click", loadRisk);
+    loadRisk();
+  }
+
+  async function loadRisk() {
+    const list = $("#risk-list");
+    const pagerEl = $("#risk-pager");
+    if (!list) return;
+    const data = await busy(null, null, () => api("/admin/risk/submissions", { params: { page: riskState.page, page_size: PAGE_SIZE } }));
+    if (!live(list)) return;
+    if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
+    if (!data.items.length && riskState.page > 1) { riskState.page -= 1; loadRisk(); return; }
+    list.innerHTML = data.items.length ? "" : `<p class="empty">没有待复核的作品 🎉</p>`;
+    data.items.forEach((s) => {
+      const card = document.createElement("article");
+      card.className = "card";
+      card.innerHTML = `<div class="card-head"><div><h2>#${s.id} ${esc(s.title)}</h2>
+          <div class="meta"><span>赛事：${esc(s.event_title)}</span><span>作者：${esc(s.author.nickname)}（ID ${s.author.id}）</span>
+            <span>有效点赞 ${s.like_count}</span><span>最近一小时点赞 <b>${s.likes_last_hour}</b></span></div></div>
+          <span class="badge pending">待复核</span></div>
+        <div class="actions" style="margin-top:10px"><button class="btn small primary" data-likes>查看点赞明细</button>
+          <button class="btn small" data-clear>清除标记</button></div><p class="error" hidden></p>`;
+      card.querySelector("[data-likes]").addEventListener("click", () => showLikes(s, loadRisk));
+      card.querySelector("[data-clear]").addEventListener("click", async (e) => {
+        if (!confirm(`确认作品 #${s.id} 没有问题，清除标记？`)) return;
+        const res = await busy(e.target, card.querySelector(".error"), () => api(`/admin/risk/submissions/${s.id}/clear`, { method: "POST" }));
+        if (res) { toast(`#${s.id} 已清除标记`); loadRisk(); refreshCounts(); }
+      });
+      list.append(card);
+    });
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(riskState.page, data.total, (p) => { riskState.page = p; loadRisk(); }) : "");
+    refreshCounts();
+  }
+
+  // ---------- flower rules ----------
+
+  // [path, label, min, max, hint]
+  const RULE_GROUPS = [
+    ["投稿奖励", [["upload.amount", "每次奖励（朵）", 0, 1000], ["upload.daily_limit", "每天最多奖励几次", 1, null]]],
+    ["连续创作打卡", [["streak.cycle_days", "一轮几天", 1, null], ["streak.cycle_bonus", "满一轮额外奖励（朵）", 0, 1000]]],
+    ["邀请好友", [["invite.inviter", "邀请人奖励（朵）", 0, 1000], ["invite.invitee_first", "被邀请人首投奖励（朵）", 0, 1000]]],
+    ["点赞", [["like.owner", "作者每被赞一次（朵）", 0, 1000], ["like.liker_every", "点赞者每几次有效点赞奖励一次", 1, null], ["like.liker_amount", "点赞者每次奖励（朵）", 0, 1000],
+      ["like.liker_daily_cap", "点赞者每天奖励上限（朵）", 0, null], ["like.work_cap", "单作品点赞加分享奖励上限（朵）", 0, 1000]]],
+    ["分享与登录", [["share.amount", "分享带来点赞的奖励（朵）", 0, 1000], ["checkin.amount", "每日登录奖励（朵）", 0, 1000]]],
+    ["风控", [["risk.burst_window_minutes", "统计窗口（分钟）", 0, null], ["risk.burst_likes", "窗口内点赞达到几个标记复核", 0, null]]],
+  ];
+  const getPath = (obj, path) => path.split(".").reduce((o, k) => o?.[k], obj);
+  const rulesState = { page: 1 };
+
+  async function renderRules() {
+    main.innerHTML = `<div class="page-head"><div><h1>积分规则</h1>
+      <p class="hint">每次保存生成一个新版本，之后发放的奖励按新参数，流水会记下当时的版本号。某项设为 0 相当于关掉这项奖励。</p></div></div>
+      <article class="card" id="rules-card"><p class="empty">加载中…</p></article>
+      <h2 style="margin:22px 0 10px">历史版本</h2><div class="list" id="rules-versions"></div><div id="rules-pager"></div>`;
+    const cur = await busy(null, null, () => api("/admin/flower-rules"));
+    if (!cur || !live($("#rules-card"))) return;
+    renderRulesForm(cur);
+    loadRuleVersions();
+  }
+
+  function renderRulesForm(cur) {
+    const card = $("#rules-card");
+    const num = (path, min, max, value) => `<input name="${path}" data-path="rules.${path}" type="number" step="1" required min="${min}" ${max != null ? `max="${max}"` : ""} value="${esc(value)}">`;
+    card.innerHTML = `<form class="rules-form" novalidate>
+      <div class="hint" style="margin:0">当前是第 <b>${cur.version}</b> 版（${fmtTime(cur.created_at)}，${esc(cur.note)}）</div>
+      ${RULE_GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend><div class="grid2">${fields.map(([path, label, min, max]) =>
+        `<label>${label}${num(path, min, max, getPath(cur.rules, path))}</label>`).join("")}</div>${title === "连续创作打卡" ? `<div class="daybonus" data-daybonus></div>` : ""}</fieldset>`).join("")}
+      <label>修改说明（必填，最多 200 字）<input name="note" data-path="note" maxlength="200" required placeholder="如：把分享奖励调成 0"></label>
+      <p class="error" hidden></p>
+      <div class="actions"><button class="btn primary">保存为新版本</button></div></form>`;
+    const form = card.querySelector("form");
+    const dayBox = form.querySelector("[data-daybonus]");
+    const renderDays = (bonus) => {
+      const n = Math.min(Math.max(parseInt(form.elements["streak.cycle_days"].value, 10) || 0, 0), 31);
+      dayBox.innerHTML = n ? `<div class="hint" style="margin:8px 0 6px">每天的打卡奖励（朵，第几天连续；0 表示没有）</div><div class="daygrid">${Array.from({ length: n }, (_, i) => {
+        const k = String(i + 1);
+        return `<label>第 ${k} 天<input name="day_bonus.${k}" data-path="rules.streak.day_bonus.${k}" type="number" step="1" min="0" max="1000" required value="${esc(bonus[k] ?? 0)}"></label>`;
+      }).join("")}</div>` : "";
+    };
+    renderDays(cur.rules.streak.day_bonus);
+    form.elements["streak.cycle_days"].addEventListener("change", () => {
+      const keep = {};
+      dayBox.querySelectorAll("input").forEach((i) => { keep[i.name.split(".")[1]] = i.value; });
+      renderDays(keep);
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rules = {};
+      for (const [, fields] of RULE_GROUPS) {
+        for (const [path] of fields) {
+          const [g, k] = path.split(".");
+          const raw = form.elements[path].value.trim();
+          (rules[g] ||= {})[k] = raw === "" ? null : Number(raw);
+        }
+      }
+      rules.streak.day_bonus = {};
+      dayBox.querySelectorAll("input").forEach((i) => {
+        const v = Number(i.value || 0);
+        if (v !== 0) rules.streak.day_bonus[i.name.split(".")[1]] = v;
+      });
+      const note = form.note.value.trim();
+      const err = form.querySelector(".error");
+      if (!note) { err.textContent = "请填写修改说明"; err.hidden = false; form.note.focus(); return; }
+      const res = await submitForm(e.submitter, form, () => api("/admin/flower-rules", { method: "PUT", body: { rules, note } }));
+      if (res) {
+        toast(`已保存为第 ${res.version} 版`);
+        if (live(card)) { rulesState.page = 1; renderRulesForm(res); loadRuleVersions(); }
+      }
+    });
+    card._load = (rules) => { renderRulesForm({ ...cur, rules }); };
+  }
+
+  async function loadRuleVersions() {
+    const list = $("#rules-versions");
+    const pagerEl = $("#rules-pager");
+    if (!list) return;
+    const data = await busy(null, null, () => api("/admin/flower-rules/versions", { params: { page: rulesState.page, page_size: PAGE_SIZE } }));
+    if (!live(list)) return;
+    if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
+    list.innerHTML = "";
+    data.items.forEach((v, i) => {
+      const card = document.createElement("article");
+      card.className = "card";
+      const isCur = rulesState.page === 1 && i === 0;
+      card.innerHTML = `<div class="card-head"><div><h2>第 ${v.version} 版 ${isCur ? `<span class="badge approved">当前生效</span>` : ""}</h2>
+          <div class="meta"><span>${fmtTime(v.created_at)}</span><span>${v.created_by == null ? "系统（种子）" : `后台账号 ID ${v.created_by}`}</span></div>
+          <p class="desc">${esc(v.note)}</p></div>
+          ${isCur ? "" : `<button class="btn small" data-load>载入到表单</button>`}</div>
+        <details><summary class="hint">查看参数</summary><pre class="json">${esc(JSON.stringify(v.rules, null, 2))}</pre></details>`;
+      card.querySelector("[data-load]")?.addEventListener("click", () => {
+        const rc = $("#rules-card");
+        if (rc) rc._load(v.rules);
+        toast(`已把第 ${v.version} 版参数载入表单，填写说明后保存才会生效`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      list.append(card);
+    });
+    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(rulesState.page, data.total, (p) => { rulesState.page = p; loadRuleVersions(); }) : "");
   }
 
   // ---------- admin accounts ----------

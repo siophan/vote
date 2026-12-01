@@ -3,6 +3,7 @@ const assets = require('../../utils/assets')
 const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const share = require('../../utils/share')
 
 // 原型瀑布流里三种封面高度交替
 const THUMB_HEIGHTS = [284, 376, 316]
@@ -76,7 +77,7 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '龄花里｜用一条视频参加身边的比赛', path: '/pages/home/home' }
+    return { title: '龄花里｜用一条视频参加身边的比赛', path: share.withFrom('/pages/home/home') }
   },
   onShareTimeline() {
     return { title: '龄花里｜银龄花开，相聚龄花里' }

@@ -1,0 +1,93 @@
+from sqlalchemy import select
+
+from app.models import FlowerLedger, Invitation
+from app.services.invitations import invalidate_invitation
+from tests.conftest import approve, balance, login, submit
+
+
+def _uid(client, h) -> int:
+    return client.get("/api/v1/me", headers=h).json()["id"]
+
+
+def _login_from(client, openid, from_user_id):
+    r = client.post("/api/v1/auth/login", json={"code": "x", "dev_openid": openid, "from_user_id": from_user_id})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}, r.json()["user"]["id"]
+
+
+def _invitations(db):
+    db.expire_all()
+    return db.scalars(select(Invitation).order_by(Invitation.invitee_id)).all()
+
+
+def _entries(db, reason):
+    db.expire_all()
+    return db.scalars(select(FlowerLedger).where(FlowerLedger.reason == reason)).all()
+
+
+def test_invite_binds_only_on_signup(client, db):
+    inviter = login(client, "inviter")
+    old = login(client, "old_user")
+    _login_from(client, "old_user", _uid(client, inviter))
+    assert _invitations(db) == []
+    _, new_id = _login_from(client, "new_user", _uid(client, inviter))
+    invs = _invitations(db)
+    assert [(i.invitee_id, i.inviter_id, i.status) for i in invs] == [(new_id, _uid(client, inviter), "pending")]
+    _login_from(client, "new_user", _uid(client, old))  # relogin does not rebind
+    assert _invitations(db)[0].inviter_id == _uid(client, inviter)
+
+
+def test_invite_self_or_unknown_ignored(client, db):
+    _login_from(client, "ghost_inviter", 99999)
+    # the next user created gets id 2; claim to be invited by themselves
+    login(client, "first")
+    _, new_id = _login_from(client, "selfie", 3)
+    assert new_id == 3
+    assert _invitations(db) == []
+
+
+def test_invite_frozen_inviter_ignored(client, db):
+    from app.models import User
+    inviter = login(client, "inviter")
+    db.get(User, _uid(client, inviter)).frozen = True
+    db.commit()
+    _login_from(client, "new_user", _uid(client, inviter))
+    assert _invitations(db) == []
+
+
+def test_invite_rewards_on_first_approval(client, db):
+    inviter = login(client, "inviter")
+    h, new_id = _login_from(client, "new_user", _uid(client, inviter))
+    sid = submit(client, h).json()["id"]
+    approve(client, sid)
+    assert balance(client, inviter) == 20
+    assert balance(client, h) == 20  # 10 upload + 10 invitee bonus
+    (inv,) = _invitations(db)
+    assert inv.status == "rewarded" and inv.first_submission_id == sid and inv.rewarded_at is not None
+    (e,) = _entries(db, "invite_reward")
+    assert (e.idem_key, e.ref_type, e.ref_id) == (f"invite:{new_id}", "user", new_id)
+    (b,) = _entries(db, "invitee_bonus")
+    assert (b.idem_key, b.ref_type, b.ref_id, b.delta) == (f"invitee:{new_id}", "submission", sid, 10)
+
+
+def test_invite_second_approval_no_extra(client, db):
+    inviter = login(client, "inviter")
+    h, _ = _login_from(client, "new_user", _uid(client, inviter))
+    approve(client, submit(client, h).json()["id"])
+    approve(client, submit(client, h, event_id=2).json()["id"])
+    assert balance(client, inviter) == 20
+    assert len(_entries(db, "invite_reward")) == 1 and len(_entries(db, "invitee_bonus")) == 1
+
+
+def test_invalidate_invitation_claws_back(client, db):
+    inviter = login(client, "inviter")
+    h, new_id = _login_from(client, "new_user", _uid(client, inviter))
+    approve(client, submit(client, h).json()["id"])
+    inv = invalidate_invitation(db, new_id, "刷量")
+    db.commit()
+    assert inv.status == "invalid"
+    assert balance(client, inviter) == 0
+    assert balance(client, h) == 10  # upload reward stays
+    invalidate_invitation(db, new_id, "again")  # idempotent
+    db.commit()
+    assert balance(client, inviter) == 0 and balance(client, h) == 10

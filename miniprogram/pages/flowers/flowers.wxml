@@ -4,7 +4,10 @@
       <view class="section-title">小红花</view>
       <view class="section-note">把喜欢变成可使用的支持</view>
     </view>
-    <button class="btn btn-outline btn-small" hover-class="btn-hover" bindtap="goLedger">查看账本</button>
+    <view class="head-actions">
+      <button class="btn btn-outline btn-small" hover-class="btn-hover" bindtap="openRules">规则说明</button>
+      <button class="btn btn-outline btn-small" hover-class="btn-hover" bindtap="goLedger">查看账本</button>
+    </view>
   </view>
 
   <view class="profile-card" bindtap="goMine">
@@ -19,6 +22,25 @@
     <view class="milestone"><text>{{user ? user.level_name : ''}}</text><text>{{progress.text}}</text></view>
   </view>
 
+  <view wx:if="{{user && user.frozen}}" class="note-box">账号暂时受限，暂不能获得小红花，如有疑问请联系运营。</view>
+  <view wx:if="{{user && user.flower_debt > 0}}" class="note-box">有 {{user.flower_debt}} 朵小红花待补回，之后获得的小红花会先用于补回。</view>
+
+  <view wx:if="{{summary}}" class="section">
+    <view class="section-head">
+      <view>
+        <view class="section-title">今日进度</view>
+        <view class="section-note">每天零点（北京时间）重新计算</view>
+      </view>
+    </view>
+    <view class="grid-2">
+      <view class="mini-card"><text class="mini-title">每日打卡</text><text class="mini-desc">{{summary.today.checked_in ? '今天已打卡' : '今天还没打卡，打开小程序即可打卡'}}</text></view>
+      <view class="mini-card"><text class="mini-title">投稿奖励</text><text class="mini-desc">今天已得 {{summary.today.uploads_rewarded}} / {{summary.today.upload_limit}} 条</text></view>
+      <view class="mini-card"><text class="mini-title">点赞所得</text><text class="mini-desc">今天已得 {{summary.today.liker_flowers}} / {{summary.today.liker_cap}} 朵</text></view>
+      <view class="mini-card"><text class="mini-title">连续创作</text><text class="mini-desc">{{streakText}}</text></view>
+    </view>
+    <view class="note-box">邀请情况：{{summary.invites.rewarded}} 位朋友已投稿，{{summary.invites.pending}} 位朋友等待投稿</view>
+  </view>
+
   <view class="section">
     <view class="section-head">
       <view>
@@ -29,8 +51,8 @@
     <view class="grid-2">
       <view class="mini-card" bindtap="goMall"><image class="mini-icon" src="{{icons.bag}}" /><text class="mini-title">商城兑换</text><text class="mini-desc">兑换优质供应链商品，平台记录订单与履约。</text></view>
       <view class="mini-card" bindtap="goCharity"><image class="mini-icon" src="{{icons.handshake}}" /><text class="mini-title">公益支持</text><text class="mini-desc">参与公益项目，查看说明、进度和结果。</text></view>
-      <view class="mini-card" bindtap="goRanking"><image class="mini-icon" src="{{icons.flower}}" /><text class="mini-title">给他人送花</text><text class="mini-desc">把支持送给喜欢的作品和邻里的生活故事。</text></view>
-      <view class="mini-card" bindtap="goLedger"><image class="mini-icon" src="{{icons.medal}}" /><text class="mini-title">成长记录</text><text class="mini-desc">参与赛事、获得互动和贡献都会沉淀在账本里。</text></view>
+      <view class="mini-card" bindtap="goRanking"><image class="mini-icon" src="{{icons.flower}}" /><text class="mini-title">为作品点赞</text><text class="mini-desc">看看榜单上的作品，为喜欢的生活故事点个赞。</text></view>
+      <view class="mini-card" bindtap="goLedger"><image class="mini-icon" src="{{icons.medal}}" /><text class="mini-title">成长记录</text><text class="mini-desc">投稿、点赞、打卡和邀请都会记在账本里。</text></view>
     </view>
   </view>
 
@@ -38,7 +60,7 @@
     <view class="section-head">
       <view>
         <view class="section-title">{{scope === 'city' ? user.city + '榜单' : '作品榜单'}}</view>
-        <view class="section-note">按作品收到的小红花排序</view>
+        <view class="section-note">按作品收到的点赞排序</view>
       </view>
       <view class="head-actions">
         <view class="chip {{scope === 'all' ? 'active' : ''}}" data-scope="all" bindtap="setScope">全国</view>
@@ -57,9 +79,19 @@
         <text class="rank-name">{{item.author_nickname}} · {{item.title}}</text>
         <text class="rank-sub">{{item.event_title}}{{item.city ? ' · ' + item.city : ''}}</text>
       </view>
-      <text class="rank-score">{{item.flowers}} 朵</text>
+      <text class="rank-score">{{item.likes}} 赞</text>
       <text wx:if="{{user && item.author_id === user.id}}" class="tag">我的</text>
-      <button wx:else class="btn btn-outline btn-small" hover-class="btn-hover" loading="{{sendingId === item.submission_id}}" data-id="{{item.submission_id}}" catchtap="sendOne">送花</button>
     </view>
+  </view>
+</view>
+
+<view wx:if="{{showRules}}" class="rules-mask" bindtap="closeRules">
+  <view class="rules-panel" catchtap="noop">
+    <view class="rules-title">小红花规则说明</view>
+    <scroll-view scroll-y class="rules-body">
+      <view wx:if="{{rulesLoading}}" class="rules-p">正在加载…</view>
+      <view wx:for="{{rulesText}}" wx:key="*this" class="rules-p">{{item}}</view>
+    </scroll-view>
+    <button class="btn btn-primary btn-block" hover-class="btn-hover" bindtap="closeRules">知道了</button>
   </view>
 </view>

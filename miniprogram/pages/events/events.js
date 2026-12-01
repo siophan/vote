@@ -1,6 +1,7 @@
 const api = require('../../utils/request')
 const assets = require('../../utils/assets')
 const ui = require('../../utils/ui')
+const share = require('../../utils/share')
 
 const PAGE_SIZE = 20
 
@@ -120,6 +121,6 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '龄花里赛事中心｜15 大主题，总有一场适合你', path: '/pages/events/events' }
+    return { title: '龄花里赛事中心｜15 大主题，总有一场适合你', path: share.withFrom('/pages/events/events') }
   }
 })

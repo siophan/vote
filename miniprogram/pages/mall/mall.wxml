@@ -11,7 +11,7 @@
     <view class="profile-top">
       <view>
         <view class="profile-name">小红花可用余额</view>
-        <view class="profile-sub">参加赛事、投稿通过、收到送花都能攒花</view>
+        <view class="profile-sub">投稿通过、点赞互动、每日打卡都能攒花</view>
       </view>
       <view class="flower-balance"><text class="value">{{balanceText}}<text class="unit">朵</text></text></view>
     </view>

@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -16,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.rules import china_day
 
 
 def utcnow() -> datetime:
@@ -33,6 +35,7 @@ class User(TimestampMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("flower_balance >= 0", name="flower_balance_non_negative"),
+        CheckConstraint("flower_debt >= 0", name="flower_debt_non_negative"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -45,6 +48,11 @@ class User(TimestampMixin, Base):
     community: Mapped[str] = mapped_column(String(80), nullable=False, default="")
     flower_balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     growth_value: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Clawback that could not be fully deducted; repaid from future rewards.
+    flower_debt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Frozen: no rewards, no likes, no submissions.
+    frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    frozen_reason: Mapped[str | None] = mapped_column(String(200))
 
 
 class Category(Base):
@@ -75,7 +83,8 @@ class Event(TimestampMixin, Base):
     cover: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     heat: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     participant_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    flower_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    like_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    voting_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reward_text: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     ai_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ai_label: Mapped[str] = mapped_column(String(40), nullable=False, default="")
@@ -106,6 +115,9 @@ class Submission(TimestampMixin, Base):
     __table_args__ = (
         Index("uq_submissions_live_video", "video_url", unique=True,
               postgresql_where=LIVE_SUBMISSION, sqlite_where=LIVE_SUBMISSION),
+        CheckConstraint("interaction_flowers <= 1000", name="interaction_flowers_cap"),
+        Index("ix_submissions_event_status_like_count", "event_id", "status", text("like_count DESC")),
+        Index("ix_submissions_user_upload_day", "user_id", "upload_day"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -122,6 +134,15 @@ class Submission(TimestampMixin, Base):
     flower_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     approval_bonus_granted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Beijing calendar day of the upload.
+    upload_day: Mapped[date] = mapped_column(Date, nullable=False, default=china_day)
+    # Valid likes; drives ranking, never capped.
+    like_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Likes + shares rewards already paid for this work (capped by like.work_cap).
+    interaction_flowers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    upload_rewarded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    risk_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_like_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
     event: Mapped[Event] = relationship(lazy="joined", innerjoin=True)
@@ -138,6 +159,18 @@ class FlowerGift(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class FlowerRuleVersion(Base):
+    """Append-only; the row with the highest id is the live rule set."""
+
+    __tablename__ = "flower_rule_versions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rules: Mapped[dict] = mapped_column(JSON, nullable=False)
+    note: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("admin_accounts.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class FlowerLedger(Base):
     __tablename__ = "flower_ledger"
 
@@ -149,6 +182,8 @@ class FlowerLedger(Base):
     ref_type: Mapped[str | None] = mapped_column(String(32))
     ref_id: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(String(200))
+    idem_key: Mapped[str | None] = mapped_column(String(100), unique=True)
+    rule_version_id: Mapped[int | None] = mapped_column(ForeignKey("flower_rule_versions.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -204,3 +239,57 @@ class AdminAccount(TimestampMixin, Base):
     failed_logins: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Like(Base):
+    __tablename__ = "likes"
+    __table_args__ = (
+        UniqueConstraint("user_id", "submission_id", name="uq_likes_user_submission"),
+        Index("ix_likes_submission_id_created_at", "submission_id", "created_at"),
+        Index("ix_likes_user_id_day", "user_id", "day"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), nullable=False)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), nullable=False)
+    sharer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="valid")  # valid / invalid
+    invalid_reason: Mapped[str | None] = mapped_column(String(200))
+    # Bumped on every restore so reward idem keys differ per generation.
+    generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DailyCheckin(Base):
+    __tablename__ = "daily_checkins"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CreationDay(Base):
+    """A Beijing day (by upload_day) with an approved submission; drives the streak."""
+
+    __tablename__ = "creation_days"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), nullable=False)
+    streak_pos: Mapped[int] = mapped_column(Integer, nullable=False)
+    awarded: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+
+class Invitation(Base):
+    __tablename__ = "invitations"
+
+    invitee_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    inviter_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending / rewarded / invalid
+    first_submission_id: Mapped[int | None] = mapped_column(ForeignKey("submissions.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

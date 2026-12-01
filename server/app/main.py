@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import ADMIN_DIR, ASSETS_DIR, STATIC_DIR, UPLOADS_DIR, get_settings
 from app.errors import install_error_handlers
-from app.routers import admin, admin_accounts, auth, events, me, shop, submissions
+from app.routers import admin, admin_accounts, admin_flowers, auth, events, me, shop, submissions
 
 API_PREFIX = "/api/v1"
 
@@ -24,6 +24,7 @@ def create_app() -> FastAPI:
     install_error_handlers(app)
 
     for r in (auth.router, me.router, events.router, submissions.router, shop.router, admin.router,
+              admin_flowers.router,
               admin_accounts.auth_router, admin_accounts.router):
         app.include_router(r, prefix=API_PREFIX)
 

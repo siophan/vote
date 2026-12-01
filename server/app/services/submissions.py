@@ -1,33 +1,30 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import Event, FlowerGift, Submission, User
+from app.models import Submission, User
 from app.rules import (
-    APPROVAL_BONUS,
-    DAILY_GIFT_LIMIT_PER_AUTHOR,
     DUPLICATE_VIDEO_OTHER,
     DUPLICATE_VIDEO_OWN,
     VIDEO_LINK_ERROR,
+    china_day,
     normalize_video_url,
-    today_start_utc,
 )
 from app.schemas import FeedPatch, ReviewIn, SubmissionIn
 from app.services.events import enroll, get_event_or_404
-from app.services.ledger import apply_delta, lock_user, lock_users
+from app.services.review_rewards import on_approved, on_unapproved
 
 SUBMISSION_NOT_FOUND = "作品不存在"
 FEED_INFO_REQUIRED = "请填写视频 token"
 FEED_FIELDS = ("finder_user_name", "feed_id", "feed_token")
-MIN_FLOWERS, MAX_FLOWERS = 1, 99
 
 
 def ensure_video_unused(db: Session, video_url: str, user_id: int, exclude_id: int | None = None) -> None:
     """A video may back only one live (pending/approved) submission, across all
-    users: resubmitting it would earn APPROVAL_BONUS again, and someone else's
+    users: resubmitting it would earn the upload reward again, and someone else's
     video is not yours to enter. A rejected submission frees the link."""
     stmt = select(Submission.user_id).where(Submission.video_url == video_url, Submission.status != "rejected")
     if exclude_id is not None:
@@ -88,6 +85,8 @@ def _apply_feed_fields(sub: Submission, values: dict) -> None:
 
 
 def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission:
+    if user.frozen:
+        raise bad_request("账号已被冻结，暂不能投稿")
     event = get_event_or_404(db, data.event_id)
     title = data.title.strip()
     if not title:
@@ -104,6 +103,7 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
         description=(data.description or "").strip(),
         video_url=video_url,
         status="pending",
+        upload_day=china_day(),
     )
     db.add(sub)
     try:
@@ -119,7 +119,9 @@ def lock_submission(db: Session, submission_id: int) -> Submission:
     sub = db.scalars(
         select(Submission)
         .where(Submission.id == submission_id)
-        .with_for_update(of=Submission)
+        # FOR NO KEY UPDATE: compatible with the FOR KEY SHARE a like insert
+        # takes on this row (see ledger.lock_user).
+        .with_for_update(of=Submission, key_share=True)
         .execution_options(populate_existing=True)
     ).unique().one_or_none()
     if sub is None:
@@ -131,6 +133,7 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn) -> Submis
     sub = lock_submission(db, submission_id)
     _apply_feed_fields(sub, data.model_dump(include=set(FEED_FIELDS)))
     sub.reviewed_at = datetime.now(UTC)
+    was_approved = sub.status == "approved"
     if data.action == "approve":
         if sub.status == "rejected":  # re-approving would re-occupy the link
             ensure_video_unused(db, sub.video_url, sub.user_id, exclude_id=sub.id)
@@ -138,14 +141,12 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn) -> Submis
         ensure_feed_unused(db, sub)
         sub.status = "approved"
         sub.reject_reason = None
-        if not sub.approval_bonus_granted:
-            author = lock_user(db, sub.user_id)
-            apply_delta(db, author, APPROVAL_BONUS, "submission_approved",
-                        ref_type="submission", ref_id=sub.id, growth=APPROVAL_BONUS)
-            sub.approval_bonus_granted = True
+        on_approved(db, sub)
     else:
         sub.status = "rejected"
         sub.reject_reason = (data.reason or "").strip() or "未通过审核"
+        if was_approved:
+            on_unapproved(db, sub)
     db.commit()
     db.refresh(sub)
     return sub
@@ -162,49 +163,3 @@ def update_feed_info(db: Session, submission_id: int, data: FeedPatch) -> Submis
     db.commit()
     db.refresh(sub)
     return sub
-
-
-def send_flowers(db: Session, sender: User, submission_id: int, count: int) -> tuple[int, int]:
-    """Returns (sender_balance, submission_flower_count)."""
-    if not isinstance(count, int) or not (MIN_FLOWERS <= count <= MAX_FLOWERS):
-        raise bad_request("每次可送 1–99 朵小红花")
-    sub = db.get(Submission, submission_id)
-    if sub is None or (sub.status != "approved" and sub.user_id != sender.id):
-        raise not_found(SUBMISSION_NOT_FOUND)
-    if sub.user_id == sender.id:
-        raise bad_request("不能给自己的作品送花")
-    if sub.status != "approved":
-        raise bad_request("作品审核通过后才能送花")
-
-    users = lock_users(db, sender.id, sub.user_id)
-    giver, author = users[sender.id], users[sub.user_id]
-    # Caps how fast flowers can be funnelled from throwaway accounts into one
-    # author. The sender row is locked, so concurrent sends see each other.
-    given_today = db.scalar(
-        select(func.coalesce(func.sum(FlowerGift.count), 0)).where(
-            FlowerGift.sender_id == giver.id,
-            FlowerGift.receiver_id == author.id,
-            FlowerGift.created_at >= today_start_utc(),
-        )
-    ) or 0
-    remaining = DAILY_GIFT_LIMIT_PER_AUTHOR - given_today
-    if count > remaining:
-        if remaining <= 0:
-            raise bad_request(f"今天已给这位作者送了 {DAILY_GIFT_LIMIT_PER_AUTHOR} 朵，明天再来支持吧")
-        raise bad_request(f"每天给同一位作者最多送 {DAILY_GIFT_LIMIT_PER_AUTHOR} 朵，今天还能送 {remaining} 朵")
-    apply_delta(db, giver, -count, "send_flower", ref_type="submission", ref_id=sub.id, growth=count)
-    apply_delta(db, author, count, "receive_flower", ref_type="submission", ref_id=sub.id, growth=count)
-    db.execute(
-        update(Submission).where(Submission.id == sub.id)
-        .values(flower_count=Submission.flower_count + count)
-        .execution_options(synchronize_session=False)
-    )
-    db.execute(
-        update(Event).where(Event.id == sub.event_id)
-        .values(flower_count=Event.flower_count + count)
-        .execution_options(synchronize_session=False)
-    )
-    db.add(FlowerGift(sender_id=giver.id, receiver_id=author.id, submission_id=sub.id, count=count))
-    db.commit()
-    db.refresh(sub)
-    return giver.flower_balance, sub.flower_count

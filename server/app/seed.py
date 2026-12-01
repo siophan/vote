@@ -2,13 +2,14 @@
 
 Inserts the 15 categories, 110 events and 5 products when missing (matched by
 name/title). Existing rows are left untouched so operator edits and live
-counters (participant_count, flower_count, stock) survive re-runs.
+counters (participant_count, like_count, stock) survive re-runs.
 """
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Category, Event, Product
+from app.models import Category, Event, FlowerRuleVersion, Product
+from app.services.flower_rules import DEFAULT_RULES
 from app.seed_data import (
     CATEGORY_ICON_KEYS,
     CATEGORY_META,
@@ -48,6 +49,9 @@ def seed(db: Session) -> dict[str, int]:
             continue
         db.add(Product(stock=DEFAULT_STOCK, sort_order=order, **p))
         created["products"] += 1
+
+    if db.scalar(select(FlowerRuleVersion.id).limit(1)) is None:
+        db.add(FlowerRuleVersion(rules=DEFAULT_RULES.model_dump(), note="初始默认规则", created_by=None))
 
     db.commit()
     return created

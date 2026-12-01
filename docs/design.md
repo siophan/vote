@@ -4,7 +4,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 
 ## 范围
 
-- 原生微信小程序，只做用户端：发现、赛事、赛事详情、投稿、小红花、商城、我的（+ 我的作品 / 我的订单 / 小红花账本 / 编辑资料）。
+- 原生微信小程序，只做用户端：发现、赛事、赛事详情、投稿、点赞与排行、小红花、商城、我的（+ 我的作品 / 我的订单 / 小红花账本 / 我的邀请 / 编辑资料）。
 - 小程序不做原型里的「封面管理」页；运营使用后端托管的网页后台 `/admin/`（调用 admin API；用户名密码登录，账号存 `admin_accounts` 表，所有账号权限相同，可在后台增减账号、重置密码，见 `server/README.md`「后台账号」），设计见 `docs/superpowers/specs/2026-11-26-admin-console-design.md`。
 - 投稿不上传视频，只提交**视频号视频链接**。审核**通过时必须**补充 `feed_token`（用于 `<channel-video>`），否则 400 `请填写视频 token`。`<channel-video>` 只认带 `token/` 前缀的 token（不带报 `fail 1416106`），后端保存时统一补前缀（迁移 0004 补齐旧数据）；token 和小程序 AppID 绑定，别的小程序的 token 也报 1416106；驳回不要求。`finder_user_name` / `feed_id` 字段保留但后台不再填写。已通过作品用 PATCH 修改时不能清空 `feed_token`。作品页：有 `feed_token` 时用 `<channel-video>` 页内播放（基础库 ≥ 2.31.1，非同主体不能自动播放）；没有 token 或播放器报错时退回复制链接，开发版 / 体验版会显示报错原因。
 - 图片全部走网络地址：后端返回完整 URL，前缀由 `ASSET_BASE_URL` 配置。开发期由后端 `/static/assets/` 直接托管；上线换 CDN。
@@ -17,20 +17,31 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 
 ## 业务规则
 
-| 事件 | 小红花 | 成长值 |
-| --- | --- | --- |
-| 新用户注册 | +100（`signup_bonus`） | 0 |
-| 首次报名某赛事 | +10（`enroll_bonus`，每人每天最多 3 次），赛事 `participant_count` +1（不受限） | +10 |
-| 投稿审核通过（每条一次） | +50（`submission_approved`） | +50 |
-| 给作品送花 n 朵 | 送花人 −n（`send_flower`），作者 +n（`receive_flower`） | 送花人 +n，作者 +n |
-| 商城兑换 | −price×qty（`redeem`） | 0 |
-| 取消待发货订单 | +退回（`refund`） | 0 |
+奖励参数不写死，存在 `flower_rule_versions`（只增不改，`id` 最大的一行生效），客户端从 `GET /flower-rules` 取数字；下表是第 1 版默认值。所有奖励都经 `award()` 发放，带去重键 `idem_key`，同一笔不会发两次；成长值与小红花同额增加。设计全文见 `docs/superpowers/specs/2026-12-01-flower-points-design.md`。
 
-- 送花：不能送给自己的作品；n 取 1–99；只能送给已通过审核的作品；同一送花人给同一作者每天最多 20 朵（超出 400，提示今天还能送几朵）；同时累加 `submission.flower_count` 和 `event.flower_count`。
-- 「每天」按北京时间自然日（UTC+8）计算。上限常量在 `server/app/rules.py`：`ENROLL_BONUS_DAILY_LIMIT`、`DAILY_GIFT_LIMIT_PER_AUTHOR`。
+| 事件 | 小红花 | reason |
+| --- | --- | --- |
+| 新用户注册 | 0 | – |
+| 报名赛事 | 0（`bonus` 恒为 0，字段保留兼容旧版） | – |
+| 投稿审核通过 | +10，同一投稿日最多奖励 3 条 | `upload_reward` |
+| 连续创作 | 按投稿日连续天数发日奖励：第 2–7 天 +3/+5/+5/+5/+8/+8，满 7 天一轮再 +20（一轮共 54） | `streak_bonus` |
+| 邀请好友 | 新人首投通过：邀请人 +20，新人 +10 | `invite_reward` / `invitee_bonus` |
+| 作品被点赞 | 作者 +1，分享人 +1，单作品合计最多 100 | `like_received` / `share_reward` |
+| 点赞别人 | 当天每 2 个有效点赞 +1，每天最多 +5 | `like_given` |
+| 每日打卡 | +2（北京日每天一次） | `checkin` |
+| 商城兑换 | −price×qty | `redeem` |
+| 取消待发货订单 | +退回 | `refund` |
+| 运营追回 / 抵扣欠款 | 见下 | `clawback` / `debt_repay` |
+
+- 点赞：免费，一人对一个作品只能点一次，不能给自己的作品点赞，只能点已通过审核、作者没被冻结、赛事 `voting_ends_at` 未到的作品。作品排名按 `like_count desc, id asc`，不封顶；冻结作者不进排名。已被作废的点赞用户自己不能重点。分享链接带 `from=<分享人 id>`，点赞请求的 `from_user_id` 用来给分享人发奖励（排除作者和点赞人自己、冻结账号）。
+- 连续创作按**投稿日**（`upload_day`，北京日期）而不是审核日算；已发的奖励只补不扣。已通过的投稿被改判驳回时，追回它的投稿奖励，当天没有其他通过的投稿则这一天不再计入连续。
+- 邀请：登录时带 `from_user_id`，只有新建用户的那次登录才会绑定；邀请人不能是自己或冻结账号。被邀请人第一条投稿通过后，状态由 `pending` 变 `rewarded` 并发奖；运营可作废（`invalid`）并追回。
+- 欠款与冻结：追回时余额不够扣的部分记入 `users.flower_debt`；之后任何入账都先抵扣欠款（`debt_repay`）。有欠款不能下单，400 `账户有待处理的小红花欠款`。冻结账号（`users.frozen`）不再获得任何奖励，不能点赞和投稿。
+- 「每天」按北京时间自然日（UTC+8）计算（`rules.china_day`）。
+- 送花已下线：`POST /submissions/{id}/flowers` 一律返回 400 `送花已升级为点赞，请更新小程序到最新版本`；历史送花数据（`flower_gifts`）只读保留。
 - 同一条视频链接（规范化后完全相同）全站只能对应一条「审核中 / 已通过」的投稿，跨用户、跨赛事都算；被驳回后可重新投稿。链接先规范化再比较：scheme / host 转小写，去掉默认端口、`#` 片段和末尾 `/`，path 和 query 保持原样。数据库有部分唯一索引 `uq_submissions_live_video` 兜底。同一视频的短链可能每次复制都不同，所以审核通过时还会比对运营补充的 `feed_token`（以及旧数据里的 `finder_user_name + feed_id`）；如果和另一条审核中或已通过的投稿相同，返回 400 `这条视频与作品 #N 是同一条视频，请驳回本条投稿`。自己重复投 → `这条视频已经投过稿了，同一条视频只能参加一个赛事`；别人已投 → `这条视频已被其他用户投稿，如有疑问请联系客服`。
 - 城市：新用户 `city` 为空（未设置）；写入和 `/rankings?city=` 查询都会去掉末尾的「市」（`杭州市` → `杭州`），所以地区选择器和手填的写法能对上。
-- 余额变动必须写 `flower_ledger`（`delta`, `reason`, `balance_after`, `ref_type`, `ref_id`），扣减时对 user 行加锁（`SELECT … FOR UPDATE`），余额不能为负。
+- 余额变动必须写 `flower_ledger`（`delta`, `reason`, `balance_after`, `ref_type`, `ref_id`, `idem_key`, `rule_version_id`），变动时对 user 行加锁（`FOR NO KEY UPDATE`，多用户按 id 升序），余额不能为负。
 - 等级（按成长值）：0 银龄新人 / 300 社区新星 / 1000 银龄新星 / 3000 龄花达人 / 8000 龄花名家。
 - 投稿会自动报名该赛事。
 - 视频链接校验：必须是 `https`，host 为 `weixin.qq.com`、`*.weixin.qq.com`（含 `channels.weixin.qq.com`）或 `finder.video.qq.com`；否则 400，`detail = "请粘贴视频号视频链接（weixin.qq.com / channels.weixin.qq.com）"`。
@@ -61,27 +72,42 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 // User
 { "id": 1, "nickname": "银龄生活家", "avatar_url": "https://…|null", "city": "", "district": "", "community": "",
   "flower_balance": 110, "growth_value": 10, "level_name": "银龄新人", "next_level_name": "社区新星", "next_level_value": 300,
-  "enrolled_count": 1, "submission_count": 0, "created_at": "…" }
+  "enrolled_count": 1, "submission_count": 0, "flower_debt": 0, "frozen": false, "created_at": "…" }
 
 // Category
 { "name": "才艺", "note": "唱跳、器乐与舞台表达", "icon_key": "microphone", "image_url": "…/category-talent.webp", "event_count": 6 }
 
 // Event
 { "id": 1, "title": "银龄才艺开放麦", "category": "才艺", "desc": "…", "geo": "城市→社区组", "status_text": "报名进行中",
-  "emoji": "🎤", "icon_key": "microphone", "cover_url": "…", "heat": 97, "participant_count": 818, "flower_count": 1280,
+  "emoji": "🎤", "icon_key": "microphone", "cover_url": "…", "heat": 97, "participant_count": 818, "like_count": 1280, "flower_count": 1280,  // flower_count 兼容旧版小程序，值同 like_count，下个版本删除
+ 
   "reward_text": "舞台麦克风支架 · 420 朵", "ai_allowed": false, "ai_label": "原声/实拍优先",
   "track": "才艺 · 城市 / 社区组", "video_status": "已接入测试 · 待验证", "enrolled": false }
 
 // Submission
 { "id": 1, "event_id": 1, "event_title": "银龄才艺开放麦", "title": "…", "description": "…", "video_url": "https://…",
   "finder_user_name": null, "feed_id": null, "feed_token": null,
-  "status": "pending|approved|rejected", "reject_reason": null, "flower_count": 0,
+  "status": "pending|approved|rejected", "reject_reason": null, "like_count": 0, "flower_count": 0, "liked": false, "rank": null,  // flower_count 同上；rank 只在排行列表里有值
   "author": { "id": 1, "nickname": "…", "avatar_url": null, "city": "杭州" }, "created_at": "…" }
 
 // LedgerEntry
-{ "id": 1, "delta": 100, "reason": "signup_bonus", "reason_text": "新人礼", "balance_after": 100, "note": null, "created_at": "…" }  // note：运营调整的备注
-// reason_text: signup_bonus 新人礼 / enroll_bonus 报名奖励 / submission_approved 投稿通过 / send_flower 送出小红花 /
-//              receive_flower 收到小红花 / redeem 商城兑换 / refund 订单退回 / admin_adjust 运营调整
+{ "id": 1, "delta": 2, "reason": "checkin", "reason_text": "每日打卡", "balance_after": 2, "note": null, "created_at": "…" }  // note：运营调整的备注
+// reason_text: redeem 商城兑换 / refund 订单退回 / admin_adjust 运营调整 /
+//              upload_reward 投稿奖励 / streak_bonus 连续创作奖励 / invite_reward 邀请好友奖励 / invitee_bonus 新人首投奖励 /
+//              like_received 作品获赞 / like_given 点赞奖励 / share_reward 分享奖励 / checkin 每日打卡 /
+//              clawback 奖励追回 / debt_repay 抵扣欠款
+//              仅历史流水（已停发，不再新写入）：signup_bonus 新人礼 / enroll_bonus 报名奖励 / submission_approved 投稿通过 /
+//              send_flower 送出小红花 / receive_flower 收到小红花
+
+// Invitation
+{ "invitee": { "id": 2, "nickname": "…", "avatar_url": null }, "status": "pending|rewarded|invalid",
+  "created_at": "…", "rewarded_at": null }
+
+// FlowerSummary（GET /me/flowers/summary）
+{ "balance": 120, "debt": 0,
+  "today": { "checked_in": true, "uploads_rewarded": 1, "upload_limit": 3, "liker_flowers": 2, "liker_cap": 5 },
+  "streak": { "days": 3, "cycle_day": 3, "next_bonus": 5, "today_counted": true },  // days=0 表示已断签；next_bonus 是下一个投稿日通过后能拿的日奖励；today_counted=true 表示今天已计入，下一个投稿日是明天，否则是今天
+  "invites": { "pending": 2, "rewarded": 1 } }
 
 // Product
 { "id": 1, "name": "艾草暖腰带", "subtitle": "…", "reward_desc": "…", "category": "暖心日用", "kind": "goods",
@@ -99,7 +125,7 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | 方法 | 路径 | 鉴权 | 请求 | 响应 |
 | --- | --- | --- | --- | --- |
 | GET | `/health` | – | – | `{"ok": true}` |
-| POST | `/auth/login` | – | `{"code": "...", "dev_openid"?: "..."}` | `{"token": "...", "user": User}` |
+| POST | `/auth/login` | – | `{"code": "...", "dev_openid"?: "...", "from_user_id"?: n}`（邀请人，仅新建用户时生效） | `{"token": "...", "user": User}` |
 | GET | `/me` | ✓ | – | `User` |
 | PATCH | `/me` | ✓ | `{nickname?, avatar_url?, city?, district?, community?}` | `User` |
 | POST | `/me/avatar` | ✓ | multipart `file`（≤2MB 图片） | `{"avatar_url": "..."}` |
@@ -107,30 +133,47 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | GET | `/events/summary` | – | – | `{"event_count": 110, "category_count": 15, "geo_levels": 6}` |
 | GET | `/events` | 可选 | `?category=&featured=1&page=&page_size=` | 分页 `Event`；`featured=1` 返回首页 6 个（原型索引 0,6,12,18,24,30） |
 | GET | `/events/{id}` | 可选 | – | `Event` |
-| POST | `/events/{id}/enroll` | ✓ | – | `{"enrolled": true, "first_time": bool, "bonus": 10\|0, "participant_count": n, "flower_balance": n}`（`bonus` 为本次实际发放，重复报名或当日已满 3 次为 0） |
-| GET | `/events/{id}/submissions` | – | `?page=&page_size=` | 分页 `Submission`（仅 approved，按 flower_count 降序） |
+| POST | `/events/{id}/enroll` | ✓ | – | `{"enrolled": true, "first_time": bool, "bonus": 0, "participant_count": n, "flower_balance": n}`（报名不再发花，`bonus` 恒为 0，仅为兼容旧版小程序保留） |
+| GET | `/events/{id}/submissions` | 可选 | `?page=&page_size=` | 分页 `Submission`（仅 approved，排除冻结作者，按 `like_count desc, id asc`；带 `liked` 和 `rank`），这就是赛道排行榜 |
 | GET | `/me/enrollments` | ✓ | – | `Event[]` |
 | POST | `/submissions` | ✓ | `{"event_id", "title", "description"?, "video_url"}` | `Submission`（pending） |
 | GET | `/submissions/{id}` | 可选 | – | `Submission`（非 approved 只有作者能看） |
 | GET | `/me/submissions` | ✓ | – | `Submission[]` |
-| POST | `/submissions/{id}/flowers` | ✓ | `{"count": 1}` | `{"flower_balance": n, "submission_flower_count": n}` |
-| GET | `/flowers/ledger` | ✓ | `?page=&page_size=` | `{"balance": n, "items": LedgerEntry[], "total": n}` |
-| GET | `/rankings` | – | `?city=&category=&limit=20` | `[{"rank", "submission_id", "author_id", "title", "event_title", "author_nickname", "author_avatar_url", "city", "flower_count"}]` |
+| POST | `/submissions/{id}/like` | ✓ | `{"from_user_id"?: n}` | `{"already_liked": bool, "like_count": n, "liker_bonus": 0\|1, "flower_balance": n}`；400 `该作品暂不能点赞` / `本赛事已结束点赞` 等 |
+| POST | `/submissions/{id}/flowers` | ✓ | – | 已下线，一律 400 `送花已升级为点赞，请更新小程序到最新版本` |
+| POST | `/me/checkin` | ✓ | – | `{"bonus": 2\|0, "flower_balance": n}`；小程序每次 `onShow` 调用，当天重复调用 `bonus` 为 0 |
+| GET | `/me/flowers/summary` | ✓ | – | `FlowerSummary` |
+| GET | `/me/invitations` | ✓ | `?page=&page_size=` | 分页 `Invitation` |
+| GET | `/flower-rules` | – | – | `{"version": n, "rules": {upload, streak, invite, like, share, checkin}}`（不含 `risk` 风控阈值，仅后台可见），规则弹窗里的数字从这里取 |
+| GET | `/flowers/ledger` | ✓ | `?page=&page_size=` | `{"balance": n, "debt": n, "items": LedgerEntry[], "total": n}` |
+| GET | `/rankings` | – | `?event_id=&city=&category=&limit=20` | `[{"rank", "submission_id", "author_id", "title", "event_title", "author_nickname", "author_avatar_url", "city", "like_count", "flower_count"}]`，排序规则同赛道排行榜；不带 `event_id` 是全站人气榜，只做展示 |
 | GET | `/products` | – | `?category=&featured=1` | `Product[]` |
-| POST | `/orders` | ✓ | `{"product_id", "quantity"?: 1, "address"?: {...}}` | `Order` |
+| POST | `/orders` | ✓ | `{"product_id", "quantity"?: 1, "address"?: {...}}` | `Order`；有欠款时 400 `账户有待处理的小红花欠款` |
 | GET | `/me/orders` | ✓ | – | `Order[]` |
 | POST | `/orders/{id}/cancel` | ✓ | – | `Order` |
-| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today"}` |
+| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数 |
 | GET | `/admin/submissions` | admin | `?status=pending&q=&page=` | `{"items": Submission[], "total"}` |
 | POST | `/admin/submissions/{id}/review` | admin | `{"action": "approve|reject", "reason"?, "finder_user_name"?, "feed_id"?, "feed_token"?}`（approve 须有 feed_token） | `Submission` |
 | PATCH | `/admin/submissions/{id}` | admin | 任意 `finder_user_name, feed_id, feed_token` | `Submission` |
 | GET | `/admin/orders` | admin | `?status=pending_shipment&page=` | `{"items": Order + {"user_id", "user_nickname"}[], "total"}` |
 | POST | `/admin/orders/{id}/ship` | admin | `{"tracking_no"?: "..."}` | `Order` |
 | GET | `/admin/events` | admin | `?q=&category=&featured=&page=` | `{"items": Event + {"featured", "sort_order"}[], "total"}` |
-| PATCH | `/admin/events/{id}` | admin | 任意 `heat, participant_count, flower_count, reward_text, ai_allowed, ai_label, track, video_status, cover_url, featured` | `Event + {"featured", "sort_order"}` |
+| PATCH | `/admin/events/{id}` | admin | 任意 `heat, participant_count, like_count, voting_ends_at, reward_text, ai_allowed, ai_label, track, video_status, cover_url, featured`（`flower_count` 已改名 `like_count`；`voting_ends_at` 之后不能点赞，传 `null` 重新开放） | `Event + {"featured", "sort_order"}` |
 | GET | `/admin/users` | admin | `?q=`（昵称模糊或用户 ID）`&page=` | `{"items": User + {"openid"}[], "total"}` |
 | GET | `/admin/users/{id}/ledger` | admin | `?page=` | 同 `/flowers/ledger` |
 | POST | `/admin/users/{id}/flowers` | admin | `{"delta": ±n（≠0，绝对值 ≤100000）, "note": "必填"}`，记 `admin_adjust`，不改成长值 | `User + {"openid"}` |
+| POST | `/admin/users/{id}/freeze` | admin | `{"frozen": bool, "reason"?: "..."}`；冻结后不发任何奖励、不能点赞和投稿，作品不进榜也不能被点赞；解冻后恢复，冻结期间的奖励不补发 | `User + {"openid"}` |
+| POST | `/admin/users/{id}/debt/waive` | admin | `{"note": "必填"}`；欠款清零，写一条 `delta = 0` 的 `admin_adjust` 流水，note 为 `豁免欠款 n 朵：{note}`；没有欠款时不写流水 | `User + {"openid"}` |
+| GET | `/admin/flower-rules` | admin | – | `{"version", "rules", "note", "created_at", "created_by"}`（当前生效版本；种子版本 `created_by` 为 null） |
+| PUT | `/admin/flower-rules` | admin | `{"rules": {upload, streak, invite, like, share, checkin, risk}, "note": "必填"}`；校验不过返回 400 | 新版本，结构同上；之后发放的奖励按新参数，流水记新版本号 |
+| GET | `/admin/flower-rules/versions` | admin | `?page=&page_size=` | 分页版本列表（新的在前） |
+| GET | `/admin/submissions/{id}/likes` | admin | `?status=valid\|invalid&page=` | 分页 `{"id", "user": {"id", "nickname"}, "sharer_id", "status", "invalid_reason", "created_at"}`（新的在前） |
+| POST | `/admin/likes/invalidate` | admin | `{"like_ids"?: [n], "user_id"?: n, "since"?, "until"?, "reason": "必填"}`；`like_ids` 和 `user_id` 至少给一个（否则 400 `请指定要作废的点赞或用户`），单次最多 1000 条（否则 400 `单次最多处理 1000 条`）；只处理有效点赞：作品和赛事 `like_count` 各减 1，追回作者和分享奖励（不够扣记欠款），点赞者奖励不追回 | `{"invalidated": n, "clawed_back": n}`（`clawed_back` 是追回的流水笔数） |
+| POST | `/admin/likes/restore` | admin | `{"like_ids": [n], "reason": "必填"}`，单次最多 1000 条；只处理已作废的点赞：计数加回，按当前规则和作品剩余上限重新发作者和分享奖励（冻结账号不发），之前的追回和欠款不撤销；`invalid_reason` 记为 `已恢复：{reason}` | `{"restored": n}` |
+| GET | `/admin/risk/submissions` | admin | `?page=` | 分页 `Submission + {"likes_last_hour"}`（`risk_flag = true` 的作品） |
+| POST | `/admin/risk/submissions/{id}/clear` | admin | – | 清除 `risk_flag`，返回 `Submission` |
+| GET | `/admin/invitations` | admin | `?inviter_id=&status=pending\|rewarded\|invalid&page=` | 分页 `{"inviter": {"id", "nickname"}, "invitee": {"id", "nickname"}, "status", "first_submission_id", "created_at", "rewarded_at"}` |
+| POST | `/admin/invitations/{invitee_id}/invalidate` | admin | `{"reason": "必填"}`；作废邀请并追回已发的邀请奖励；没有邀请记录 404 `邀请记录不存在` | 同上一行的单条 |
 
 ## 配置（后端环境变量，`server/.env`）
 

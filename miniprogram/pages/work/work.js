@@ -2,8 +2,7 @@ const api = require('../../utils/request')
 const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
-
-const COUNTS = [1, 5, 10, 20]
+const share = require('../../utils/share')
 
 // <channel-video> 只认带 "token/" 前缀的 feed-token（不带会报 fail 1416106）；后端已统一加前缀，这里再兜底
 function withTokenPrefix(token) {
@@ -18,11 +17,10 @@ Page({
     isMine: false,
     status: null,
     created: '',
-    flowers: '0',
-    balance: 0,
-    counts: COUNTS,
-    count: 1,
-    sending: false,
+    likes: '0',
+    liked: false,
+    votingClosed: false,
+    liking: false,
     error: '',
     videoError: '',
     showDebug: false,
@@ -39,6 +37,8 @@ Page({
     try {
       env = wx.getAccountInfoSync().miniProgram.envVersion || 'develop'
     } catch (e) {}
+    // 分享链接里的 from 优先，其次用启动时暂存的
+    this.from = share.fromQuery(query) || share.getLaunchFrom()
     this.setData({ id: Number(query.id), showDebug: env !== 'release' })
     this.load()
   },
@@ -53,19 +53,26 @@ Page({
           isMine: work.author && work.author.id === me.id,
           status: format.SUBMISSION_STATUS[work.status] || null,
           created: format.date(work.created_at),
-          flowers: format.number(work.flower_count),
-          balance: me.flower_balance,
+          likes: format.number(work.like_count),
+          liked: !!work.liked,
           error: ''
         })
         this.syncShareMenu(work)
+        this.loadVoting(work)
       })
       .catch((err) => this.setData({ error: err.message }))
   },
 
-  pickCount(e) {
-    this.setData({ count: Number(e.currentTarget.dataset.count) })
+  // 赛事点赞截止后按钮置灰（后端也会拒绝）；查不到赛事不影响点赞
+  loadVoting(work) {
+    return api
+      .get(`/events/${work.event_id}`)
+      .then((event) => {
+        const ends = event.voting_ends_at ? new Date(event.voting_ends_at).getTime() : 0
+        this.setData({ votingClosed: !!ends && ends <= Date.now() })
+      })
+      .catch(() => {})
   },
-
 
   // 小程序里打不开视频号网页链接，只能复制后到微信聊天里点开；分步说清楚
   copyLink() {
@@ -94,28 +101,30 @@ Page({
     })
   },
 
-  send() {
-    const { work, count, balance, sending, isMine } = this.data
-    if (sending) return
-    if (isMine) return ui.toast('不能给自己的作品送花哦')
-    if (work.status !== 'approved') return ui.toast('作品审核通过后才能接受送花')
-    if (balance < count) return ui.toast('小红花余额不足，去参加赛事赚一些吧')
-    this.setData({ sending: true })
+  like() {
+    const { work, liked, liking, isMine, votingClosed } = this.data
+    if (liking || liked) return
+    if (isMine) return ui.toast('不能给自己的作品点赞')
+    if (votingClosed) return ui.toast('本赛事已结束点赞')
+    if (work.status !== 'approved') return ui.toast('作品审核通过后才能点赞')
+    this.setData({ liking: true })
+    // 只在有合法来源时才带 from_user_id（不能传空串或 null）
+    const body = this.from ? { from_user_id: this.from } : {}
     api
-      .post(`/submissions/${work.id}/flowers`, { count })
+      .post(`/submissions/${work.id}/like`, body)
       .then((res) => {
         this.setData({
-          sending: false,
-          balance: res.flower_balance,
-          'work.flower_count': res.submission_flower_count,
-          flowers: format.number(res.submission_flower_count)
+          liking: false,
+          liked: true,
+          'work.like_count': res.like_count,
+          likes: format.number(res.like_count)
         })
         const user = getApp().globalData.user
         if (user) user.flower_balance = res.flower_balance
-        ui.toast(`已送出 ${count} 朵小红花，感谢你的支持`)
+        if (!res.already_liked) ui.toast(res.liker_bonus > 0 ? `点赞成功，+${res.liker_bonus} 朵小红花` : '点赞成功')
       })
       .catch((err) => {
-        this.setData({ sending: false })
+        this.setData({ liking: false })
         ui.errorToast(err)
       })
   },
@@ -133,8 +142,8 @@ Page({
   onShareAppMessage() {
     const work = this.data.work || {}
     if (work.status !== 'approved') {
-      return { title: '龄花里｜用一条视频参加身边的比赛', path: '/pages/home/home' }
+      return { title: '龄花里｜用一条视频参加身边的比赛', path: share.withFrom('/pages/home/home') }
     }
-    return { title: `${work.title || '龄花里作品'}｜来给我送朵小红花吧`, path: `/pages/work/work?id=${this.data.id}` }
+    return { title: `${work.title || '龄花里作品'}｜来给我点个赞吧`, path: share.withFrom(`/pages/work/work?id=${this.data.id}`) }
   }
 })
