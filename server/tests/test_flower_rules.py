@@ -37,7 +37,10 @@ def test_save_rules_creates_new_version(db):
 
 
 @pytest.mark.parametrize("patch", [{"like": {"work_cap": 1001}}, {"upload": {"amount": -1}},
-                                   {"upload": {"daily_limit": 0}}, {"like": {"liker_every": 0}}])
+                                   {"upload": {"daily_limit": 0}}, {"like": {"liker_every": 0}},
+                                   {"streak": {"day_bonus": {"2": -5}}}, {"streak": {"day_bonus": {"2": 1001}}},
+                                   {"streak": {"day_bonus": {"x": 3}}}, {"streak": {"day_bonus": {"8": 3}}},
+                                   {"streak": {"day_bonus": {"0": 3}}}])
 def test_rules_validation(patch):
     data = deep_merge(DEFAULT_RULES.model_dump(), patch)
     with pytest.raises(ValidationError):

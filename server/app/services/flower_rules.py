@@ -1,6 +1,6 @@
 """Operator-tunable flower reward rules, stored as append-only versions."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,15 @@ class StreakRules(BaseModel):
     day_bonus: dict[str, int]  # "1".."cycle_days" -> flowers
     cycle_days: int = Field(ge=1)
     cycle_bonus: int = Amount
+
+    @model_validator(mode="after")
+    def _check_day_bonus(self) -> "StreakRules":
+        for key, value in self.day_bonus.items():
+            if not (key.isascii() and key.isdigit() and 1 <= int(key) <= self.cycle_days):
+                raise ValueError(f"day_bonus key {key!r} must be an integer in 1..{self.cycle_days}")
+            if not 0 <= value <= 1000:
+                raise ValueError(f"day_bonus[{key}] must be in 0..1000")
+        return self
 
 
 class InviteRules(BaseModel):
