@@ -52,8 +52,8 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 - 现金抵扣：汇率 `flower_rate` = 每 1 元抵多少朵小红花，默认 100，存 `app_settings`，后台可改，取值 1–10000（否则 400 `汇率需在 1–10000 之间`）。下单时勾选 `use_flowers`，抵扣现金 = `min(max_deduct_cash, 余额 × 100 ÷ 汇率)`，需要的小红花向上取整；实付 = `cash_price − 抵扣现金`。按下单时锁定的余额计价，不信任客户端之前的报价；汇率、抵扣额、实付都记在订单上，之后改汇率不影响已下的单。有欠款（`flower_debt`）的用户余额为 0，可以照常买现金商品、全额现金支付；冻结用户同样可以抵扣。欠款限制（400 `账户有待处理的小红花欠款`）只针对小红花兑换订单。
 - 现金订单状态：`pending_payment`（待付款）→ 支付成功 `pending_shipment` →（运营发货）`shipped`；待付款超时或用户取消 → `closed`（已关闭）。已付款订单取消或运营退款 → `refunding`（退款中）→ `refunded`（已退款）。下单即扣库存和抵扣的小红花；关闭和退款会退回库存（已发货之后的运营退款不退库存）和小红花，现金原路退回。同一用户对同一商品已有待付款订单时再下单返回 400 `你有一笔该商品的待付款订单，请先去支付或取消`；超时后支付返回 400 `订单已超时，请重新下单`。
 - 待付款超时 `ORDER_PAY_TIMEOUT_MINUTES`（默认 15 分钟）。关单由 `vote-jobs.timer`（systemd，每分钟一次）执行 `python -m app.jobs close-expired`；`off` 模式下什么也不做。关单前先向微信查单，已支付的按已付款处理，不会误关。
-- 退款异常：微信退款同步失败（`failed`）或最终异常 / 关闭（`abnormal`）时订单停在 `refunding`，运营在后台订单详情有两个出口：「重试退款」（`POST /admin/orders/{id}/refund/retry`，沿用原 `out_refund_no`，微信按同一笔处理，不会重复打款）和「标记线下已退」（`POST /admin/orders/{id}/refund/mark-offline`，备注必填，订单变 `refunded`，不再动小红花和库存）。两者只对 `failed` / `abnormal` 的退款有效，其余返回 400 `该订单不需要重试退款` / `该订单不需要标记线下退款`，因为仍在微信处理中的退款可能重复打款。已知缺口：退款长时间停在 `pending`（微信一直不回调）目前没有后台出口，留待最终评审处理。
-- 支付模式 `WECHAT_PAY_MODE`：`off`（默认）现金支付关闭，`/products` 不返回现金商品，现金下单 / 报价 / 支付返回 400 `现金支付暂未开通`；`mock` 本地开发和测试用，不调微信，`POST /orders/{id}/pay` 返回 `mock: true`，再调 `POST /pay/mock/{id}/succeed` 模拟支付成功，退款同步成功；`live` 走微信支付 v3，需要配齐商户配置，见下方「配置」。
+- 退款异常：微信退款同步失败（`failed`）或最终异常 / 关闭（`abnormal`）时订单停在 `refunding`，运营在后台订单详情有两个出口：「重试退款」（`POST /admin/orders/{id}/refund/retry`，沿用原 `out_refund_no`，微信按同一笔处理，不会重复打款）和「标记线下已退」（`POST /admin/orders/{id}/refund/mark-offline`，备注必填，订单变 `refunded`，不再动小红花和库存）。「标记线下已退」只对 `failed` / `abnormal` 的退款有效；「重试退款」另外也对卡住的退款有效：退款行 `pending`（微信没有确认）从最后一次变更（`updated_at`）起超过 10 分钟，或 `processing`（微信同步答复已受理、一直没有回调）超过 72 小时。其余返回 400 `该订单不需要重试退款` / `该订单不需要标记线下退款`，因为仍在微信处理中的退款可能重复打款。后台订单接口返回 `refund_retryable` / `refund_offline_allowed`，按钮按这两个字段显示。标记线下已退之后微信又回调退款成功，后端记 ERROR 日志（`possible double refund`），并在退款行 `notify_raw.wechat_after_offline` 留证，后台显示「微信也已退款，可能重复退款」。
+- 支付模式 `WECHAT_PAY_MODE`：`off`（默认）现金支付关闭，`/products` 不返回现金商品，现金下单 / 报价 / 支付返回 400 `现金支付暂未开通`；`mock` 本地开发和测试用，不调微信，`POST /orders/{id}/pay` 返回 `mock: true`，再调 `POST /pay/mock/{id}/succeed` 模拟支付成功，退款同步成功；`live` 走微信支付 v3，需要配齐商户配置，见下方「配置」。从 `live` 切回 `off` 之前必须先排空待付款和退款中的订单（`off` 会同时关掉回调、关单和退款），步骤见 `server/README.md`「现金商城 / 从 live 切回 off 之前」。
 
 ## 种子数据
 
@@ -171,15 +171,15 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | GET | `/shop/config` | – | – | `{"flower_rate": n}` |
 | POST | `/pay/mock/{id}/succeed` | ✓ | – | 仅 `mock` 模式，其余 404；模拟支付成功，返回 `Order` |
 | POST | `/pay/wechat/notify` / `/pay/wechat/refund-notify` | 微信签名 | 微信回调 | 204；`off` 模式 404 |
-| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending", "refund_abnormal"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数，`refund_abnormal` 是退款失败或异常、停在 `refunding` 等运营处理的订单数 |
+| GET | `/admin/stats` | admin | – | `{"pending_submissions", "pending_shipments", "users_today", "flowers_today", "likes_today", "risk_pending", "refund_abnormal"}`；`flowers_today` 是今天（北京时间）所有正向流水之和，`likes_today` 是今天的有效点赞数，`risk_pending` 是待复核（`risk_flag`）的作品数，`refund_abnormal` 是停在 `refunding` 等运营处理的订单数：最新退款失败、异常，或卡住（`pending` 超过 10 分钟 / `processing` 超过 72 小时） |
 | GET | `/admin/submissions` | admin | `?status=pending&q=&page=` | `{"items": Submission[], "total"}` |
 | POST | `/admin/submissions/{id}/review` | admin | `{"action": "approve|reject", "reason"?, "finder_user_name"?, "feed_id"?, "feed_token"?}`（approve 须有 feed_token） | `Submission` |
 | PATCH | `/admin/submissions/{id}` | admin | 任意 `finder_user_name, feed_id, feed_token` | `Submission` |
-| GET | `/admin/orders` | admin | `?status=pending_shipment&page=` | `{"items": Order + {"user_id", "user_nickname"}[], "total"}` |
+| GET | `/admin/orders` | admin | `?status=pending_shipment&page=` | `{"items": OrderAdmin[], "total"}`；`OrderAdmin` = Order + `{"user_id", "user_nickname", "out_trade_no", "transaction_id", "payments": [{"kind", "out_no", "amount", "status", "wx_id", "created_at", "wechat_after_offline"}], "refund_retryable", "refund_offline_allowed"}` |
 | POST | `/admin/orders/{id}/ship` | admin | `{"tracking_no"?: "..."}` | `Order` |
 | POST | `/admin/orders/{id}/refund` | admin | – | `OrderAdmin`；已付款现金单（待发货 / 已发货 / 已完成）全额退款，待发货才退库存 |
-| POST | `/admin/orders/{id}/refund/retry` | admin | – | `OrderAdmin`；仅 `refunding` 且退款 `failed` / `abnormal` |
-| POST | `/admin/orders/{id}/refund/mark-offline` | admin | `{"note": "必填"}` | `OrderAdmin`；同上条件，订单变 `refunded` |
+| POST | `/admin/orders/{id}/refund/retry` | admin | – | `OrderAdmin`；仅 `refunding` 且 `refund_retryable`（退款 `failed` / `abnormal`，或卡住） |
+| POST | `/admin/orders/{id}/refund/mark-offline` | admin | `{"note": "必填"}` | `OrderAdmin`；仅 `refunding` 且 `refund_offline_allowed`（退款 `failed` / `abnormal`），订单变 `refunded` |
 | GET | `/admin/products` | admin | `?q=&page=` | `{"items": Product + {"active", "sort_order", "image"}[], "total"}` |
 | POST | `/admin/products` | admin | `name, subtitle, reward_desc, category, kind, price, cash_price, max_deduct_cash, stock, featured, active, sort_order, image` | 商品；校验见业务规则 |
 | PATCH | `/admin/products/{id}` | admin | 同上任意字段 | 商品 |
