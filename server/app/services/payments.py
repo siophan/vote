@@ -179,6 +179,20 @@ def mark_paid(db: Session, order: Order, transaction_id: str, amount: int, raw: 
     return order
 
 
+def record_pay_abnormal(db: Session, order: Order, transaction_id: str | None, raw: dict | None) -> None:
+    """Flag the order's pay row `abnormal` (e.g. a notify for another merchant). The caller holds the
+    order lock. Never downgrades a payment that already succeeded; commits."""
+    if order.status not in PAID_STATUSES:
+        row = _pay_row(db, order)
+        if row.status != "success":
+            row.status = "abnormal"
+            if transaction_id:
+                row.wx_id = transaction_id
+            if raw is not None:
+                row.notify_raw = raw
+    db.commit()
+
+
 def sync_order(db: Session, user: User, order_id: int) -> Order:
     """Ask WeChat whether a pending order has been paid (the client calls this after paying)."""
     order = lock_user_order(db, user, order_id)
