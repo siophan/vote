@@ -19,7 +19,7 @@ app/
   seed_data.py     从 ui/dist/index.html 移植的分类 / 110 个赛事 / 计算公式 / 商品
   seed.py          python -m app.seed（幂等）
 alembic/           迁移（0001 initial schema）
-scripts/sync_assets.py  从 ui/dist/assets/generated 拷贝图片到 static/assets
+scripts/sync_assets.py  从 ui/dist/assets/generated 取图片，按手机显示尺寸缩小并转 WebP（质量 75）后写入 static/assets；旧拷贝需 --force 重压一次
 tests/             pytest
 ```
 
