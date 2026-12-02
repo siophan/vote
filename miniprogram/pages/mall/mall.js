@@ -4,6 +4,7 @@ const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
 
 const CATEGORIES = ['全部', '暖心日用', '食养好物', '公益专区']
+const PAY_OFF_TIP = '现金支付暂未开通，这件商品暂时还不能购买，敬请期待。'
 
 Page({
   data: {
@@ -14,7 +15,8 @@ Page({
     balanceText: '0',
     loading: true,
     error: '',
-    redeemingId: null
+    redeemingId: null,
+    cashPayEnabled: null
   },
 
   onShow() {
@@ -32,7 +34,15 @@ Page({
   },
 
   load() {
-    return Promise.all([this.loadProducts(), this.loadBalance()])
+    return Promise.all([this.loadProducts(), this.loadBalance(), this.loadConfig()])
+  },
+
+  // 现金支付是否开通；取不到时保持 null，交给结算页兜底
+  loadConfig() {
+    return api
+      .get('/shop/config')
+      .then((config) => this.setData({ cashPayEnabled: !!config.cash_pay_enabled }))
+      .catch(() => {})
   },
 
   loadBalance() {
@@ -81,7 +91,10 @@ Page({
     const product = this.data.products[e.currentTarget.dataset.index]
     if (!product || this.data.redeemingId) return
     if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
-    if (product.cash_price > 0) return wx.navigateTo({ url: `/pages/checkout/checkout?id=${product.id}` })
+    if (product.cash_price > 0) {
+      if (this.data.cashPayEnabled === false) return ui.notice('暂时还不能购买', PAY_OFF_TIP)
+      return wx.navigateTo({ url: `/pages/checkout/checkout?id=${product.id}` })
+    }
     if (this.data.balance < product.price) return ui.toast('小红花余额不足，先去参加赛事吧')
 
     const isCharity = product.kind === 'charity'

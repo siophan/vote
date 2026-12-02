@@ -78,7 +78,8 @@
         <view class="reward-visual"><image src="{{item.image_url}}" mode="aspectFill" webp lazy-load /></view>
         <view class="reward-name">{{item.name}}</view>
         <view class="reward-desc">{{item.reward_desc}}</view>
-        <view class="reward-price"><image class="ico" src="{{icons.flowerSmall}}" />{{item.priceText}} 朵小红花</view>
+        <view wx:if="{{item.cash_price > 0}}" class="reward-price">¥{{item.cashText}}</view>
+        <view wx:else class="reward-price"><image class="ico" src="{{icons.flowerSmall}}" />{{item.priceText}} 朵小红花</view>
       </view>
     </view>
   </view>

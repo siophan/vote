@@ -313,6 +313,7 @@ class QuoteOut(BaseModel):
 
 class ShopConfigOut(BaseModel):
     flower_rate: int
+    cash_pay_enabled: bool
 
 
 class OrderOut(BaseModel):

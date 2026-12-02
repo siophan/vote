@@ -42,8 +42,8 @@ Page({
   // 现金支付被关闭时提示并返回；showPage 为 true 时其他错误展示在页面上
   fail(err, showPage) {
     if (err && err.message === PAY_OFF) {
-      ui.toast(PAY_OFF)
-      setTimeout(() => wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/mall/mall' }) }), 1500)
+      ui.notice('暂时还不能购买', `${PAY_OFF}，这件商品暂时还不能购买，敬请期待。`)
+        .then(() => wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/mall/mall' }) }))
       return
     }
     if (showPage) this.setData({ loading: false, error: (err && err.message) || '加载失败' })

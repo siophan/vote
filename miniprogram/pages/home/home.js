@@ -56,7 +56,7 @@ Page({
         this.setData({
           left: items.filter((_, i) => i % 2 === 0),
           right: items.filter((_, i) => i % 2 === 1),
-          rewards: products.map((p) => Object.assign({}, p, { priceText: format.number(p.price) })),
+          rewards: products.map((p) => Object.assign({}, p, { priceText: format.number(p.price), cashText: format.yuan(p.cash_price) })),
           loading: false
         })
       })
