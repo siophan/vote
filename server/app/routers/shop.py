@@ -25,8 +25,6 @@ def list_products(
         stmt = stmt.where(Product.category == category)
     if featured:
         stmt = stmt.where(Product.featured.is_(True))
-    if not cash_pay_enabled():
-        stmt = stmt.where(Product.cash_price == 0)
     products = db.scalars(stmt.order_by(Product.sort_order, Product.id)).all()
     return [product_out(p) for p in products]
 
@@ -53,7 +51,7 @@ def post_sync(order_id: int, db: DB, user: CurrentUser) -> OrderOut:
 
 @router.get("/shop/config", response_model=ShopConfigOut)
 def shop_config(db: DB) -> ShopConfigOut:
-    return ShopConfigOut(flower_rate=get_flower_rate(db))
+    return ShopConfigOut(flower_rate=get_flower_rate(db), cash_pay_enabled=cash_pay_enabled())
 
 
 @router.post("/orders/quote", response_model=QuoteOut)

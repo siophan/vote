@@ -94,7 +94,8 @@ def test_off_mode_with_merchant_config_takes_no_new_sales(client, db, drain_mode
     p, h, o = _placed(client, db)
     drain_mode(object())
     names = [i["name"] for i in client.get(f"{API}/products").json()]
-    assert p.name not in names
+    assert p.name in names
+    assert client.get(f"{API}/shop/config").json()["cash_pay_enabled"] is False
     r = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h)
     assert r.status_code == 400 and r.json()["detail"] == "现金支付暂未开通"
     r = client.post(f"{API}/orders/{o['id']}/pay", headers=h)

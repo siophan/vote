@@ -36,20 +36,21 @@ def test_products_include_cash_fields(client, db):
     assert p["cash_price"] == 3990 and p["max_deduct_cash"] == 1500
 
 
-def test_off_mode_hides_cash_products(client, db, off_mode):
+def test_off_mode_lists_cash_products_but_blocks_buying(client, db, off_mode):
     p = cash_product(db)
     names = [i["name"] for i in client.get(f"{API}/products").json()]
-    assert "测试暖腰带" not in names and "艾草暖腰带" in names
+    assert "测试暖腰带" in names and "艾草暖腰带" in names
+    assert client.get(f"{API}/shop/config").json()["cash_pay_enabled"] is False
     h = login(client)
     r = client.post(f"{API}/orders/quote", json={"product_id": p.id}, headers=h)
     assert r.status_code == 400 and r.json()["detail"] == "现金支付暂未开通"
 
 
 def test_shop_config(client, db):
-    assert client.get(f"{API}/shop/config").json() == {"flower_rate": 100}
+    assert client.get(f"{API}/shop/config").json() == {"flower_rate": 100, "cash_pay_enabled": True}
     set_flower_rate(db, 200)
     db.commit()
-    assert client.get(f"{API}/shop/config").json() == {"flower_rate": 200}
+    assert client.get(f"{API}/shop/config").json() == {"flower_rate": 200, "cash_pay_enabled": True}
 
 
 def test_quote_endpoint(client, db):

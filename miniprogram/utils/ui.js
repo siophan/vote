@@ -20,6 +20,20 @@ function confirm(title, content, confirmText = '确定') {
   })
 }
 
+// 只有一个「知道了」按钮的提示弹窗，关闭后 resolve
+function notice(title, content) {
+  return new Promise((resolve) => {
+    wx.showModal({
+      title,
+      content,
+      showCancel: false,
+      confirmText: '知道了',
+      confirmColor: '#d97945',
+      complete: () => resolve()
+    })
+  })
+}
+
 // 与后端一致的视频号链接校验，提前给出友好提示
 function isChannelsUrl(value) {
   const match = /^https:\/\/([^/?#:]+)(?::\d+)?([/?#].*)?$/i.exec(String(value || '').trim())
@@ -35,4 +49,4 @@ function syncTab(page, index) {
   }
 }
 
-module.exports = { toast, errorToast, confirm, isChannelsUrl, syncTab }
+module.exports = { toast, errorToast, confirm, notice, isChannelsUrl, syncTab }
