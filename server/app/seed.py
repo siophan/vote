@@ -1,6 +1,6 @@
 """Idempotent seed: `uv run python -m app.seed`.
 
-Inserts the 15 categories, 110 events and 5 products when missing (matched by
+Inserts the 15 categories, 110 events and 11 products when missing (matched by
 name/title). Existing rows are left untouched so operator edits and live
 counters (participant_count, like_count, stock) survive re-runs.
 """

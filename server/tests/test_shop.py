@@ -22,7 +22,10 @@ def _rich_user(client, db, openid="buyer", amount=5000):
 
 def test_products(client):
     products = client.get("/api/v1/products").json()
-    assert [p["name"] for p in products] == ["艾草暖腰带", "轻食食养礼盒", "手作工具包", "银龄出行包", "社区公益包"]
+    assert [p["name"] for p in products] == [
+        "艾草暖腰带", "轻食食养礼盒", "手作工具包", "银龄出行包", "社区公益包",
+        "羊毛护膝（一对）", "恒温足浴盆", "五谷杂粮礼盒", "菊花枸杞茶", "红绸太极扇", "爱心助老餐",
+    ]
     belt = products[0]
     assert belt == {
         "id": belt["id"], "name": "艾草暖腰带", "subtitle": "适合日常保暖与送长辈",
@@ -32,7 +35,7 @@ def test_products(client):
     }
     featured = client.get("/api/v1/products", params={"featured": 1}).json()
     assert len(featured) == 4 and all(p["featured"] for p in featured)
-    assert [p["name"] for p in client.get("/api/v1/products", params={"category": "公益专区"}).json()] == ["社区公益包"]
+    assert [p["name"] for p in client.get("/api/v1/products", params={"category": "公益专区"}).json()] == ["社区公益包", "爱心助老餐"]
 
 
 def test_goods_requires_address(client, db):
