@@ -4,6 +4,7 @@ const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
+const auth = require('../../utils/auth')
 
 // 原型瀑布流里三种封面高度交替
 const THUMB_HEIGHTS = [284, 376, 316]
@@ -29,13 +30,15 @@ Page({
 
   onShow() {
     ui.syncTab(this, 0)
-    // 预取当前用户，供小红花等页面复用
-    api
-      .get('/me', null, { auth: true })
-      .then((user) => {
-        getApp().globalData.user = user
-      })
-      .catch(() => {})
+    // 已登录时预取当前用户，供小红花等页面复用；游客不请求
+    if (auth.isLoggedIn()) {
+      api
+        .get('/me')
+        .then((user) => {
+          getApp().globalData.user = user
+        })
+        .catch(() => {})
+    }
     // 从详情页报名后回来，刷新卡片上的「已报名」
     if (this._loadedOnce) this.load()
     this._loadedOnce = true
@@ -48,7 +51,7 @@ Page({
   load() {
     this.setData({ error: '' })
     return Promise.all([
-      api.get('/events', { featured: 1 }, { auth: true }),
+      api.get('/events', { featured: 1 }),
       api.get('/products', { featured: 1 })
     ])
       .then(([events, products]) => {

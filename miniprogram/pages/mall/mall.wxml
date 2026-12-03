@@ -13,7 +13,8 @@
         <view class="profile-name">小红花可用余额</view>
         <view class="profile-sub">投稿通过、点赞互动、每日打卡都能攒花</view>
       </view>
-      <view class="flower-balance"><text class="value">{{balanceText}}<text class="unit">朵</text></text></view>
+      <view wx:if="{{loggedIn}}" class="flower-balance"><text class="value">{{balanceText}}<text class="unit">朵</text></text></view>
+      <button wx:else class="btn btn-primary btn-small" hover-class="btn-hover" bindtap="login">登录查看</button>
     </view>
   </view>
 

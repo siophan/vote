@@ -2,6 +2,7 @@ const api = require('../../utils/request')
 const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const auth = require('../../utils/auth')
 
 function levelProgress(user) {
   if (!user) return { percent: 0, text: '' }
@@ -68,6 +69,11 @@ Page({
   },
 
   load() {
+    // 游客只看榜单；账户卡片提示登录
+    if (!auth.isLoggedIn()) {
+      this.setData({ user: null, summary: null, balance: '0', progress: levelProgress(null), scope: 'all' })
+      return this.loadRankings()
+    }
     // 当天首次打开时打卡还在路上：等它结束再读汇总，避免显示“今天还没打卡”
     const checkin = getApp().checkinPromise || Promise.resolve()
     return Promise.all([this.loadUser(), checkin.then(() => this.loadSummary()), this.loadRankings()])
@@ -75,7 +81,7 @@ Page({
 
   loadSummary() {
     return api
-      .get('/me/flowers/summary', null, { auth: true })
+      .get('/me/flowers/summary')
       .then((summary) => {
         const streak = summary.streak
         let streakText = '今天投稿并通过审核，开始新的连续天数'
@@ -107,7 +113,7 @@ Page({
 
   loadUser() {
     return api
-      .get('/me', null, { auth: true })
+      .get('/me')
       .then((user) => {
         getApp().globalData.user = user
         this.setData({ user, balance: format.number(user.flower_balance), progress: levelProgress(user) })
@@ -134,6 +140,11 @@ Page({
     const scope = e.currentTarget.dataset.scope
     if (scope === this.data.scope) return
     const user = this.data.user
+    // 同城榜要知道你在哪个城市：游客先登录
+    if (scope === 'city' && !auth.isLoggedIn()) {
+      auth.ensureLogin().catch(() => {})
+      return
+    }
     if (scope === 'city' && !(user && user.city)) {
       ui.confirm('还没设置所在城市', '设置城市后就能看到同城的作品榜单。', '去设置').then((ok) => {
         if (ok) wx.navigateTo({ url: '/pages/profile/profile' })
@@ -151,7 +162,10 @@ Page({
   },
 
   goLedger() {
-    wx.navigateTo({ url: '/pages/ledger/ledger' })
+    auth
+      .ensureLogin()
+      .then(() => wx.navigateTo({ url: '/pages/ledger/ledger' }))
+      .catch(() => {})
   },
   goMall() {
     wx.switchTab({ url: '/pages/mall/mall' })
@@ -163,7 +177,9 @@ Page({
   goRanking() {
     wx.pageScrollTo({ selector: '#ranking', offsetTop: -12, duration: 260 })
   },
-  goMine() {
-    wx.switchTab({ url: '/pages/mine/mine' })
+  // 账户卡片：已登录去「我的」，游客去登录
+  tapAccount() {
+    if (auth.isLoggedIn()) wx.switchTab({ url: '/pages/mine/mine' })
+    else auth.ensureLogin().catch(() => {})
   }
 })

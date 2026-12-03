@@ -1,7 +1,11 @@
+import uuid
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import User
+from app.errors import bad_request
+from app.models import Order, User
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation
 from app.services.ledger import lock_user
@@ -36,7 +40,42 @@ def freeze_user(db: Session, user_id: int, frozen: bool, reason: str | None) -> 
     so reward paths, which re-read `frozen` under it, see a settled value.
     Does not commit."""
     user = lock_user(db, user_id)
+    if user.deleted_at is not None:
+        raise bad_request("该用户已注销")
     user.frozen = frozen
     user.frozen_reason = reason if frozen else None
     db.flush()
+    return user
+
+
+# Orders the user still has a stake in: money or goods are in flight.
+OPEN_ORDER_STATUSES = ("pending_payment", "pending_shipment", "shipped", "refunding")
+DELETED_NICKNAME = "已注销用户"
+
+
+def delete_account(db: Session, user_id: int) -> User:
+    """Self-service account deletion (注销账号). Refused while an order is still
+    open. Wipes the profile, releases the openid (logging in again with the
+    same WeChat account makes a brand-new user) and freezes the row so it earns
+    nothing and its works leave the rankings. Ledger and order rows stay for
+    bookkeeping. Commits."""
+    user = lock_user(db, user_id)
+    if user.deleted_at is not None:
+        db.commit()
+        return user
+    open_orders = db.scalar(
+        select(Order.id).where(Order.user_id == user.id, Order.status.in_(OPEN_ORDER_STATUSES)).limit(1)
+    )
+    if open_orders is not None:
+        db.rollback()
+        raise bad_request("你还有未完成的订单（待付款、待发货、已发货或退款中），处理完后再注销")
+    user.openid = f"deleted:{user.id}:{uuid.uuid4().hex}"
+    user.unionid = None
+    user.nickname = DELETED_NICKNAME
+    user.avatar_url = None
+    user.city = user.district = user.community = ""
+    user.frozen = True
+    user.frozen_reason = "用户已注销"
+    user.deleted_at = datetime.now(UTC)
+    db.commit()
     return user

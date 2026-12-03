@@ -26,14 +26,15 @@ def get_optional_user(db: DB, authorization: Annotated[str | None, Header()] = N
     user_id = decode_token(token)
     if user_id is None:
         return None
-    return db.get(User, user_id)
+    user = db.get(User, user_id)
+    return user if user is not None and user.deleted_at is None else None
 
 
 def get_current_user(db: DB, authorization: Annotated[str | None, Header()] = None) -> User:
     token = _bearer(authorization)
     user_id = decode_token(token) if token else None
     user = db.get(User, user_id) if user_id is not None else None
-    if user is None:
+    if user is None or user.deleted_at is not None:
         raise HTTPException(status_code=401, detail="请先登录")
     return user
 

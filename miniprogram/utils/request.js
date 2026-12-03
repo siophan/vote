@@ -46,7 +46,9 @@ function send(path, method, data) {
 
 /**
  * request('/events', { data, method, auth })
- * auth: true 先确保登录；token 过期（401）时自动重新登录并重试一次。
+ * 已登录时所有请求都带凭证。
+ * auth: true 表示这个操作必须登录：未登录时打开登录页，用户登录后再发请求。
+ * 收到 401（凭证过期或账号已注销）时清掉本地登录状态；auth 请求再让用户重新登录一次。
  */
 function request(path, options = {}) {
   const method = options.method || 'GET'
@@ -54,9 +56,11 @@ function request(path, options = {}) {
   return start
     .then(() => send(path, method, options.data))
     .catch((err) => {
-      if (err.statusCode === 401 && options.retry !== false) {
+      if (err.statusCode === 401) {
         auth.clearToken()
-        return auth.login().then(() => send(path, method, options.data))
+        if (options.auth && options.retry !== false) {
+          return auth.ensureLogin().then(() => send(path, method, options.data))
+        }
       }
       throw err
     })

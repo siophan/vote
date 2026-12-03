@@ -2,6 +2,7 @@ const api = require('../../utils/request')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
+const auth = require('../../utils/auth')
 
 const CATEGORIES = ['全部', '暖心日用', '食养好物', '公益专区']
 const PAY_OFF_TIP = '现金支付暂未开通，这件商品暂时还不能购买，敬请期待。'
@@ -13,6 +14,7 @@ Page({
     products: [],
     balance: 0,
     balanceText: '0',
+    loggedIn: false,
     loading: true,
     error: '',
     redeemingId: null,
@@ -45,9 +47,16 @@ Page({
       .catch(() => {})
   },
 
+  // 游客不显示余额，卡片上给登录入口
   loadBalance() {
+    const loggedIn = auth.isLoggedIn()
+    this.setData({ loggedIn })
+    if (!loggedIn) {
+      this.setBalance(0)
+      return Promise.resolve()
+    }
     return api
-      .get('/me', null, { auth: true })
+      .get('/me')
       .then((user) => {
         getApp().globalData.user = user
         this.setBalance(user.flower_balance)
@@ -87,8 +96,26 @@ Page({
     this.loadProducts()
   },
 
+  login() {
+    auth.ensureLogin().catch(() => {})
+  },
+
+  // 兑换 / 购买要先登录：游客点了先去登录页，登录回来接着走
   redeem(e) {
-    const product = this.data.products[e.currentTarget.dataset.index]
+    const index = e.currentTarget.dataset.index
+    const product = this.data.products[index]
+    // 兑完了 / 现金支付未开通：不用登录，直接提示
+    const blocked = product && (product.stock <= 0 || (product.cash_price > 0 && this.data.cashPayEnabled === false))
+    if (blocked || auth.isLoggedIn()) return this.redeemAt(index)
+    auth
+      .ensureLogin()
+      .then(() => this.loadBalance())
+      .then(() => this.redeemAt(index))
+      .catch(() => {})
+  },
+
+  redeemAt(index) {
+    const product = this.data.products[index]
     if (!product || this.data.redeemingId) return
     if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
     if (product.cash_price > 0) {
@@ -129,6 +156,9 @@ Page({
   },
 
   goOrders() {
-    wx.navigateTo({ url: '/pages/orders/orders' })
+    auth
+      .ensureLogin()
+      .then(() => wx.navigateTo({ url: '/pages/orders/orders' }))
+      .catch(() => {})
   }
 })

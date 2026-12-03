@@ -1,0 +1,12 @@
+<view class="page-wrap plain doc">
+  <view class="doc-title">{{doc.title}}</view>
+  <view class="doc-updated">更新日期：{{doc.updated}}</view>
+  <view class="doc-p">{{doc.intro}}</view>
+  <view wx:for="{{doc.sections}}" wx:key="h" class="doc-section">
+    <view class="doc-h">{{item.h}}</view>
+    <view wx:for="{{item.p}}" wx:for-item="para" wx:key="*this" class="doc-p">{{para}}</view>
+  </view>
+  <view wx:if="{{type === 'privacy'}}" class="doc-extra">
+    <text class="link" bindtap="openWechatGuide">查看《小程序隐私保护指引》</text>
+  </view>
+</view>

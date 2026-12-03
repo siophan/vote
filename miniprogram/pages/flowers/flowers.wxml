@@ -10,11 +10,11 @@
     </view>
   </view>
 
-  <view class="profile-card" bindtap="goMine">
+  <view class="profile-card" bindtap="tapAccount">
     <view class="profile-top">
       <view>
         <view class="profile-name">我的小红花账户</view>
-        <view class="profile-sub">{{user ? user.nickname : '登录中…'}} · 点此进入「我的」</view>
+        <view class="profile-sub">{{user ? user.nickname + ' · 点此进入「我的」' : '点此登录，查看小红花余额和等级'}}</view>
       </view>
       <view class="flower-balance"><text class="label">当前小红花</text><text class="value">{{balance}}</text></view>
     </view>

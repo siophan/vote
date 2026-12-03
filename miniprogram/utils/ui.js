@@ -3,6 +3,8 @@ function toast(title) {
 }
 
 function errorToast(err) {
+  // 用户在登录页选择暂不登录：不提示
+  if (err && err.cancelled) return
   toast((err && err.message) || '出了点问题，请稍后再试')
 }
 

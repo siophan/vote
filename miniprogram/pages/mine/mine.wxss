@@ -4,3 +4,14 @@
 .enroll-cover { width: 160rpx; height: 110rpx; border-radius: 20rpx; flex: 0 0 auto; background: #e8d9bf; }
 .enroll-main { flex: 1; min-width: 0; margin: 0 20rpx; }
 .enroll .ico { width: 28rpx; height: 28rpx; }
+
+.guest .who { margin-bottom: 32rpx; }
+.guest .me-avatar { display: flex; align-items: center; justify-content: center; background: rgba(255, 250, 242, 0.9); }
+.guest .me-avatar .ico { width: 52rpx; height: 52rpx; }
+.guest-login { margin-top: 8rpx; }
+
+.settings { background: var(--paper); border: 2rpx solid var(--line); border-radius: 32rpx; padding: 0 28rpx; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; padding: 30rpx 0; font-size: 28rpx; border-bottom: 2rpx solid #efe3cf; }
+.setting-row:last-child { border-bottom: 0; }
+.setting-row .ico { width: 28rpx; height: 28rpx; }
+.setting-row.danger { color: #b0533a; }
