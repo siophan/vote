@@ -114,7 +114,7 @@ def test_stats(client):
 
 def test_admin_events(client):
     page = client.get("/api/v1/admin/events", params={"page_size": 5}, headers=ADMIN).json()
-    assert page["total"] == 110 and len(page["items"]) == 5
+    assert page["total"] == 120 and len(page["items"]) == 5
     first = page["items"][0]
     assert "featured" in first and "sort_order" in first
     found = client.get("/api/v1/admin/events", params={"q": "开放麦"}, headers=ADMIN).json()

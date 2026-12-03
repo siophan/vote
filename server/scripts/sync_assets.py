@@ -31,6 +31,7 @@ NAMES = {
     "wellness.webp",
     "journey.webp",
     "warm-life.webp",
+    "yangge.webp",
     "hero-community-v2.webp",
     "logo-linghua-li.webp",
     "icon-sprite.webp",
