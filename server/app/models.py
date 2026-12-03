@@ -248,6 +248,10 @@ class Order(TimestampMixin, Base):
     shipping_reported: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # 发货信息管理 (upload_shipping_info): 1 快递 / 2 同城配送 / 3 虚拟商品 / 4 用户自提; cash orders only.
+    logistics_type: Mapped[int | None] = mapped_column(Integer)
+    express_company: Mapped[str | None] = mapped_column(String(16))  # WeChat delivery_id, e.g. SF
+    shipping_report_error: Mapped[str | None] = mapped_column(String(200))
 
     product: Mapped[Product] = relationship(lazy="joined", innerjoin=True)
     user: Mapped[User] = relationship(lazy="joined", innerjoin=True)

@@ -22,19 +22,20 @@ from app.schemas import (
     Page,
     PaymentOut,
     ReviewIn,
+    ExpressCompanyOut,
     ShipIn,
     StatsOut,
     SubmissionOut,
 )
 from app.services.events import get_event_or_404
 from app.services.ledger import apply_delta, lock_user
-from app.services.orders import ship_order
 from app.services.payments import (
     REFUND_PROCESSING_STUCK_AFTER,
     REFUND_STUCK_AFTER,
     refund_offline_allowed,
     refund_retryable,
 )
+from app.services.shipping import EXPRESS_COMPANIES, report_needed, report_shipping, ship_order
 from app.services.presenters import aware, event_out, ledger_out, order_out, submission_out, user_out
 from app.services.submissions import review_submission, update_feed_info
 
@@ -161,6 +162,11 @@ def order_admin_out(o: Order) -> OrderAdminOut:
         ],
         refund_retryable=refund_retryable(latest, datetime.now(UTC)),
         refund_offline_allowed=refund_offline_allowed(latest),
+        logistics_type=o.logistics_type,
+        express_company=o.express_company,
+        shipping_reported=o.shipping_reported,
+        shipping_report_error=o.shipping_report_error,
+        shipping_report_needed=report_needed(o),
     )
 
 
@@ -174,9 +180,20 @@ def admin_orders(db: DB, pg: PG, status: str = "pending_shipment") -> Page[Order
     return Page(items=[order_admin_out(o) for o in orders], total=total)
 
 
-@router.post("/orders/{order_id}/ship", response_model=OrderOut)
-def admin_ship(order_id: int, db: DB, data: ShipIn | None = None) -> OrderOut:
-    return order_out(ship_order(db, order_id, data.tracking_no if data else None))
+@router.post("/orders/{order_id}/ship", response_model=OrderAdminOut)
+def admin_ship(order_id: int, db: DB, data: ShipIn | None = None) -> OrderAdminOut:
+    return order_admin_out(ship_order(db, order_id, data or ShipIn()))
+
+
+@router.post("/orders/{order_id}/report-shipping", response_model=OrderAdminOut)
+def admin_report_shipping(order_id: int, db: DB) -> OrderAdminOut:
+    """Report (again) a shipped cash order's shipping info to WeChat."""
+    return order_admin_out(report_shipping(db, order_id))
+
+
+@router.get("/express-companies", response_model=list[ExpressCompanyOut])
+def admin_express_companies() -> list[ExpressCompanyOut]:
+    return [ExpressCompanyOut(code=c, name=n) for c, n in EXPRESS_COMPANIES.items()]
 
 
 # ---------- events ----------

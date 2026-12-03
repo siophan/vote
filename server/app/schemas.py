@@ -126,6 +126,9 @@ class AdjustIn(BaseModel):
 
 class ShipIn(BaseModel):
     tracking_no: str | None = Field(default=None, max_length=64)
+    # Cash goods orders (reported to WeChat): 1 快递 (needs both below) / 2 同城配送 / 4 用户自提.
+    logistics_type: int | None = None
+    express_company: str | None = Field(default=None, max_length=16)
 
 
 class EventPatch(BaseModel):
@@ -379,6 +382,17 @@ class OrderAdminOut(OrderOut):
     # Server-computed operator actions on a `refunding` order's latest refund.
     refund_retryable: bool = False
     refund_offline_allowed: bool = False
+    # 发货信息上报
+    logistics_type: int | None = None
+    express_company: str | None = None
+    shipping_reported: bool = False
+    shipping_report_error: str | None = None
+    shipping_report_needed: bool = False
+
+
+class ExpressCompanyOut(BaseModel):
+    code: str
+    name: str
 
 
 class ProductAdminIn(BaseModel):

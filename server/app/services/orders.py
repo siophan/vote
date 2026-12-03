@@ -104,15 +104,3 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
     db.refresh(order)
     db.refresh(order.product)
     return order
-
-
-def ship_order(db: Session, order_id: int, tracking_no: str | None) -> Order:
-    order = lock_order(db, order_id)
-    if order.status != "pending_shipment":
-        raise bad_request("只有待发货的订单可以发货")
-    order.status = "shipped"
-    order.tracking_no = (tracking_no or "").strip() or None
-    order.shipped_at = datetime.now(UTC)
-    db.commit()
-    db.refresh(order)
-    return order
