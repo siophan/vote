@@ -3,7 +3,7 @@ from tests.conftest import login
 
 def test_categories(client):
     cats = client.get("/api/v1/categories").json()
-    assert len(cats) == 15
+    assert len(cats) == 16
     first = cats[0]
     assert first == {
         "name": "才艺", "note": "唱跳、器乐与舞台表达", "icon_key": "microphone",
@@ -12,11 +12,15 @@ def test_categories(client):
     by_name = {c["name"]: c for c in cats}
     assert by_name["红色情怀"]["image_url"].endswith("/red-heart.webp")
     assert by_name["红色情怀"]["event_count"] == 10
-    assert sum(c["event_count"] for c in cats) == 110
+    assert cats[-1] == {
+        "name": "大秧歌", "note": "扭秧歌、民俗舞与节庆欢腾", "icon_key": "sparkle",
+        "image_url": "http://assets.test/static/assets/yangge.webp", "event_count": 10,
+    }
+    assert sum(c["event_count"] for c in cats) == 120
 
 
 def test_summary(client):
-    assert client.get("/api/v1/events/summary").json() == {"event_count": 110, "category_count": 15, "geo_levels": 6}
+    assert client.get("/api/v1/events/summary").json() == {"event_count": 120, "category_count": 16, "geo_levels": 6}
 
 
 def test_featured_events(client):
@@ -28,14 +32,19 @@ def test_featured_events(client):
 
 def test_event_list_paging_and_category(client):
     r = client.get("/api/v1/events").json()
-    assert r["total"] == 110 and len(r["items"]) == 20
+    assert r["total"] == 120 and len(r["items"]) == 20
     r = client.get("/api/v1/events", params={"page": 6, "page_size": 20}).json()
-    assert len(r["items"]) == 10
+    assert len(r["items"]) == 20
+    r = client.get("/api/v1/events", params={"page": 7, "page_size": 20}).json()
+    assert r["items"] == []
     r = client.get("/api/v1/events", params={"page_size": 500}).json()
     assert len(r["items"]) == 100
     r = client.get("/api/v1/events", params={"category": "才艺"}).json()
     assert r["total"] == 6
     assert all(e["category"] == "才艺" for e in r["items"])
+    r = client.get("/api/v1/events", params={"category": "大秧歌", "page_size": 50}).json()
+    assert r["total"] == 10
+    assert {e["cover_url"].rsplit("/", 1)[1] for e in r["items"]} == {f"event-cover-{n}.webp" for n in range(111, 121)}
 
 
 def test_event_seed_formulas(client):
