@@ -412,6 +412,7 @@
     const pagerEl = $("#ord-pager");
     if (!list) return;
     list.innerHTML = `<p class="empty">加载中…</p>`;
+    await loadExpressCompanies().catch(() => {}); // courier names on the cards
     const data = await busy(null, null, () => api("/admin/orders", { params: { status: orderState.status, page: orderState.page, page_size: PAGE_SIZE } }));
     if (!live(list)) return;
     if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
@@ -428,6 +429,19 @@
   const PAY_STATUS = { pending: "处理中", processing: "微信处理中", success: "成功", failed: "失败", abnormal: "异常", closed: "已关闭" };
   const REFUNDABLE = ["pending_shipment", "shipped", "completed"];
   const REFUND_FAILED = "退款失败：请稍后重试或线下退款";
+  const LOGISTICS_TEXT = { 1: "快递", 2: "同城配送", 3: "虚拟商品", 4: "用户自提" };
+  let expressCompanies = null; // [{code, name}], loaded once
+  const loadExpressCompanies = async () => (expressCompanies ||= await api("/admin/express-companies"));
+  const companyName = (code) => (expressCompanies || []).find((c) => c.code === code)?.name || code;
+
+  /** 发货信息上报 (cash orders): shipping method, and whether WeChat has it. */
+  function shippingInfo(o) {
+    if (!o.logistics_type) return "";
+    const how = o.logistics_type === 1 ? `快递 ${esc(companyName(o.express_company))}` : LOGISTICS_TEXT[o.logistics_type] || "";
+    const st = o.shipping_reported ? `<span class="pay-st success">已上报微信</span>`
+      : o.shipping_report_needed ? `<span class="pay-st abnormal">未上报微信${o.shipping_report_error ? `：${esc(o.shipping_report_error)}` : ""}</span>` : "";
+    return `<p class="feed-info">发货方式：${how} ${st}</p>`;
+  }
 
   /** The order's newest refund row (payments come ordered by id). */
   function latestRefund(o) {
@@ -453,7 +467,7 @@
         <div class="meta"><span>${cash ? `现金价 ${yuan(o.cash_total)}` : `${o.total_price} 朵`}</span><span>用户：${esc(o.user_nickname)}（ID ${o.user_id}）</span><span>下单于 ${fmtTime(o.created_at)}</span>
           ${o.tracking_no ? `<span>快递单号：${esc(o.tracking_no)}</span>` : ""}</div>
       </div><span class="badge ${o.status}">${esc(o.status_text)}</span></div>
-      ${addr ? `<div class="link-row"><span style="flex:1">${esc(addr)}</span><button class="btn small" type="button" data-copy>复制地址</button></div>` : `<p class="feed-info">公益项目，无需发货</p>`}${cash ? cashOrderInfo(o) : ""}`;
+      ${addr ? `<div class="link-row"><span style="flex:1">${esc(addr)}</span><button class="btn small" type="button" data-copy>复制地址</button></div>` : `<p class="feed-info">公益项目，无需发货</p>`}${cash ? cashOrderInfo(o) + shippingInfo(o) : ""}`;
     card.querySelector("[data-copy]")?.addEventListener("click", () => copy(addr));
     if (cash) {
       const acts = document.createElement("div");
@@ -466,6 +480,7 @@
         acts.innerHTML = (o.refund_retryable ? `<button class="btn small" type="button" data-act="retry">重试退款</button>` : "")
           + (o.refund_offline_allowed ? `<button class="btn small danger" type="button" data-act="offline">标记已线下退款</button>` : "");
       }
+      if (o.shipping_report_needed) acts.insertAdjacentHTML("afterbegin", `<button class="btn small" type="button" data-act="report">重新上报发货</button>`);
       acts.addEventListener("click", async (e) => {
         const btn = e.target.closest("[data-act]");
         if (!btn) return;
@@ -481,6 +496,9 @@
           if (!confirm(`确定重试订单 #${o.id} 的退款？`)) return;
           const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/refund/retry`, { method: "POST" }));
           if (res) refunded(res, `#${o.id} 已重试退款`);
+        } else if (act === "report") {
+          const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/report-shipping`, { method: "POST" }));
+          if (res) done(res.shipping_reported ? `#${o.id} 已上报微信` : `上报失败：${res.shipping_report_error || "请稍后重试"}`, !res.shipping_reported);
         } else if (act === "offline") {
           offlineRefundDialog(o, () => done(`#${o.id} 已标记为线下退款`));
         }
@@ -490,13 +508,42 @@
     if (o.status === "pending_shipment") {
       const form = document.createElement("form");
       form.className = "review";
-      form.innerHTML = `<div class="actions"><input class="grow" name="tracking_no" placeholder="快递单号（选填，用户可见）" maxlength="64">
-        <button class="btn primary">确认发货</button></div><p class="error" hidden></p>`;
+      const goods = o.product.kind === "goods";
+      if (!cash) {
+        form.innerHTML = `<div class="actions"><input class="grow" name="tracking_no" placeholder="快递单号（选填，用户可见）" maxlength="64">
+          <button class="btn primary">确认发货</button></div><p class="error" hidden></p>`;
+      } else if (goods) {
+        // Reported to WeChat (发货信息管理): 快递 needs the courier and the tracking number.
+        form.innerHTML = `<div class="actions"><select name="logistics_type" style="width:auto">
+            <option value="1">快递</option><option value="2">同城配送</option><option value="4">用户自提</option></select>
+          <select name="express_company" style="width:auto"><option value="">选择快递公司</option></select>
+          <input class="grow" name="tracking_no" placeholder="快递单号（必填，用户可见）" maxlength="64">
+          <button class="btn primary">确认发货</button></div><p class="hint" style="margin:4px 0 0">发货后自动上报微信发货信息，用户付的钱在上报后才会结算</p><p class="error" hidden></p>`;
+        loadExpressCompanies().then((list) => {
+          form.express_company.insertAdjacentHTML("beforeend", list.map((c) => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join(""));
+        }).catch(() => {});
+        const sync = () => {
+          const express = form.logistics_type.value === "1";
+          form.express_company.hidden = !express;
+          form.tracking_no.placeholder = express ? "快递单号（必填，用户可见）" : "单号（选填，用户可见）";
+        };
+        form.logistics_type.addEventListener("change", sync);
+      } else {
+        form.innerHTML = `<div class="actions"><span class="grow hint">公益项目无需寄送，确认后按虚拟商品上报微信</span>
+          <button class="btn primary">确认完成</button></div><p class="error" hidden></p>`;
+      }
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const no = form.tracking_no.value.trim();
-        const res = await busy(e.submitter, form.querySelector(".error"), () => api(`/admin/orders/${o.id}/ship`, { method: "POST", body: { tracking_no: no || null } }));
-        if (res) { toast(`#${o.id} 已发货`); loadOrders(); refreshCounts(); }
+        const body = { tracking_no: form.tracking_no?.value.trim() || null };
+        if (cash && goods) {
+          body.logistics_type = Number(form.logistics_type.value);
+          if (body.logistics_type === 1) body.express_company = form.express_company.value || null;
+        }
+        const res = await busy(e.submitter, form.querySelector(".error"), () => api(`/admin/orders/${o.id}/ship`, { method: "POST", body }));
+        if (!res) return;
+        if (res.shipping_report_needed) toast(`#${o.id} 已发货，但上报微信失败：${res.shipping_report_error || "请稍后重新上报"}`, true);
+        else toast(res.shipping_reported ? `#${o.id} 已发货并上报微信` : `#${o.id} 已发货`);
+        loadOrders(); refreshCounts();
       });
       card.append(form);
     }

@@ -176,7 +176,9 @@ UI 来源：`ui/dist/index.html`（H5 原型）。本文件是小程序（`minip
 | POST | `/admin/submissions/{id}/review` | admin | `{"action": "approve|reject", "reason"?, "finder_user_name"?, "feed_id"?, "feed_token"?}`（approve 须有 feed_token） | `Submission` |
 | PATCH | `/admin/submissions/{id}` | admin | 任意 `finder_user_name, feed_id, feed_token` | `Submission` |
 | GET | `/admin/orders` | admin | `?status=pending_shipment&page=` | `{"items": OrderAdmin[], "total"}`；`OrderAdmin` = Order + `{"user_id", "user_nickname", "out_trade_no", "transaction_id", "payments": [{"kind", "out_no", "amount", "status", "wx_id", "created_at", "wechat_after_offline"}], "refund_retryable", "refund_offline_allowed"}` |
-| POST | `/admin/orders/{id}/ship` | admin | `{"tracking_no"?: "..."}` | `Order` |
+| POST | `/admin/orders/{id}/ship` | admin | `{"tracking_no"?, "logistics_type"?, "express_company"?}` | `OrderAdmin`；现金实物单 `logistics_type` 1 快递（必填 `express_company` 和 `tracking_no`）/ 2 同城配送 / 4 用户自提，发货后自动上报微信发货信息 |
+| POST | `/admin/orders/{id}/report-shipping` | admin | – | `OrderAdmin`；重新上报发货信息，仅 `shipping_report_needed` 的订单，已上报的不重复上报 |
+| GET | `/admin/express-companies` | admin | – | `[{code, name}]` 微信运力 id |
 | POST | `/admin/orders/{id}/refund` | admin | – | `OrderAdmin`；已付款现金单（待发货 / 已发货 / 已完成）全额退款，待发货才退库存 |
 | POST | `/admin/orders/{id}/refund/retry` | admin | – | `OrderAdmin`；仅 `refunding` 且 `refund_retryable`（退款 `failed` / `abnormal`，或卡住） |
 | POST | `/admin/orders/{id}/refund/mark-offline` | admin | `{"note": "必填"}` | `OrderAdmin`；仅 `refunding` 且 `refund_offline_allowed`（退款 `failed` / `abnormal`），订单变 `refunded` |

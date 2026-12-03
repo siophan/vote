@@ -161,7 +161,7 @@ def test_flower_order_cancel_unchanged(client, db):
 
 def test_admin_refund_after_ship_no_restock(client, db):
     p, h, o = _paid(client, db)
-    r = client.post(f"{API}/admin/orders/{o['id']}/ship", json={"tracking_no": "SF1"}, headers=ADMIN)
+    r = client.post(f"{API}/admin/orders/{o['id']}/ship", json={"express_company": "SF", "tracking_no": "SF1"}, headers=ADMIN)
     assert r.status_code == 200, r.text
     r = _admin(client, o["id"])
     assert r.status_code == 200, r.text
