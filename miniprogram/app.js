@@ -4,8 +4,6 @@ const format = require('./utils/format')
 const share = require('./utils/share')
 const ui = require('./utils/ui')
 
-const CHECKIN_DAY_KEY = 'lhl_checkin_day'
-
 App({
   globalData: {
     user: null,
@@ -16,14 +14,14 @@ App({
   onLaunch(options) {
     // 先暂存分享来源，登录时要带给后端
     share.captureLaunch(options)
-    // wx.login 是静默登录，不打扰用户；失败时各页面请求会再次尝试
-    auth
-      .ensureLogin()
-      .then(() => {
-        // 老用户已有登录凭证但没缓存用户 id 时，补取一次，分享路径才带得上 from
-        if (!share.getCachedUserId()) return api.get('/me', null, { auth: true }).then((user) => auth.setUser(user))
-      })
-      .catch(() => {})
+    // 不在启动时登录：游客可以直接浏览，用户在登录页主动点登录才登录。
+    // 老用户已有登录凭证但没缓存用户 id 时，补取一次，分享路径才带得上 from
+    if (auth.isLoggedIn() && !share.getCachedUserId()) {
+      api
+        .get('/me')
+        .then((user) => auth.setUser(user))
+        .catch(() => {})
+    }
   },
 
   onShow(options) {
@@ -32,20 +30,23 @@ App({
     this.dailyCheckin()
   },
 
-  // 每天第一次打开时打卡一次。记住北京日期，同一天从后台切回来不再请求、不再提示
+  // 已登录用户每天第一次打开时打卡一次（游客不打卡；登录成功后登录页会再调一次）。
+  // 记住北京日期，同一天从后台切回来不再请求、不再提示
   dailyCheckin() {
+    if (!auth.isLoggedIn()) return
     const today = format.chinaDay()
     let last = ''
     try {
-      last = wx.getStorageSync(CHECKIN_DAY_KEY) || ''
+      last = wx.getStorageSync(auth.CHECKIN_DAY_KEY) || ''
     } catch (e) {}
     if (last === today || this._checkingIn) return
     this._checkingIn = true
     this.checkinPromise = api
-      .post('/me/checkin')
+      // auth: false：凭证失效时只清掉登录状态，不自动弹出登录页
+      .post('/me/checkin', null, { auth: false })
       .then((res) => {
         try {
-          wx.setStorageSync(CHECKIN_DAY_KEY, today)
+          wx.setStorageSync(auth.CHECKIN_DAY_KEY, today)
         } catch (e) {}
         if (this.globalData.user && res.flower_balance !== undefined) this.globalData.user.flower_balance = res.flower_balance
         if (res.bonus > 0) ui.toast(`今日打卡 +${res.bonus} 朵小红花`)

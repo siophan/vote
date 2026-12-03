@@ -1,8 +1,16 @@
+// 登录只由用户主动发起：游客可以浏览，需要登录的操作才打开登录页，
+// 用户勾选协议并点「微信一键登录」后才调用 wx.login 换取凭证。
 const config = require('../config')
 const share = require('./share')
 
 const TOKEN_KEY = 'lhl_token'
+// 记录当天是否已打卡（北京日期），退出登录时清掉
+const CHECKIN_DAY_KEY = 'lhl_checkin_day'
+const LOGIN_PAGE = '/pages/login/login'
+
 let loginPromise = null
+// 等待登录页结果的那一次 ensureLogin：{ promise, resolve, reject }
+let pending = null
 
 function getToken() {
   try {
@@ -12,17 +20,25 @@ function getToken() {
   }
 }
 
-function clearToken() {
-  try {
-    wx.removeStorageSync(TOKEN_KEY)
-  } catch (e) {}
-  share.clearCachedUserId()
+function isLoggedIn() {
+  return !!getToken()
 }
 
 function setUser(user) {
   const app = getApp()
   if (app && app.globalData) app.globalData.user = user
   if (user) share.cacheUserId(user.id)
+}
+
+// 清掉本地登录状态（退出登录、注销、凭证失效）
+function clearToken() {
+  try {
+    wx.removeStorageSync(TOKEN_KEY)
+    wx.removeStorageSync(CHECKIN_DAY_KEY)
+  } catch (e) {}
+  share.clearCachedUserId()
+  const app = getApp()
+  if (app && app.globalData) app.globalData.user = null
 }
 
 function wxLogin() {
@@ -56,7 +72,7 @@ function exchange(code) {
   })
 }
 
-// 并发调用只会触发一次真正的登录
+// 真正的登录：只在登录页用户点按钮后调用。并发调用只会触发一次
 function login() {
   if (loginPromise) return loginPromise
   loginPromise = wxLogin()
@@ -73,8 +89,46 @@ function login() {
   return loginPromise
 }
 
-function ensureLogin() {
-  return getToken() ? Promise.resolve() : login()
+function cancelledError() {
+  const err = new Error('')
+  err.cancelled = true
+  return err
 }
 
-module.exports = { getToken, clearToken, login, ensureLogin, setUser }
+/**
+ * 需要登录的操作前调用：已登录直接放行；否则打开登录页，
+ * 用户在登录页登录成功后 resolve，不登录就返回则 reject（err.cancelled，调用方不用提示）。
+ */
+function ensureLogin() {
+  if (getToken()) return Promise.resolve()
+  if (pending) return pending.promise
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  pending = { promise, resolve, reject }
+  wx.navigateTo({ url: LOGIN_PAGE, fail: () => finishLogin(false) })
+  return promise
+}
+
+// 登录页关闭时调用：ok 表示用户已登录
+function finishLogin(ok) {
+  const current = pending
+  pending = null
+  if (!current) return
+  if (ok) current.resolve()
+  else current.reject(cancelledError())
+}
+
+module.exports = {
+  CHECKIN_DAY_KEY,
+  getToken,
+  isLoggedIn,
+  clearToken,
+  login,
+  ensureLogin,
+  finishLogin,
+  setUser
+}

@@ -46,7 +46,7 @@ Page({
   load() {
     const id = this.data.id
     return Promise.all([
-      api.get(`/events/${id}`, null, { auth: true }),
+      api.get(`/events/${id}`),
       api.get(`/events/${id}/submissions`, { page: 1, page_size: WORKS_PAGE })
     ])
       .then(([event, works]) => {

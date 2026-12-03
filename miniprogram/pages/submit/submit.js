@@ -1,6 +1,7 @@
 const api = require('../../utils/request')
 const icons = require('../../utils/icons')
 const ui = require('../../utils/ui')
+const auth = require('../../utils/auth')
 
 function loadAllEvents() {
   // 后端单页最多 100 条，赛事目前 110 个
@@ -119,7 +120,10 @@ Page({
   },
 
   goWorks() {
-    wx.navigateTo({ url: '/pages/works/works' })
+    auth
+      .ensureLogin()
+      .then(() => wx.navigateTo({ url: '/pages/works/works' }))
+      .catch(() => {})
   },
 
   toggleAgree() {

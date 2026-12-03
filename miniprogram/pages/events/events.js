@@ -70,7 +70,7 @@ Page({
     const filter = this.data.filter
     this.setData({ loading: true, error: '' })
     return api
-      .get('/events', { category: filter === '全部' ? '' : filter, page, page_size: PAGE_SIZE }, { auth: true })
+      .get('/events', { category: filter === '全部' ? '' : filter, page, page_size: PAGE_SIZE })
       .then((res) => {
         if (seq !== this._seq) return // 期间切换了分类或刷新，丢弃旧结果
         const events = this.data.events.concat(res.items)
@@ -87,7 +87,7 @@ Page({
     if (!count) return
     const seq = this._seq
     api
-      .get('/events', { category: this.data.filter === '全部' ? '' : this.data.filter, page: 1, page_size: Math.min(100, count) }, { auth: true })
+      .get('/events', { category: this.data.filter === '全部' ? '' : this.data.filter, page: 1, page_size: Math.min(100, count) })
       .then((res) => {
         if (seq !== this._seq) return
         const byId = {}

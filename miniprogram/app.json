@@ -12,7 +12,9 @@
     "pages/orders/orders",
     "pages/checkout/checkout",
     "pages/ledger/ledger",
-    "pages/profile/profile"
+    "pages/profile/profile",
+    "pages/login/login",
+    "pages/agreement/agreement"
   ],
   "window": {
     "navigationBarBackgroundColor": "#f8f0e4",

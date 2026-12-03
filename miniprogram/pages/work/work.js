@@ -3,6 +3,7 @@ const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
+const auth = require('../../utils/auth')
 
 // <channel-video> 只认带 "token/" 前缀的 feed-token（不带会报 fail 1416106）；后端已统一加前缀，这里再兜底
 function withTokenPrefix(token) {
@@ -44,13 +45,15 @@ Page({
   },
 
   load() {
-    return Promise.all([api.get(`/submissions/${this.data.id}`, null, { auth: true }), api.get('/me', null, { auth: true })])
+    // 游客也能看作品；已登录时再取自己的信息，判断是不是自己的作品
+    const me = auth.isLoggedIn() ? api.get('/me').catch(() => null) : Promise.resolve(null)
+    return Promise.all([api.get(`/submissions/${this.data.id}`), me])
       .then(([work, me]) => {
-        getApp().globalData.user = me
+        if (me) getApp().globalData.user = me
         work = Object.assign({}, work, { feed_token: withTokenPrefix(work.feed_token) })
         this.setData({
           work,
-          isMine: work.author && work.author.id === me.id,
+          isMine: !!(me && work.author && work.author.id === me.id),
           status: format.SUBMISSION_STATUS[work.status] || null,
           created: format.date(work.created_at),
           likes: format.number(work.like_count),

@@ -1,0 +1,23 @@
+.login { min-height: 100vh; }
+.brand { display: flex; flex-direction: column; align-items: center; padding-top: 80rpx; }
+.logo { width: 168rpx; height: 168rpx; border-radius: 48rpx; background: var(--paper); }
+.name { margin-top: 28rpx; font-size: 48rpx; font-weight: 900; letter-spacing: 0.06em; }
+.slogan { margin-top: 10rpx; color: var(--muted); font-size: 26rpx; }
+
+.perks { margin-top: 64rpx; padding: 32rpx 36rpx; border-radius: var(--radius-lg); background: var(--paper); border: 2rpx solid var(--line); }
+.perks-title { font-size: 30rpx; font-weight: 800; margin-bottom: 12rpx; }
+.perk { color: var(--muted); font-size: 28rpx; line-height: 1.9; }
+
+.go { margin-top: 64rpx; }
+.later { margin-top: 24rpx; }
+
+.agree { display: flex; align-items: flex-start; margin-top: 36rpx; color: var(--muted); font-size: 24rpx; line-height: 1.6; }
+.checkbox {
+  width: 36rpx; height: 36rpx; flex: 0 0 auto; margin: 4rpx 14rpx 0 0;
+  border: 2rpx solid #c9b190; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fffaf2; font-size: 22rpx; font-weight: 900; background: var(--paper);
+}
+.checkbox.on { background: var(--olive); border-color: var(--olive); }
+.agree-text { flex: 1; min-width: 0; }
+.link { color: var(--olive-dark); font-weight: 800; }

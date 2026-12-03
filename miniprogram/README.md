@@ -29,13 +29,22 @@ pages/
   work/                作品页：视频号播放/跳转、点赞、分享
   flowers/             小红花：账户、用途、今日进度、规则说明、全国/同城点赞榜单
   mall/                商城：分类、兑换（实物选地址 / 公益直接完成）
-  mine/                我的：资料卡、入口、已报名赛事
+  mine/                我的：资料卡（游客显示登录卡）、入口、已报名赛事、协议、退出登录、注销账号
+  login/               登录页：勾选《用户协议》《隐私政策》后微信一键登录
+  agreement/           用户协议 / 隐私政策（文本在 utils/agreements.js）
   works/ orders/ ledger/ profile/   我的作品、订单、账本、编辑资料
 utils/
-  request.js           wx.request 封装：自动带 token，401 自动重登重试
-  auth.js              wx.login → /auth/login，并发去重
+  request.js           wx.request 封装：已登录就带 token；auth: true 的请求未登录时先打开登录页
+  auth.js              登录状态；ensureLogin() 打开登录页等用户主动登录，login() 仅由登录页调用
   icons.js             SVG 线性图标（由 scripts/gen_icons.py 生成，勿手改）
 ```
+
+## 登录
+
+审核要求不能静默登录：启动时不调用 `wx.login`，游客可以浏览首页、赛事、作品、榜单和商品。
+报名、投稿、点赞、兑换、查看个人数据时才通过 `auth.ensureLogin()` 打开登录页；
+用户勾选协议（默认不勾选）并点「微信一键登录」后才登录，登录成功后再完成刚才的操作。
+「我的」页提供退出登录和注销账号（`DELETE /api/v1/me`，有未完成订单时拒绝）。
 
 ## 视频号
 
@@ -49,4 +58,6 @@ utils/
 
 - `config.js` 的 trial / release 换成正式 https 域名和图片 CDN，并在小程序后台配置 request / uploadFile / downloadFile 合法域名。
 - 小程序后台「用户隐私保护指引」声明：收货地址（`wx.chooseAddress`）、头像、昵称、剪贴板。
+- `utils/agreements.js` 顶部的运营主体全称、客服联系方式要换成真实信息，协议文本请运营 / 法务审阅。
+- 后端需执行迁移 `alembic upgrade head`（0008 给 users 加 `deleted_at`）。
 - 「服务类目」需覆盖视频号相关能力后，`channel-video` 与 `openChannelsActivity` 才能在正式版使用。

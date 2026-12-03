@@ -1,0 +1,22 @@
+<view class="page-wrap plain login">
+  <view class="brand">
+    <image class="logo" src="{{logo}}" mode="aspectFit" />
+    <view class="name">龄花里</view>
+    <view class="slogan">银龄花开，相聚龄花里</view>
+  </view>
+
+  <view class="perks">
+    <view class="perks-title">登录后你可以</view>
+    <view class="perk">· 报名赛事，投稿自己的视频号作品</view>
+    <view class="perk">· 给喜欢的作品点赞，攒小红花</view>
+    <view class="perk">· 用小红花兑换好物、支持公益</view>
+  </view>
+
+  <button class="btn btn-primary btn-block go" hover-class="btn-hover" loading="{{loggingIn}}" disabled="{{loggingIn}}" bindtap="login">微信一键登录</button>
+  <button class="btn btn-outline btn-block later" hover-class="btn-hover" bindtap="later">暂不登录，先逛逛</button>
+
+  <view class="agree" bindtap="toggleAgree">
+    <view class="checkbox {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+    <view class="agree-text">我已阅读并同意<text class="link" data-type="user" catchtap="openAgreement">《用户协议》</text>和<text class="link" data-type="privacy" catchtap="openAgreement">《隐私政策》</text>，同意龄花里获取我的微信身份标识用于登录</view>
+  </view>
+</view>

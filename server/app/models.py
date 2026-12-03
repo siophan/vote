@@ -53,6 +53,9 @@ class User(TimestampMixin, Base):
     # Frozen: no rewards, no likes, no submissions.
     frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     frozen_reason: Mapped[str | None] = mapped_column(String(200))
+    # Set when the user deletes the account (注销): personal fields are wiped,
+    # the openid is released and old tokens stop working.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Category(Base):

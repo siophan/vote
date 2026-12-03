@@ -1,5 +1,16 @@
 <view class="page-wrap with-tab">
-  <view class="profile-card" wx:if="{{user}}">
+  <view class="profile-card guest" wx:if="{{!loggedIn}}">
+    <view class="who">
+      <view class="avatar me-avatar"><image class="ico" src="{{icons.user}}" /></view>
+      <view>
+        <view class="profile-name">你好，欢迎来到龄花里</view>
+        <view class="profile-sub">登录后可以报名赛事、投稿、点赞攒小红花</view>
+      </view>
+    </view>
+    <button class="btn btn-primary btn-block guest-login" hover-class="btn-hover" bindtap="login">登录 / 注册</button>
+  </view>
+
+  <view class="profile-card" wx:elif="{{user}}">
     <view class="profile-top">
       <view class="who">
         <view class="avatar me-avatar" data-url="/pages/profile/profile" bindtap="go">
@@ -27,7 +38,7 @@
     <view class="mini-card" data-url="/pages/ledger/ledger" bindtap="go"><image class="mini-icon" src="{{icons.list}}" /><text class="mini-title">小红花账本</text><text class="mini-desc">每一笔收入和支出都可追溯。</text></view>
   </view>
 
-  <view class="section">
+  <view class="section" wx:if="{{loggedIn}}">
     <view class="section-head">
       <view>
         <view class="section-title">我报名的赛事</view>
@@ -42,5 +53,14 @@
       </view>
       <image class="ico" src="{{icons.chevron}}" />
     </view>
+  </view>
+
+  <view class="section settings">
+    <view class="setting-row" data-type="user" bindtap="openAgreement"><text>用户协议</text><image class="ico" src="{{icons.chevron}}" /></view>
+    <view class="setting-row" data-type="privacy" bindtap="openAgreement"><text>隐私政策</text><image class="ico" src="{{icons.chevron}}" /></view>
+    <block wx:if="{{loggedIn}}">
+      <view class="setting-row" bindtap="logout"><text>退出登录</text><image class="ico" src="{{icons.chevron}}" /></view>
+      <view class="setting-row danger" bindtap="deleteAccount"><text>{{deleting ? '正在注销…' : '注销账号'}}</text><image class="ico" src="{{icons.chevron}}" /></view>
+    </block>
   </view>
 </view>

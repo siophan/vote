@@ -28,6 +28,7 @@ from app.services.checkins import checkin
 from app.services.flower_summary import flower_summary
 from app.services.payments import close_expired
 from app.services.presenters import aware, event_out, order_out, submission_out, user_out
+from app.services.users import delete_account
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +42,12 @@ MAX_AVATAR_BYTES = 2 * 1024 * 1024
 @router.get("", response_model=UserOut)
 def get_me(user: CurrentUser, db: DB) -> UserOut:
     return user_out(db, user)
+
+
+@router.delete("")
+def delete_me(user: CurrentUser, db: DB) -> dict:
+    delete_account(db, user.id)
+    return {"ok": True}
 
 
 @router.patch("", response_model=UserOut)
