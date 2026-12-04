@@ -58,6 +58,6 @@ utils/
 
 - `config.js` 的 trial / release 换成正式 https 域名和图片 CDN，并在小程序后台配置 request / uploadFile / downloadFile 合法域名。
 - 小程序后台「用户隐私保护指引」声明：收货地址（`wx.chooseAddress`）、头像、昵称、剪贴板。
-- `utils/agreements.js` 顶部的运营主体全称、客服联系方式要换成真实信息，协议文本请运营 / 法务审阅。
+- 协议文本在 `utils/agreements.js`（运营主体、客服邮箱在文件顶部），改动请运营 / 法务审阅。
 - 后端需执行迁移 `alembic upgrade head`（0008 给 users 加 `deleted_at`）。
 - 「服务类目」需覆盖视频号相关能力后，`channel-video` 与 `openChannelsActivity` 才能在正式版使用。
