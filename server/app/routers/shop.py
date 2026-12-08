@@ -2,11 +2,13 @@ from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.deps import DB, CurrentUser
-from app.models import Product
-from app.errors import not_found
+from app.models import Product, RedemptionSelection
+from app.errors import bad_request, not_found
+from app.services.common import insert_ignore
+from app.services.ledger import INSUFFICIENT_BALANCE, lock_user
 from app.schemas import OrderIn, OrderOut, PayParams, ProductOut, QuoteIn, QuoteOut, ShopConfigOut
 from app.services.orders import cancel_order, create_order
 from app.services.payments import request_pay_params, sync_order
@@ -18,9 +20,12 @@ router = APIRouter(tags=["shop"])
 
 @router.get("/products", response_model=list[ProductOut])
 def list_products(
-    db: DB, category: str | None = None, featured: Annotated[bool, Query()] = False
+    db: DB, category: str | None = None, featured: Annotated[bool, Query()] = False,
+    storefront: bool = False,
 ) -> list[ProductOut]:
     stmt = select(Product).where(Product.active.is_(True))
+    if storefront:
+        stmt = stmt.where(Product.storefront.is_(True))
     if category and category != "全部":
         stmt = stmt.where(Product.category == category)
     if featured:
@@ -32,6 +37,40 @@ def list_products(
 @router.post("/orders", response_model=OrderOut)
 def post_order(data: OrderIn, db: DB, user: CurrentUser) -> OrderOut:
     return order_out(create_order(db, user, data))
+
+
+@router.get("/shop/redemptions", response_model=list[ProductOut])
+def redemptions(db: DB, user: CurrentUser):
+    products = db.scalars(select(Product).join(RedemptionSelection)
+                          .where(RedemptionSelection.user_id == user.id, Product.active.is_(True),
+                                 Product.storefront.is_(True), Product.cash_price == 0)
+                          .order_by(Product.sort_order, Product.id))
+    return [product_out(p) for p in products]
+
+
+@router.put("/shop/redemptions/{product_id}")
+def select_redemption(product_id: int, db: DB, user: CurrentUser):
+    account = lock_user(db, user.id)
+    product = db.get(Product, product_id)
+    if not product or not product.active or not product.storefront or product.cash_price or product.kind != "goods":
+        raise not_found("兑换商品不存在")
+    if product.stock <= 0:
+        raise bad_request("库存不足")
+    if product.price > account.flower_balance:
+        raise bad_request(INSUFFICIENT_BALANCE)
+    db.execute(insert_ignore(db, RedemptionSelection).values(user_id=user.id, product_id=product_id)
+               .on_conflict_do_nothing(index_elements=["user_id", "product_id"]))
+    db.commit()
+    return {"selected": True}
+
+
+@router.delete("/shop/redemptions/{product_id}")
+def remove_redemption(product_id: int, db: DB, user: CurrentUser):
+    lock_user(db, user.id)
+    db.execute(delete(RedemptionSelection).where(RedemptionSelection.user_id == user.id,
+                                                 RedemptionSelection.product_id == product_id))
+    db.commit()
+    return {"selected": False}
 
 
 @router.post("/orders/{order_id}/cancel", response_model=OrderOut)

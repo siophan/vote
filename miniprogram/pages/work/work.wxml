@@ -29,7 +29,7 @@
     </view>
     <view wx:if="{{work.description}}" class="desc">{{work.description}}</view>
     <view class="event-link" bindtap="goEvent">
-      <text>参赛赛事：{{work.event_title}}</text><text class="go">查看赛事 ›</text>
+      <text>参赛赛事：{{work.event_title}}</text><text class="go">{{archivedEvent ? '赛事中心' : '查看赛事'}} ›</text>
     </view>
     <view class="link-row" bindtap="copyLink">
       <image class="ico" src="{{icons.link}}" />
@@ -42,6 +42,6 @@
     <button class="btn btn-primary btn-block" hover-class="btn-hover" disabled="{{liked || votingClosed}}" loading="{{liking}}" bindtap="like">{{liked ? '已点赞' : (votingClosed ? '本赛事已结束点赞' : '点赞支持')}}</button>
   </view>
 
-  <button wx:if="{{work.status === 'approved'}}" class="btn btn-outline btn-block share" open-type="share" hover-class="btn-hover">分享给亲友，请他们点赞</button>
+  <button wx:if="{{work.status === 'approved'}}" class="btn btn-outline btn-block share" open-type="share" hover-class="btn-hover">{{votingClosed ? '分享给亲友' : '分享给亲友，请他们点赞'}}</button>
   <view wx:elif="{{isMine}}" class="note-box">{{work.status === 'rejected' ? '作品未通过审核，可以修改后重新投稿。' : '作品审核通过后就能分享给亲友，请他们来点赞。'}}</view>
 </view>

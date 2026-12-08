@@ -1,6 +1,7 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const { chooseAddress } = require('../../utils/address')
 const { payOrder, paidText } = require('../../utils/pay')
 
 const TONES = {
@@ -37,7 +38,12 @@ function cancelToast(o) {
 }
 
 Page({
-  data: { orders: [], loading: true, error: '', cancellingId: null, payingId: null },
+  data: { orders: [], selections: [], selectionBusy: false, loading: true, error: '', cancellingId: null, payingId: null },
+
+  onLoad(options) {
+    this.flowersOnly = options.type === 'flower'
+    if (this.flowersOnly) wx.setNavigationBarTitle({ title: '兑换记录' })
+  },
 
   onShow() {
     this.stopTimer()
@@ -72,13 +78,14 @@ Page({
   },
 
   load() {
-    return api
-      .get('/me/orders', null, { auth: true })
-      .then((orders) =>
+    return Promise.all([api.get('/me/orders', null, { auth: true }),
+      this.flowersOnly ? api.get('/shop/redemptions', null, { auth: true }) : Promise.resolve([])])
+      .then(([orders, selections]) =>
         this.setData({
+          selections,
           loading: false,
           error: '',
-          orders: orders.map((o) =>
+          orders: orders.filter(o => !this.flowersOnly || !o.cash_total).map((o) =>
             Object.assign({}, o, {
               tone: TONES[o.status] || '',
               created: format.datetime(o.created_at),
@@ -92,6 +99,28 @@ Page({
         })
       )
       .catch((err) => this.setData({ loading: false, error: err.message }))
+  },
+
+  async updateSelection(e) {
+    if (this.data.selectionBusy) return
+    const { id, remove } = e.currentTarget.dataset
+    const item = this.data.selections.find(p => p.id === id)
+    if (!item) return
+    this.setData({ selectionBusy: true })
+    try {
+      if (remove) {
+        await api.request('/shop/redemptions/' + id, { method: 'DELETE', auth: true })
+      } else {
+        if (!await ui.confirm('确认兑换「' + item.name + '」', '将使用 ' + item.price + ' 朵小红花。', '选择地址')) return
+        const address = await chooseAddress()
+        await api.post('/orders', { product_id: id, from_selection: true, expected_price: item.price, address })
+        ui.toast('兑换成功')
+      }
+      await this.load()
+    } catch (err) {
+      if (err.message && !err.cancelled) ui.errorToast(err)
+      if (err.statusCode === 400 || err.statusCode === 404) await this.load()
+    } finally { this.setData({ selectionBusy: false }) }
   },
 
   cancel(e) {

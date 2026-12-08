@@ -1,0 +1,185 @@
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
+
+from app.deps import DB, CurrentAdmin, get_current_admin
+from app.admin_roles import permitted
+from app.config import UPLOADS_DIR
+from app.rules import asset_url
+from app.errors import bad_request, not_found
+from app.models import Event, Product, Season, SeasonReservation, User, SeasonEntry, AppSetting
+from app.services.seasons import configured_event, season_covers
+
+router = APIRouter(prefix="/admin/programme", dependencies=[Depends(get_current_admin)])
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
+class Period(BaseModel):
+    title: Name
+    cover: str | None = Field(default=None, max_length=500)
+    sort_order: int = Field(default=0,ge=0)
+    starts_on: date
+    ends_on: date
+    publication: Literal["draft", "published", "archived"] = "draft"
+
+
+class Contest(BaseModel):
+    title: str = Field(min_length=1,max_length=100,pattern=r".*\S.*")
+    sort_order: int = Field(default=0,ge=0)
+    desc: str = Field(default="", max_length=4000)
+    cover: str = Field(default="", max_length=500)
+    reward_product_id: int | None = None
+    registration_ends_at: AwareDatetime | None = None
+    voting_ends_at: AwareDatetime | None = None
+
+
+def persist(db, obj, fields, *, season_cover=None):
+    for key, value in fields.items():
+        setattr(obj, key, value)
+    db.add(obj)
+    try:
+        if season_cover is not None:
+            db.flush()
+            db.merge(AppSetting(key=f"season-cover:{obj.id}", value=season_cover))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise bad_request("名称已存在或关联记录发生变化，请刷新后重试") from None
+    return {"id": obj.id}
+
+
+def row(db, model, key):
+    obj = db.scalar(select(model).where(model.id==key).with_for_update(of=model))
+    if obj is None or (model is Season and obj.publication == "retired"):
+        raise not_found("记录不存在")
+    return obj
+
+
+def save_period(db, obj, data):
+    if data.ends_on < data.starts_on:
+        raise bad_request("结束日期不能早于开始日期")
+    if obj.publication == "archived" and data.publication == "draft":
+        raise bad_request("历史赛期不能改为草稿")
+    if obj.publication == "published" and data.publication == "draft":
+        raise bad_request("已发布的赛期请归档")
+    return persist(db, obj, data.model_dump(exclude={'cover'}), season_cover=data.cover)
+
+
+@router.get("")
+def programme(db: DB):
+    gifts = {r.key:r.value for r in db.scalars(select(AppSetting).where(AppSetting.key.like("home_gifts:%")))}
+    covers = season_covers(db)
+    return dict(seasons=[dict(id=s.id, cover=covers.get(s.id, ''), home_gifts=gifts.get(f"home_gifts:{s.id}", []), **{k: getattr(s, k) for k in Period.model_fields if k != 'cover'}) for s in
+                         db.scalars(select(Season).where(Season.publication!="retired").order_by(Season.sort_order,Season.id))],
+                products=[dict(id=p.id, name=p.name, price=p.price, image_url=asset_url(p.image)) for p in db.scalars(select(Product).where(
+                    Product.active, Product.storefront, Product.cash_price == 0, Product.kind == "goods").order_by(Product.sort_order))],
+                events=[dict(id=e.id, season_id=e.season_id, **{k:getattr(e,k) for k in Contest.model_fields})
+                        for e in db.scalars(select(Event).where(configured_event(published=False)).order_by(Event.sort_order,Event.id)).unique()])
+
+
+@router.post("/seasons")
+def create_period(data: Period, db: DB):
+    return save_period(db, Season(), data)
+
+
+@router.delete("/seasons/{key}")
+def remove_period(key: int, db: DB):
+    season = row(db,Season,key)
+    season.publication = "retired"
+    db.commit()
+    return {"id":key}
+
+
+@router.put("/seasons/{key}")
+def change_period(key: int, data: Period, db: DB):
+    return save_period(db, row(db, Season, key), data)
+
+
+class HomeGifts(BaseModel):
+    product_ids: list[int] = Field(max_length=4)
+    product_images: dict[int, Annotated[str, StringConstraints(pattern=r"^upload:products/[0-9a-f]{64}\.webp$")]] = Field(default_factory=dict, max_length=4)
+
+
+@router.put("/seasons/{key}/gifts")
+def choose_home_gifts(key: int, data: HomeGifts, db: DB, admin: CurrentAdmin):
+    from app.services.common import insert_ignore
+    row(db, Season, key)
+    ids=data.product_ids
+    available=db.scalars(select(Product).where(Product.id.in_(ids),Product.active,Product.storefront,
+                            Product.cash_price == 0, Product.kind == "goods").order_by(Product.id).with_for_update()).all()
+    if len(available) != len(ids):
+        raise bad_request("请选择不同的已上架兑换规格")
+    if data.product_images:
+        if not permitted(admin.role, "products", {}):
+            raise HTTPException(status_code=403, detail="修改商品主图需要商品管理权限")
+        if data.product_images.keys() - set(ids):
+            raise bad_request("只能更换已选好礼的商品主图")
+        for product in available:
+            image = data.product_images.get(product.id)
+            if image:
+                if not (UPLOADS_DIR / image.removeprefix("upload:")).is_file():
+                    raise bad_request("请重新上传商品主图")
+                product.image = image
+    setting=f"home_gifts:{key}"
+    db.execute(insert_ignore(db,AppSetting).values(key=setting,value=ids)
+               .on_conflict_do_update(index_elements=["key"],set_={"value":ids}))
+    db.commit()
+    return data
+
+
+@router.get("/seasons/{key}/reservations")
+def reservations(key: int, db: DB):
+    row(db, Season, key)
+    return [dict(r) for r in db.execute(select(User.id, User.nickname, User.city).join(SeasonReservation)
+            .where(SeasonReservation.season_id == key).order_by(User.id)).mappings()]
+
+
+def save_event(db, obj, data):
+    row(db,Season,obj.season_id)
+    data.title=data.title.strip()
+    duplicates=select(Event.id).join(SeasonEntry).where(Event.season_id==obj.season_id, Event.title==data.title)
+    if obj.id:
+        duplicates=duplicates.where(Event.id!=obj.id)
+        if not db.get(SeasonEntry,obj.id):
+            raise not_found("参赛子分类已移除")
+    if db.scalar(duplicates):
+        raise bad_request("本期已有同名子分类")
+    if data.reward_product_id:
+        p = row(db, Product, data.reward_product_id)
+        if not p.active or not p.storefront or p.cash_price or p.kind != "goods":
+            raise bad_request("请选择已上架的商城实物兑换规格")
+    if data.registration_ends_at and data.voting_ends_at and data.registration_ends_at > data.voting_ends_at:
+        raise bad_request("报名截止不能晚于投票截止")
+    if data.reward_product_id is None:
+        obj.reward_text = ""
+    if obj.id is None:
+        obj.title = data.title
+        db.add(obj)
+        db.flush()
+        db.add(SeasonEntry(event_id=obj.id))
+    return persist(db, obj, data.model_dump())
+
+
+@router.post("/seasons/{key}/events")
+def add_contest(key: int,data: Contest,db: DB):
+    return save_event(db,Event(season_id=key,geo="全国",status_text="报名进行中",video_status="视频号投稿"),data)
+
+
+@router.delete("/events/{key}")
+def remove_contest(key:int, db:DB):
+    event=row(db,Event,key)
+    row(db,Season,event.season_id)
+    entry=db.get(SeasonEntry,key)
+    if entry:
+        db.delete(entry)
+    db.commit()
+    return {"id":key}
+
+
+@router.put("/events/{key}")
+def change_contest(key: int, data: Contest, db: DB):
+    return save_event(db, row(db, Event, key), data)

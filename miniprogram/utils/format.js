@@ -1,3 +1,9 @@
+const eventCategoryNames = { '亲情': '家庭亲情', '才艺': '才艺舞台', '文化': '怀旧金曲', '美食': '美食食养', '手作': '手作民俗', '健康': '健康活力' }
+
+function eventCategory(name) {
+  return eventCategoryNames[name] || name
+}
+
 function number(value) {
   const n = Number(value || 0)
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -45,4 +51,4 @@ const SUBMISSION_STATUS = {
   rejected: { text: '未通过', tone: 'bad' }
 }
 
-module.exports = { number, yuan, datetime, date, beijingDatetime, chinaDay, SUBMISSION_STATUS }
+module.exports = { number, yuan, datetime, date, beijingDatetime, chinaDay, eventCategory, SUBMISSION_STATUS }

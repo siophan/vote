@@ -19,13 +19,13 @@ app.js / app.wxss      全局：静默登录、设计变量与通用样式（px�
 custom-tab-bar/        自定义底部导航（发现 / 赛事 / 小红花 / 商城 / 我的）
 components/
   brand-bar/           首页品牌导航栏（自定义导航，避让胶囊按钮）
-  event-card/          赛事卡片（waterfall 首页瀑布流 / catalog 赛事中心）
   icon-badge/          金色分类徽章（icon-sprite.webp 精灵图）
 pages/
   home/                发现：hero、精选赛事瀑布流、入口、好礼
-  events/              赛事中心：统计、分类封面、筛选、分页列表、视频号精选
+  events/              赛事中心：赛期日历、预约、排行榜与热门作品
+  catalog/             赛事目录：赛期封面、赛期下的参赛子分类与视频号精选
   event-detail/        赛事详情：报名、去投稿、参赛作品榜、分享
-  submit/              投稿：分类→赛事选择、粘贴视频号链接、校验、提交
+  submit/              投稿：选择赛期和参赛子分类、粘贴视频号链接、校验、提交
   work/                作品页：视频号播放/跳转、点赞、分享
   flowers/             小红花：账户、用途、今日进度、规则说明、全国/同城点赞榜单
   mall/                商城：分类、兑换（实物选地址 / 公益直接完成）

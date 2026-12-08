@@ -50,7 +50,7 @@ def test_submit_auto_enrolls_and_is_pending(client):
     assert r.status_code == 200, r.text
     sub = r.json()
     assert sub["status"] == "pending"
-    assert sub["event_id"] == 1 and sub["event_title"] == "银龄才艺开放麦"
+    assert sub["event_id"] == 1 and sub["event_title"] == "冬日全家福专场"
     assert sub["like_count"] == sub["flower_count"] == 0 and sub["reject_reason"] is None
     assert sub["liked"] is False and sub["rank"] is None
     assert sub["description"] == ""
@@ -58,7 +58,7 @@ def test_submit_auto_enrolls_and_is_pending(client):
     assert set(sub) == {
         "id", "event_id", "event_title", "title", "description", "video_url", "finder_user_name",
         "feed_id", "feed_token", "status", "reject_reason", "like_count", "flower_count", "liked", "rank",
-        "author", "created_at",
+        "author", "created_at", "entry_group", "share_count", "cover_url",
     }
     me = client.get("/api/v1/me", headers=h).json()
     assert me["enrolled_count"] == 1 and me["submission_count"] == 1
@@ -76,6 +76,21 @@ def test_submit_validation(client):
     r = submit(client, h, title="   ")
     assert r.status_code == 400
     assert client.post("/api/v1/submissions", json={"event_id": 1, "title": "x", "video_url": GOOD_LINK}).status_code == 401
+
+
+def test_public_feed_only_shows_visible_works_in_requested_order(client):
+    author = login(client, "feed_author")
+    first = submit(client, author, title="第一条").json()["id"]
+    second = submit(client, author, title="第二条").json()["id"]
+    submit(client, author, title="待审核")
+    approve(client, first)
+    approve(client, second)
+    voter = login(client, "feed_voter")
+    assert client.post(f"/api/v1/submissions/{first}/like", headers=voter).status_code == 200
+    url = "/api/v1/works/feed"
+    assert [w["id"] for w in client.get(url).json()] == [second, first]
+    assert client.get(url, params={"order": "popular", "limit": 1}).json()[0]["id"] == first
+    assert client.get(url, params={"category": "美食"}).json() == []
 
 
 def test_pending_visibility(client):
@@ -164,7 +179,7 @@ def test_admin_event_patch(client):
     assert e["heat"] == 99 and e["participant_count"] == 1000 and e["reward_text"] == "新奖励"
     assert e["ai_allowed"] is True and e["video_status"] == "支持视频号链接"
     assert e["cover_url"] == "http://assets.test/static/assets/theme-scene-05.webp"
-    assert e["track"] == "才艺 · 城市 / 社区组"  # untouched
+    assert e["track"] == "晒晒我的小幸福"  # untouched
     r = client.patch("/api/v1/admin/events/1", json={"cover_url": "https://cdn.example.com/a.webp"}, headers=ADMIN)
     assert r.json()["cover_url"] == "https://cdn.example.com/a.webp"
     r = client.patch("/api/v1/admin/events/1", json={"cover_url": "http://assets.test/static/assets/event-cover-09.webp"}, headers=ADMIN)

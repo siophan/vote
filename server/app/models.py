@@ -12,9 +12,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
+    select,
 )
 from sqlalchemy import text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import column_property, Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.rules import china_day
@@ -42,6 +44,7 @@ class User(TimestampMixin, Base):
     openid: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     unionid: Mapped[str | None] = mapped_column(String(64))
     nickname: Mapped[str] = mapped_column(String(40), nullable=False, default="银龄生活家")
+    accessibility: Mapped[dict | None] = mapped_column(JSON)
     avatar_url: Mapped[str | None] = mapped_column(String(500))
     city: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     district: Mapped[str] = mapped_column(String(40), nullable=False, default="")
@@ -58,25 +61,49 @@ class User(TimestampMixin, Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class Category(Base):
-    __tablename__ = "categories"
-
+class Season(Base):
+    __tablename__ = "seasons"
+    sort_order: Mapped[int] = mapped_column(Integer,default=0,server_default="0")
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
-    note: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    emoji: Mapped[str] = mapped_column(String(16), nullable=False, default="")
-    icon_key: Mapped[str] = mapped_column(String(32), nullable=False, default="")
-    image: Mapped[str] = mapped_column(String(200), nullable=False, default="")
-    reward_text: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    title: Mapped[str] = mapped_column(String(40), nullable=False)
+    publication: Mapped[str] = mapped_column(String(16), default="published", server_default="published")
+    starts_on: Mapped[date] = mapped_column(Date, nullable=False)
+    ends_on: Mapped[date] = mapped_column(Date, nullable=False)
+
+
+class SeasonEntry(Base):
+    """A currently configured event in its parent season."""
+    __tablename__ = "season_entries"
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+
+
+class ZoneEntry(Base):
+    """An event in a standing zone (e.g. 大秧歌), open outside the seasonal programme; see app/zones.py."""
+    __tablename__ = "zone_entries"
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+    zone: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class SeasonReservation(Base):
+    __tablename__ = "season_reservations"
+    season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+
+
+class WorkReferral(Base):
+    """An attributed share opened by a distinct signed-in recipient."""
+    __tablename__ = "work_referrals"
+    work_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), primary_key=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    viewer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
 
 
 class Event(TimestampMixin, Base):
     __tablename__ = "events"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    title: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    season_id: Mapped[int | None] = mapped_column(ForeignKey("seasons.id"), index=True)
     desc: Mapped[str] = mapped_column(Text, nullable=False, default="")
     geo: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     status_text: Mapped[str] = mapped_column(String(40), nullable=False, default="")
@@ -87,6 +114,10 @@ class Event(TimestampMixin, Base):
     heat: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     participant_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     like_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    entry_groups: Mapped[list | None] = mapped_column(JSON)
+    registration_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reward_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    reward_product: Mapped["Product | None"] = relationship(lazy="selectin")
     voting_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reward_text: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     ai_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -96,7 +127,6 @@ class Event(TimestampMixin, Base):
     featured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
 
-    category: Mapped[Category] = relationship(lazy="joined", innerjoin=True)
 
 
 class Enrollment(Base):
@@ -128,6 +158,8 @@ class Submission(TimestampMixin, Base):
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), index=True, nullable=False)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    entry_group: Mapped[str | None] = mapped_column(String(40))
+    cover_url: Mapped[str | None] = mapped_column(String(500))
     video_url: Mapped[str] = mapped_column(String(1000), nullable=False)
     finder_user_name: Mapped[str | None] = mapped_column(String(100))
     feed_id: Mapped[str | None] = mapped_column(String(200))
@@ -146,6 +178,9 @@ class Submission(TimestampMixin, Base):
     upload_rewarded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     risk_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_like_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    share_count = column_property(select(func.count(WorkReferral.viewer_id))
+                                  .where(WorkReferral.work_id == id).correlate_except(WorkReferral).scalar_subquery())
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
     event: Mapped[Event] = relationship(lazy="joined", innerjoin=True)
@@ -214,6 +249,34 @@ class Product(TimestampMixin, Base):
     # Cents. > 0 makes it a cash product; max_deduct_cash is the flower-deduction cap (0 = none).
     cash_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     max_deduct_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    storefront: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    list_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+
+class RedemptionSelection(Base):
+    __tablename__ = "redemption_selections"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
+
+
+class ServiceItem(Base):
+    __tablename__ = "service_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(100))
+    content: Mapped[dict] = mapped_column(JSON)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    submission_id: Mapped[int | None] = mapped_column(ForeignKey("submissions.id"))
+    demo_key: Mapped[str | None] = mapped_column(String(40), unique=True)
+
+
+class ServiceBooking(TimestampMixin, Base):
+    __tablename__ = "service_bookings"
+    item_id: Mapped[int] = mapped_column(ForeignKey("service_items.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    party_size: Mapped[int] = mapped_column(Integer, default=1)
 
 
 class Order(TimestampMixin, Base):
@@ -293,7 +356,8 @@ class AppSetting(Base):
 
 
 class AdminAccount(TimestampMixin, Base):
-    """Operator console login. All accounts have the same permissions."""
+    """Operator console identity and assigned role."""
+    role: Mapped[str] = mapped_column(String(20), default="admin", server_default="admin")
 
     __tablename__ = "admin_accounts"
 
@@ -307,6 +371,16 @@ class AdminAccount(TimestampMixin, Base):
     failed_logins: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AdminAudit(Base):
+    __tablename__ = "admin_audit"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("admin_accounts.id"))
+    role: Mapped[str] = mapped_column(String(20))
+    method: Mapped[str] = mapped_column(String(8))
+    resource: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Like(Base):

@@ -4,20 +4,19 @@
   right: 0;
   top: 0;
   z-index: 20;
-  background: rgba(248, 240, 228, 0.96);
+  background: #F7F3EC;
 }
-.brand-inner { display: flex; align-items: center; justify-content: space-between; padding-left: 36rpx; }
+.brand-inner { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; }
 .brand-lockup { display: flex; align-items: center; }
 .brand-mark {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 24rpx;
-  padding: 6rpx;
-  margin-right: 18rpx;
-  background: var(--olive-dark);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  margin-right: 9px;
+  background: #E8632C;
   overflow: hidden;
-  box-shadow: 0 12rpx 24rpx rgba(102, 114, 63, 0.2);
+  box-shadow: 0 2px 6px rgba(196, 78, 30, .35);
 }
 .brand-mark image { width: 100%; height: 100%; }
-.brand-name { font-weight: 900; letter-spacing: 0.04em; font-size: 34rpx; line-height: 1.2; }
-.brand-sub { color: var(--muted); font-size: 22rpx; }
+.brand-name { font-weight: 900; letter-spacing: 0.04em; font-size: 17px; line-height: 1.2; }
+.brand-sub { color: var(--muted); font-size: 11px; }

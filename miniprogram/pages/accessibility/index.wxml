@@ -1,0 +1,7 @@
+<view class="ref-page {{prefs.large_text ? 'large' : ''}}">
+  <view wx:if="{{error}}" bindtap="load" class="row">{{error}} · 点击重试</view>
+  <view class="panel"><view class="row"><view>大字模式<view class="sub">放大个人中心和客服页文字</view></view><switch checked="{{prefs.large_text}}" disabled="{{busy || !ready}}" bindchange="change" data-key="large_text"/></view>
+  <view class="row"><view>语音播报<view class="sub">进入「我的」和客服页时朗读页面介绍</view></view><switch checked="{{prefs.narration}}" disabled="{{busy || !ready}}" bindchange="change" data-key="narration"/></view>
+  <view class="row"><view>打卡提醒<view class="sub">领到每日打卡奖励时在小程序内提示</view></view><switch checked="{{prefs.checkin_notice}}" disabled="{{busy || !ready}}" bindchange="change" data-key="checkin_notice"/></view></view>
+  <view class="panel"><navigator class="row" url="/pages/agreement/agreement?type=user">用户协议 ›</navigator><navigator class="row" url="/pages/agreement/agreement?type=privacy">隐私政策 ›</navigator><block wx:if="{{loggedIn}}"><view class="row" bindtap="logout">退出登录</view><view class="row" bindtap="remove">注销账号</view></block></view>
+</view>

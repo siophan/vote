@@ -478,7 +478,7 @@ def test_event_patch_like_count_and_voting_end(client, db):
     assert datetime.fromisoformat(r.json()["voting_ends_at"]).utcoffset() is not None
     public = client.get("/api/v1/events/1").json()
     assert datetime.fromisoformat(public["voting_ends_at"]) == ends
-    listed = client.get(f"{API}/events", params={"q": "银龄才艺开放麦"}, headers=ADMIN).json()["items"]
+    listed = client.get(f"{API}/events", params={"q": "冬日全家福专场"}, headers=ADMIN).json()["items"]
     assert datetime.fromisoformat(listed[0]["voting_ends_at"]) == ends
     # a +08:00 value round-trips to the same instant
     r = client.patch(f"{API}/events/1", json={"voting_ends_at": "2030-01-02T10:30:00+08:00"}, headers=ADMIN)

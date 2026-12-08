@@ -1,66 +1,28 @@
-<view class="page-wrap with-tab">
-  <view class="profile-card guest" wx:if="{{!loggedIn}}">
-    <view class="who">
-      <view class="avatar me-avatar"><image class="ico" src="{{icons.user}}" /></view>
-      <view>
-        <view class="profile-name">你好，欢迎来到龄花里</view>
-        <view class="profile-sub">登录后可以报名赛事、投稿、点赞攒小红花</view>
-      </view>
-    </view>
-    <button class="btn btn-primary btn-block guest-login" hover-class="btn-hover" bindtap="login">登录 / 注册</button>
+<view class="ref-page {{prefs.large_text ? 'large' : ''}}">
+  <view class="hero"><view class="r1"><view class="avatar" bindtap="go" data-url="/pages/profile/profile"><image src="{{user.avatar_url || brandLogo || logo}}" mode="aspectFill"/></view>
+    <view class="hu" bindtap="go" data-url="/pages/profile/profile"><view class="nm">{{user.nickname || '登录 / 注册'}}</view><view class="sub">{{user ? '银龄会员 · 已加入 ' + center.days + ' 天' + (user.city ? ' · ' + user.city : '') : '欢迎来到' + (brand.name || '龄花里')}}</view></view>
+    <view class="flower-pill" bindtap="go" data-url="/pages/ledger/ledger"><image src="/pages/mine/icons/flower.svg"/><view><view class="n">{{user ? balance : '—'}}</view><view class="l">小红花 ›</view></view></view></view>
+    <view class="prog"><view class="fill" style="width:{{user ? percent : 0}}%"></view></view><view class="lvl"><text>{{user ? user.level_name + ' Lv.' + center.level : '银龄会员'}}</text><text wx:if="{{user && user.next_level_name}}">距「{{user.next_level_name}}」还差 <text class="bold">{{user.next_level_value - user.growth_value}}</text> 成长值</text><text wx:else>{{user ? '已达最高等级' : '登录查看成长进度'}}</text></view>
   </view>
-
-  <view class="profile-card" wx:elif="{{user}}">
-    <view class="profile-top">
-      <view class="who">
-        <view class="avatar me-avatar" data-url="/pages/profile/profile" bindtap="go">
-          <image wx:if="{{user.avatar_url}}" src="{{user.avatar_url}}" mode="aspectFill" />
-          <image wx:else class="ico" src="{{icons.user}}" />
-        </view>
-        <view>
-          <view class="profile-name">{{user.nickname}}</view>
-          <view class="profile-sub">{{user.city || '未设置城市'}}{{user.community ? ' · ' + user.community : ''}} · 已参与 {{user.enrolled_count}} 场赛事</view>
-        </view>
-      </view>
-      <view class="flower-balance"><text class="label">小红花</text><text class="value">{{balance}}</text></view>
-    </view>
-    <view class="progress"><view class="progress-bar" style="width:{{percent}}%;"></view></view>
-    <view class="milestone">
-      <text>{{user.level_name}}</text>
-      <text>{{user.next_level_value ? '成长值 ' + user.growth_value + ' / ' + user.next_level_value : '成长值 ' + user.growth_value}}</text>
-    </view>
+  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 重试</view>
+  <view class="stats"><view class="st"><view class="n">{{user ? user.enrolled_count : '—'}}</view><view class="l">我的参赛</view></view><view class="st"><view class="n">{{user ? likes : '—'}}</view><view class="l">获得点赞</view></view><view class="st"><view class="n">{{user ? balance : '—'}}</view><view class="l">小红花</view></view></view>
+  <view class="secttl"><text class="bar"></text><text class="t">今日进度</text><text class="more">每天零点重新计算</text></view>
+  <view class="todo"><view class="td" bindtap="showRules"><view class="t">每日打卡</view><view class="d">{{today ? (today.checked_in ? '已打卡 · 明日' : '待打卡') : '登录打卡'}} <text class="bold">{{rules ? '+' + rules.checkin.amount : ''}}</text></view></view>
+    <view class="td" bindtap="showRules"><view class="t">投稿奖励</view><view class="d"><text class="bold">{{today ? today.uploads_rewarded + '/' + today.upload_limit : '—'}}</text> 条 · 每条 <text class="bold">{{rules ? '+' + rules.upload.amount : '—'}}</text></view></view>
+    <view class="td" bindtap="showRules"><view class="t">点赞所得</view><view class="d">今天 <text class="bold">{{today ? today.liker_flowers + '/' + today.liker_cap : '—'}}</text> 朵</view></view>
+    <button class="td invite" open-type="{{user ? 'share' : ''}}" bindtap="invite"><view class="t">邀请伙伴</view><view class="d">每位 <text class="bold">{{rules ? '+' + rules.invite.inviter : '—'}}</text> 朵</view></button>
   </view>
-
-  <view class="section grid-2">
-    <view class="mini-card" data-url="/pages/works/works" bindtap="go"><image class="mini-icon" src="{{icons.film}}" /><text class="mini-title">我的作品</text><text class="mini-desc">查看审核状态与收到的小红花。</text></view>
-    <view class="mini-card" data-url="/pages/profile/profile" bindtap="go"><image class="mini-icon" src="{{icons.edit}}" /><text class="mini-title">编辑资料</text><text class="mini-desc">头像、昵称和所在城市社区。</text></view>
-    <view class="mini-card" data-url="/pages/orders/orders" bindtap="go"><image class="mini-icon" src="{{icons.box}}" /><text class="mini-title">我的订单</text><text class="mini-desc">查看兑换、发货与公益记录。</text></view>
-    <view class="mini-card" data-url="/pages/ledger/ledger" bindtap="go"><image class="mini-icon" src="{{icons.list}}" /><text class="mini-title">小红花账本</text><text class="mini-desc">每一笔收入和支出都可追溯。</text></view>
+  <view class="secttl"><text class="bar"></text><text class="t">我的服务</text></view>
+  <view class="panel services">
+    <view class="srv" data-url="/pages/works/works" bindtap="go"><view class="ic a"><image src="/pages/mine/icons/works.svg"/></view><view><view class="t">我的参赛作品</view><view class="d">{{center ? '本期 ' + center.current_works + ' 件 · 往季 ' + center.previous_works + ' 件' : '本期与往季作品'}}</view></view><view class="val">{{user ? user.submission_count + ' 件' : '—'}}</view><text class="arr">›</text></view>
+    <view class="srv" data-url="/pages/ledger/ledger" bindtap="go"><view class="ic b"><image src="/pages/mine/icons/ledger.svg"/></view><view><view class="t">小红花账本</view><view class="d">每笔收支可追溯 · 可兑换 / 抵现 20%</view></view><view class="val" catchtap="showRules"><text class="em">规则</text></view><text class="arr">›</text></view>
+    <view class="srv" data-url="/pages/orders/orders" bindtap="go"><view class="ic c"><image src="/pages/mine/icons/order.svg"/></view><view><view class="t">我的订单</view><view class="d">兑换与优选订单</view></view><view class="val">{{center ? center.awaiting_receipt : '—'}} <text class="em">待收货</text></view><text class="arr">›</text></view>
+    <navigator class="srv" url="/pages/support/support"><view class="ic d"><image src="/pages/mine/icons/support.svg"/></view><view><view class="t">客服与社群</view><view class="d">找客服 · 进群和老伙伴一起玩</view></view><view class="val">{{support.online ? '在线' : '联系'}}</view><text class="arr">›</text></navigator>
+    <navigator class="srv" url="/pages/accessibility/index"><view class="ic e"><image src="/pages/mine/icons/settings.svg"/></view><view><view class="t">设置与适老化</view><view class="d">字号 · 语音播报 · 提醒</view></view><view class="val">{{prefs.large_text ? '大字模式' : '标准字号'}}</view><text class="arr">›</text></navigator>
   </view>
-
-  <view class="section" wx:if="{{loggedIn}}">
-    <view class="section-head">
-      <view>
-        <view class="section-title">我报名的赛事</view>
-        <view class="section-note">{{enrollments.length ? '共 ' + enrollments.length + ' 场' : '还没有报名赛事'}}</view>
-      </view>
-    </view>
-    <view class="list-card enroll" wx:for="{{enrollments}}" wx:key="id" data-id="{{item.id}}" bindtap="openEvent">
-      <image class="enroll-cover" src="{{item.cover_url}}" mode="aspectFill" webp lazy-load />
-      <view class="enroll-main">
-        <view class="list-title ellipsis">{{item.title}}</view>
-        <view class="list-sub">{{item.category}} · {{item.status_text}}</view>
-      </view>
-      <image class="ico" src="{{icons.chevron}}" />
-    </view>
-  </view>
-
-  <view class="section settings">
-    <view class="setting-row" data-type="user" bindtap="openAgreement"><text>用户协议</text><image class="ico" src="{{icons.chevron}}" /></view>
-    <view class="setting-row" data-type="privacy" bindtap="openAgreement"><text>隐私政策</text><image class="ico" src="{{icons.chevron}}" /></view>
-    <block wx:if="{{loggedIn}}">
-      <view class="setting-row" bindtap="logout"><text>退出登录</text><image class="ico" src="{{icons.chevron}}" /></view>
-      <view class="setting-row danger" bindtap="deleteAccount"><text>{{deleting ? '正在注销…' : '注销账号'}}</text><image class="ico" src="{{icons.chevron}}" /></view>
-    </block>
-  </view>
+  <view class="secttl"><text class="bar"></text><text class="t">作品榜单</text><text class="more" bindtap="toggleRanks">{{expanded ? '收起榜单' : '按点赞排序'}}{{myRank ? ' · 我排第 ' + myRank : (more && !expanded ? ' · 展开' : '')}}</text></view>
+  <view class="seg"><text class="{{scope === 'all' ? 'on' : ''}}" data-scope="all" bindtap="selectRank">全国</text><text class="{{scope === 'city' ? 'on' : ''}}" data-scope="city" bindtap="selectRank">同城</text></view>
+  <view class="panel ranks"><navigator class="rrow" wx:for="{{ranks}}" wx:key="id" url="/pages/work/work?id={{item.id}}"><text class="rk g{{item.rank}}">{{item.rank}}</text><view><view class="t">{{item.title}}<text wx:if="{{item.mine}}" class="mine-tag">我的</text></view><view class="d">{{item.category}}{{item.city ? ' · ' + item.city : ''}}</view></view><view class="likes">{{item.likes}}<text class="small">朵赞</text></view></navigator>
+    <view wx:if="{{!ranks.length}}" class="empty">{{rankError || (loadingRank ? '正在加载…' : '暂无上榜作品')}}</view><view wx:if="{{expanded && more}}" class="empty" bindtap="moreRanks">查看更多 ›</view></view>
+  <view class="brand-foot">花样银龄，乐在龄里 · {{brand.name || '龄花里'}}</view><flower-rules id="rules"/>
 </view>

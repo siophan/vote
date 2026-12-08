@@ -15,16 +15,16 @@ LEVELS: list[tuple[int, str]] = [
 ]
 
 
-def level_info(growth_value: int) -> tuple[str, str | None, int | None]:
+def level_info(growth_value: int, levels=LEVELS) -> tuple[str, str | None, int | None]:
     """Return (level_name, next_level_name, next_level_value)."""
     idx = 0
-    for i, (threshold, _) in enumerate(LEVELS):
+    for i, (threshold, _) in enumerate(levels):
         if growth_value >= threshold:
             idx = i
-    current = LEVELS[idx][1]
-    if idx + 1 >= len(LEVELS):
+    current = levels[idx][1]
+    if idx + 1 >= len(levels):
         return current, None, None
-    next_value, next_name = LEVELS[idx + 1]
+    next_value, next_name = levels[idx + 1]
     return current, next_name, next_value
 
 
@@ -133,6 +133,8 @@ def normalize_video_url(raw: str) -> str | None:
 def asset_url(name: str | None) -> str | None:
     if not name:
         return None
+    if name.startswith(tuple("upload:" + s + "/" for s in ("products", "events", "submissions", "content", "services", "support"))):
+        return upload_url(name.removeprefix("upload:"))
     if name.startswith(("http://", "https://")):
         return name
     return get_settings().ASSET_BASE_URL + name.lstrip("/")

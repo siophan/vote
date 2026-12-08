@@ -1,0 +1,21 @@
+<view class="ref-page {{prefs.large_text ? 'large' : ''}}">
+  <view class="svc-hero"><view class="t">别着急，我们都在</view><view class="d">不会操作、报名卡住、兑换有问题——找人工客服；<view>想找伴儿一起参赛、聊聊家常——进银龄社群。</view></view></view>
+  <view wx:if="{{error}}" class="answer" bindtap="load">{{error}} · 点击重试</view>
+  <view class="qrrow"><view class="qrc">
+    <view class="qimg"><image wx:if="{{contact.contact_qr}}" src="{{contact.contact_qr}}" mode="aspectFit" data-field="contact_qr" bindtap="qr"/><view wx:else class="qr-empty">客服码待配置</view></view>
+    <view class="t">添加客服微信</view><view class="d">一对一 · {{contact.hours || '人工客服'}}</view>
+    <button wx:if="{{contact.wechat}}" class="cp" bindtap="copy">复制微信号</button><button wx:else class="cp" open-type="contact">联系微信客服</button>
+  </view><view class="qrc" data-field="group_qr" bindtap="qr"><view class="qimg"><image wx:if="{{contact.group_qr}}" src="{{contact.group_qr}}" mode="aspectFit"/><view wx:else class="qr-empty">群码待更新</view></view>
+  <view class="t">进银龄社群</view><view class="d">{{contact.group_name || '银龄社群'}}{{contact.group_size != null ? ' · ' + contact.group_size + ' 位老伙伴' : ''}}</view><text class="cp">扫码进群</text></view></view>
+  <view class="timebar" bindtap="contactInfo">
+    <image src="/pages/support/clock.svg" mode="aspectFit" aria-hidden="true"/>
+    <text class="contact-label">{{contact.response || '人工客服'}} · {{contact.wechat ? '客服微信号' : '客服邮箱'}}</text>
+    <text class="contact-value">{{contact.wechat || email}}</text>
+    <text class="contact-action">· {{contact.phone ? phoneHint : '查看联系方式'}}</text>
+  </view>
+  <view wx:if="{{faq.length || faqError}}" class="secttl"><text class="bar"></text><text class="t">大家常问的几件事</text></view>
+  <view wx:if="{{faqError}}" class="answer" bindtap="loadFaq">问答暂时无法加载 · 点击重试</view>
+  <view wx:if="{{faq.length}}" class="panel questions"><block wx:for="{{faq}}" wx:key="index"><view class="faq" data-index="{{index}}" bindtap="toggle"><text class="q">{{index+1}}</text><text>{{item.q}}</text><text class="arr">{{open === index ? '⌄' : '›'}}</text></view><view wx:if="{{open === index}}" class="answer">{{item.a}}</view></block></view>
+  <view class="note">子女帮父母操作遇到问题，也可以直接联系客服；<text class="bold">进群后每天有赛事提醒和直播预告</text>，不漏场。</view>
+  <member-tabs section-page="{{true}}"/>
+</view>

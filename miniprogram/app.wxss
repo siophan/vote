@@ -1,15 +1,15 @@
 /* 龄花里设计变量 —— 来自 ui/dist/index.html，尺寸按 375 设计稿 ×2 换算为 rpx */
 page {
-  --ink: #3c3029;
-  --muted: #78685b;
-  --cream: #f8f0e4;
-  --paper: #fffaf2;
+  --ink: #33291F;
+  --muted: #7A6B5B;
+  --cream: #F7F3EC;
+  --paper: #FFFFFF;
   --paper-deep: #f0e2ca;
-  --olive: #66723f;
-  --olive-dark: #4b582c;
-  --orange: #d97945;
+  --olive: #2F9E74;
+  --olive-dark: #227A59;
+  --orange: #E8632C;
   --orange-soft: #f2d1bb;
-  --line: #e6d5b9;
+  --line: #ECE3D6;
   --shadow: 0 36rpx 100rpx rgba(89, 63, 36, 0.1);
   --radius-xl: 56rpx;
   --radius-lg: 40rpx;
@@ -48,9 +48,9 @@ button::after { border: 0; }
   width: auto;
 }
 .btn-hover { transform: translateY(2rpx) scale(0.98); opacity: 0.92; }
-.btn-primary { background: var(--orange); color: #fffaf2; box-shadow: 0 20rpx 36rpx rgba(217, 121, 69, 0.28); }
-.btn-ghost { background: rgba(255, 250, 242, 0.16); border-color: rgba(255, 250, 242, 0.42); color: #fffaf2; }
-.btn-olive { background: var(--olive); color: #fffaf2; }
+.btn-primary { background: var(--orange); color: #FFFFFF; box-shadow: 0 20rpx 36rpx rgba(217, 121, 69, 0.28); }
+.btn-ghost { background: rgba(255, 250, 242, 0.16); border-color: rgba(255, 250, 242, 0.42); color: #FFFFFF; }
+.btn-olive { background: var(--olive); color: #FFFFFF; }
 .btn-outline { border-color: var(--line); background: var(--paper); color: var(--olive-dark); }
 .btn-small { min-height: 72rpx; padding: 0 26rpx; font-size: 24rpx; }
 .btn-block { display: flex; width: 100%; }
@@ -59,8 +59,8 @@ button::after { border: 0; }
 button.btn { width: auto; }
 button.btn-block { width: 100%; }
 .btn[disabled] { opacity: 0.5; }
-.btn-primary[disabled] { background: var(--orange); color: #fffaf2; }
-.btn-olive[disabled] { background: var(--olive); color: #fffaf2; }
+.btn-primary[disabled] { background: var(--orange); color: #FFFFFF; }
+.btn-olive[disabled] { background: var(--olive); color: #FFFFFF; }
 
 /* 区块标题 */
 .section { margin-top: 60rpx; }
@@ -93,7 +93,7 @@ button.btn-block { width: 100%; }
   line-height: 1;
   margin-right: 16rpx;
 }
-.chip.active { background: var(--olive); border-color: var(--olive); color: #fffaf2; }
+.chip.active { background: var(--olive); border-color: var(--olive); color: #FFFFFF; }
 
 /* 赛事数据标签 */
 .insights { display: flex; flex-wrap: wrap; margin-top: 20rpx; }
@@ -147,7 +147,7 @@ button.btn-block { width: 100%; }
 .mini-desc { display: block; margin-top: 10rpx; color: var(--muted); font-size: 26rpx; line-height: 1.55; }
 
 /* 绿色资料卡 */
-.profile-card { padding: 38rpx; border-radius: var(--radius-xl); background: var(--olive); color: #fffaf2; box-shadow: var(--shadow); }
+.profile-card { padding: 38rpx; border-radius: var(--radius-xl); background: var(--olive); color: #FFFFFF; box-shadow: var(--shadow); }
 .profile-card.soft { background: linear-gradient(135deg, var(--olive), #87935a); }
 .profile-top { display: flex; justify-content: space-between; align-items: flex-start; }
 .profile-name { font-size: 40rpx; font-weight: 900; }
@@ -208,3 +208,33 @@ button.btn-block { width: 100%; }
 
 .ico { width: 36rpx; height: 36rpx; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Five-tab design system */
+.v-page { padding: 4rpx 30rpx calc(154rpx + env(safe-area-inset-bottom)); }
+.v-page .section { margin-top: 28rpx; }
+.v-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin: 30rpx 0 16rpx; }
+.v-head > text:first-child { font-weight: 800; font-size: 33rpx; line-height: 1.2; border-left: 8rpx solid #e8632c; padding-left: 12rpx; }
+.v-more { color: #c44e1e; font-size: 23rpx; font-weight: 700; }
+.v-meta { font-size: 22rpx; line-height: 1.55; color: #7a6b5b; margin-top: 6rpx; }
+.v-title { font-size: 27rpx; line-height: 1.4; font-weight: 800; }
+.v-panel,.v-card { background: white; border: 2rpx solid #ece3d6; border-radius: 24rpx; overflow: hidden; }
+.v-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16rpx; }
+.v-pad { padding: 14rpx 18rpx 18rpx; }
+.v-media { position: relative; }
+.v-media image,.v-cover { width: 100%; height: 174rpx; background: #e9e0d2; }
+.v-play { position: absolute; bottom: 12rpx; right: 12rpx; line-height: 40rpx; width: 40rpx; color: white; background: rgba(0,0,0,.54); text-align: center; border-radius: 50%; font-size: 18rpx; }
+.v-rank,.v-row { display: flex; align-items: center; gap: 16rpx; padding: 19rpx 20rpx; border-bottom: 1rpx solid #ece3d6; }
+.v-rank:last-child,.v-row:last-child { border: 0; }
+.v-grow { flex: 1; min-width: 0; }
+.v-place { font-weight: 900; color: #7a6b5b; text-align: center; min-width: 42rpx; }
+.v-place.p0,.v-score { color: #a97918; }
+.v-score { font-size: 23rpx; font-weight: 800; }
+.v-empty { color: #7a6b5b; text-align: center; padding: 25rpx 16rpx; font-size: 24rpx; }
+.v-endorse { display: flex; align-items: center; justify-content: center; gap: 8rpx; border: 2rpx solid #ebd89b; background: #fbf4df; color: #8a6a16; padding: 12rpx 4rpx; border-radius: 18rpx; font-size: 22rpx; font-weight: 700; margin: 0 0 20rpx; }
+.v-endorse text { background: #c99a2e; color: white; border-radius: 5rpx; padding: 0 5rpx; font-size: 18rpx; }
+.v-hero { display: block; background: linear-gradient(125deg,#e8632c,#bf4b20); color: #fff; border-radius: 28rpx; padding: 28rpx; }
+.v-hero .v-meta { color: #fff3dc; }
+.v-hero-title { font-size: 40rpx; font-weight: 900; margin-top: 8rpx; }
+.v-tag { display: inline-block; border-radius: 99rpx; background: #fbf4df; padding: 5rpx 15rpx; color: #83601c; font-size: 21rpx; font-weight: 700; }
+.v-steps { display: flex; gap: 12rpx; margin: 16rpx 0; }
+.v-steps > view { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6rpx; background: #fff; border: 1rpx solid #ece3d6; border-radius: 16rpx; padding: 20rpx 0; font-size: 24rpx; font-weight: 700; }
+.v-steps text { color: #c44e1e; }

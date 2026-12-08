@@ -1,0 +1,66 @@
+<view class="page-wrap plain">
+  <view class="section-head page-head">
+    <view>
+      <view class="section-title">{{zoneName ? zoneName + "专区" : (periodId ? periodTitle : "赛事中心")}}</view>
+      <view wx:if="{{zoneName}}" class="section-note">全年开放 · 随时参赛</view>
+      <view wx:elif="{{!periodId && !loading && !error}}" class="section-note">共 {{seasons.length}} 个赛期</view>
+    </view>
+    <button class="btn btn-outline btn-small" hover-class="btn-hover" disabled="{{!canSubmit}}" bindtap="goSubmit">我要投稿</button>
+  </view>
+
+  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading && !seasons.length}}" class="empty">正在加载赛期…</view>
+  <block wx:elif="{{!periodId && !zoneName}}">
+    <view id="periods" class="section-head sub-head"><view class="section-title">赛期分类</view></view>
+    <view class="grid-2">
+      <view class="category-card" wx:for="{{seasons}}" wx:key="id" data-id="{{item.id}}" bindtap="openPeriod" aria-role="button">
+        <image wx:if="{{item.cover}}" class="category-img" src="{{item.cover}}" mode="aspectFill" webp lazy-load/>
+        <view class="category-shade"></view>
+        <view class="category-copy">
+          <view class="category-name">{{item.title}}</view>
+          <view class="category-note">{{item.dates}} · {{item.count}} 个子分类</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{!seasons.length}}" class="empty">暂无已发布赛期</view>
+  </block>
+  <block wx:else>
+    <text class="text-link" bindtap="allPeriods">浏览全部赛期 ›</text>
+    <view class="catalog-list">
+      <navigator class="guide-play" wx:for="{{events}}" wx:key="id" url="/pages/event-detail/event-detail?id={{item.id}}">
+        <image wx:if="{{item.cover_url}}" class="guide-cover" src="{{item.cover_url}}" mode="aspectFill" webp lazy-load/>
+        <view class="guide-body">
+          <view class="guide-title">{{item.title}}</view>
+          <view class="guide-note">{{item.desc}}</view>
+          <text class="text-link">查看赛事 ›</text>
+        </view>
+      </navigator>
+      <view wx:if="{{!events.length}}" class="empty">{{zoneName ? "专区暂无赛事" : "本期暂无参赛子分类"}}</view>
+      <button wx:if="{{hasMore}}" class="btn btn-outline btn-small guide-more" bindtap="loadMore">查看更多</button>
+    </view>
+  </block>
+
+  <view wx:if="{{!periodId && !zoneName}}" class="section">
+    <view class="section-head">
+      <view>
+        <view class="section-title">视频号精选入口</view>
+        <view class="section-note">先看内容方向，再把自己的视频带进赛事</view>
+      </view>
+    </view>
+    <view class="video-card" wx:for="{{showcase}}" wx:key="title" data-index="{{index}}" bindtap="onShowcase">
+      <view class="video-cover">
+        <image src="{{item.coverUrl}}" mode="aspectFill" webp lazy-load />
+        <view class="play">▶</view>
+      </view>
+      <view class="video-info">
+        <view class="video-title">{{item.title}}</view>
+        <view class="video-desc">{{item.desc}}</view>
+        <view class="video-meta">
+          <text class="video-source">{{item.source}}</text>
+          <text class="source-link">{{item.url ? '复制来源' : '查看赛期'}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="note-box">视频号作品在微信内播放。投稿时粘贴视频号视频链接，审核通过后即可在作品页跳转观看。</view>
+  </view>
+</view>

@@ -5,10 +5,28 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request
+from app.rules import normalize_city
 from app.models import Order, User
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation
 from app.services.ledger import lock_user
+
+
+def update_profile(db: Session, user: User, changes: dict) -> None:
+    if "nickname" in changes:
+        nickname = (changes["nickname"] or "").strip()
+        if not nickname:
+            raise bad_request("昵称不能为空")
+        user.nickname = nickname
+    if "avatar_url" in changes:
+        user.avatar_url = (changes["avatar_url"] or "").strip() or None
+    if changes.get("city") is not None:
+        user.city = normalize_city(changes["city"])
+    for field in ("district", "community"):
+        if field in changes and changes[field] is not None:
+            setattr(user, field, changes[field].strip())
+    db.commit()
+    db.refresh(user)
 
 
 def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
@@ -72,6 +90,7 @@ def delete_account(db: Session, user_id: int) -> User:
     user.openid = f"deleted:{user.id}:{uuid.uuid4().hex}"
     user.unionid = None
     user.nickname = DELETED_NICKNAME
+    user.accessibility = None
     user.avatar_url = None
     user.city = user.district = user.community = ""
     user.frozen = True

@@ -3,6 +3,7 @@ from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.admin_roles import Role
 from app.services.flower_rules import (
     CheckinRules,
     FlowerRules,
@@ -39,6 +40,7 @@ class MePatch(BaseModel):
 
 
 class SubmissionIn(BaseModel):
+    entry_group: str | None = Field(default=None, max_length=40)
     event_id: int
     title: str = Field(max_length=100)
     description: str | None = Field(default=None, max_length=2000)
@@ -60,12 +62,15 @@ class Address(BaseModel):
 
 class OrderIn(BaseModel):
     product_id: int
+    from_selection: bool = False
+    expected_price: int | None = Field(default=None, ge=0)
     quantity: int = 1
     address: Address | None = None
     use_flowers: bool = True  # cash products only: deduct flowers up to the product's cap
 
 
 class ReviewIn(BaseModel):
+    cover_url: str | None = Field(default=None, max_length=500)
     action: Literal["approve", "reject"]
     reason: str | None = Field(default=None, max_length=200)
     finder_user_name: str | None = Field(default=None, max_length=100)
@@ -74,6 +79,7 @@ class ReviewIn(BaseModel):
 
 
 class FeedPatch(BaseModel):
+    cover_url: str | None = Field(default=None, max_length=500)
     finder_user_name: str | None = Field(default=None, max_length=100)
     feed_id: str | None = Field(default=None, max_length=200)
     feed_token: str | None = Field(default=None, max_length=1000)
@@ -85,12 +91,14 @@ class AdminLoginIn(BaseModel):
 
 
 class AdminAccountIn(BaseModel):
+    role: Role = "admin"
     username: str = Field(max_length=64)
     display_name: str = Field(default="", max_length=40)
     password: str = Field(max_length=256)
 
 
 class AdminAccountPatch(BaseModel):
+    role: Role | None = None
     display_name: str | None = Field(default=None, max_length=40)
     is_active: bool | None = None
 
@@ -162,6 +170,7 @@ class UserOut(BaseModel):
     next_level_value: int | None
     enrolled_count: int
     submission_count: int
+    received_like_count: int
     flower_debt: int
     frozen: bool
     created_at: datetime
@@ -191,6 +200,8 @@ class SummaryOut(BaseModel):
 
 
 class EventOut(BaseModel):
+    reward_product_id: int | None = None
+    registration_ends_at: datetime | None = None
     id: int
     title: str
     category: str
@@ -229,6 +240,9 @@ class AuthorOut(BaseModel):
 
 
 class SubmissionOut(BaseModel):
+    cover_url: str | None = None
+    entry_group: str
+    share_count: int
     id: int
     event_id: int
     event_title: str
@@ -246,6 +260,12 @@ class SubmissionOut(BaseModel):
     rank: int | None = None
     author: AuthorOut
     created_at: datetime
+
+
+class SubmissionDetail(SubmissionOut):
+    event_available: bool
+    voting_enabled: bool
+    voting_ends_at: datetime | None
 
 
 class LikeOut(BaseModel):
@@ -298,6 +318,8 @@ class ProductOut(BaseModel):
     featured: bool
     cash_price: int
     max_deduct_cash: int
+    storefront: bool
+    list_price: int
 
 
 class QuoteIn(BaseModel):
@@ -404,6 +426,8 @@ class ProductAdminIn(BaseModel):
     price: int = Field(default=0, ge=0)
     cash_price: int = Field(default=0, ge=0)
     max_deduct_cash: int = Field(default=0, ge=0)
+    storefront: bool = False
+    list_price: int = Field(default=0, ge=0)
     stock: int = Field(default=999, ge=0)
     featured: bool = False
     active: bool = True
@@ -420,6 +444,8 @@ class ProductAdminPatch(BaseModel):
     price: int | None = Field(default=None, ge=0)
     cash_price: int | None = Field(default=None, ge=0)
     max_deduct_cash: int | None = Field(default=None, ge=0)
+    storefront: bool | None = None
+    list_price: int | None = Field(default=None, ge=0)
     stock: int | None = Field(default=None, ge=0)
     featured: bool | None = None
     active: bool | None = None
@@ -452,6 +478,8 @@ class StatsOut(BaseModel):
 
 
 class AdminAccountOut(BaseModel):
+    role: Role
+    tabs: list[str]
     id: int
     username: str
     display_name: str

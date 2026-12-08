@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
 from app.deps import DB, CurrentUser, OptionalUser
-from app.models import Category, Event, Submission
+from app.models import Event, Submission
 from app.rules import GEO_LEVELS, asset_url
 from app.routers.common import Pagination
-from app.schemas import CategoryOut, EnrollOut, EventOut, Page, SubmissionOut, SummaryOut
+from app.schemas import EnrollOut, EventOut, Page, SubmissionOut, SummaryOut
+from app.services.seasons import configured_event
 from app.services.events import enroll, enrolled_event_ids, get_event_or_404
 from app.services.likes import liked_ids, rankable
 from app.services.presenters import event_out, submission_out
@@ -15,24 +16,15 @@ from app.services.presenters import event_out, submission_out
 router = APIRouter(tags=["events"])
 
 
-@router.get("/categories", response_model=list[CategoryOut])
-def list_categories(db: DB) -> list[CategoryOut]:
-    counts = dict(db.execute(select(Event.category_id, func.count()).group_by(Event.category_id)).all())
-    cats = db.scalars(select(Category).order_by(Category.sort_order, Category.id)).all()
-    return [
-        CategoryOut(name=c.name, note=c.note, icon_key=c.icon_key, image_url=asset_url(c.image),
-                    event_count=counts.get(c.id, 0))
-        for c in cats
-    ]
+@router.get("/categories", deprecated=True)
+def list_categories():
+    return []
 
 
 @router.get("/events/summary", response_model=SummaryOut)
-def events_summary(db: DB) -> SummaryOut:
-    return SummaryOut(
-        event_count=db.scalar(select(func.count()).select_from(Event)) or 0,
-        category_count=db.scalar(select(func.count()).select_from(Category)) or 0,
-        geo_levels=GEO_LEVELS,
-    )
+def events_summary(db: DB):
+    return SummaryOut(event_count=db.scalar(select(func.count()).select_from(Event).where(configured_event())),
+                      category_count=0, geo_levels=0)
 
 
 @router.get("/events", response_model=Page[EventOut])
@@ -43,15 +35,13 @@ def list_events(
     category: str | None = None,
     featured: Annotated[bool, Query()] = False,
 ) -> Page[EventOut]:
-    stmt = select(Event)
+    stmt = select(Event).where(configured_event())  # the seasonal programme; zones are under /zones
     if featured:
         stmt = stmt.where(Event.featured.is_(True))
-    elif category and category != "全部":
-        stmt = stmt.join(Category, Category.id == Event.category_id).where(Category.name == category)
+    if category and category != "全部":
+        stmt = stmt.where(False)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    stmt = stmt.order_by(Event.sort_order, Event.id)
-    if not featured:
-        stmt = stmt.offset(pg.offset).limit(pg.page_size)
+    stmt = stmt.order_by(Event.season_id,Event.sort_order,Event.id).offset(pg.offset).limit(pg.page_size)
     events = db.scalars(stmt).unique().all()
     mine = enrolled_event_ids(db, user, [e.id for e in events])
     return Page(items=[event_out(e, e.id in mine) for e in events], total=total)
@@ -79,8 +69,8 @@ def event_submissions(
     event_id: int, db: DB, user: OptionalUser, pg: Annotated[Pagination, Depends()]
 ) -> Page[SubmissionOut]:
     """The event's award ranking: valid likes desc, then earliest first."""
-    get_event_or_404(db, event_id)
-    stmt = rankable(select(Submission).where(Submission.event_id == event_id))
+    event = get_event_or_404(db, event_id)
+    stmt = rankable(select(Submission).where(Submission.event_id == event.id))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     subs = db.scalars(
         stmt.order_by(Submission.like_count.desc(), Submission.id.asc())

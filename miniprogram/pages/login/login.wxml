@@ -1,8 +1,8 @@
 <view class="page-wrap plain login">
   <view class="brand">
-    <image class="logo" src="{{logo}}" mode="aspectFit" />
-    <view class="name">龄花里</view>
-    <view class="slogan">银龄花开，相聚龄花里</view>
+    <image class="logo" src="{{brandLogo || logo}}" mode="aspectFit" />
+    <view class="name">{{brand.name || '龄花里'}}</view>
+    <view class="slogan">{{brand.tagline || '银龄花开，相聚龄花里'}}</view>
   </view>
 
   <view class="perks">

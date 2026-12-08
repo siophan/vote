@@ -1,3 +1,7 @@
+from io import BytesIO
+
+from PIL import Image
+
 from app.models import Order
 from tests.conftest import ADMIN, fund, login
 from tests.test_cash_shop import cash_product
@@ -26,6 +30,29 @@ def test_admin_create_cash_product(client):
     body = r.json()
     assert body["cash_price"] == 5900 and body["active"] is True and body["sort_order"] == 3
     assert "新暖手宝" in _public_names(client)
+
+
+def test_admin_photo_and_catalogue_filters(client, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.routers.admin_shop.UPLOADS_DIR", tmp_path)
+    url = f"{API}/admin/products/image"
+    photo = BytesIO()
+    Image.new("RGB", (400, 300), "green").save(photo, "PNG")
+    files = {"file": ("cover.png", photo.getvalue(), "image/png")}
+    assert client.post(url, files=files).status_code == 401
+    assert client.post(url, files={"file": ("fake.png", b"invalid", "image/png")}, headers=ADMIN).status_code == 400
+    result = client.post(url, files=files, headers=ADMIN)
+    assert result.status_code == 200
+    key = result.json()["image"]
+    path = key.removeprefix("upload:")
+    with Image.open(tmp_path / path) as saved:
+        assert saved.format == "WEBP" and saved.size == (400, 300)
+    item = _post(client, category="适老用品", image=key).json()
+    assert item["image"] == key
+    listed = client.get(f"{API}/products", params={"category": "适老用品"}).json()
+    assert any(p["id"] == item["id"] and p["image_url"] == f"http://assets.test/static/uploads/{path}" for p in listed)
+    for mode, total in [("cash", 1), ("flower", 0)]:
+        params = {"mode": mode, "q": NEW["name"]}
+        assert client.get(f"{API}/admin/products", params=params, headers=ADMIN).json()["total"] == total
 
 
 def test_admin_product_validation(client, db):

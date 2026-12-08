@@ -1,1 +1,9 @@
-{ "navigationBarTitleText": "龄花优选", "enablePullDownRefresh": true, "usingComponents": {} }
+{
+  "navigationBarTitleText": "龄花优选",
+  "navigationBarBackgroundColor": "#f7f3ec",
+  "backgroundColor": "#f7f3ec",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "flower-rules": "/components/flower-rules/index"
+  }
+}

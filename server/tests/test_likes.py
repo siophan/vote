@@ -79,6 +79,7 @@ def test_like_rewards_owner_and_counts(client, db, monkeypatch):
 
     sub = db.get(Submission, sid)
     assert sub.like_count == 1 and sub.interaction_flowers == 1 and sub.last_like_at is not None
+    assert client.get("/api/v1/me", headers=author).json()["received_like_count"] == 1
     assert client.get("/api/v1/events/1").json()["like_count"] == event_before + 1
     seen = client.get(f"/api/v1/submissions/{sid}", headers=fan).json()
     assert seen["like_count"] == 1 and seen["liked"] is True

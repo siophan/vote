@@ -3,11 +3,12 @@ const icons = require('../../utils/icons')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
+const workCover = require('../../utils/work-cover')
 
 const WORKS_PAGE = 20
 
-function workRow(w) {
-  return Object.assign({}, w, { likes: format.number(w.like_count) })
+function workRow(w, eventCover) {
+  return Object.assign({}, w, { cover: workCover(w, eventCover), likes: format.number(w.like_count), shares: format.number(w.share_count) })
 }
 
 Page({
@@ -19,7 +20,6 @@ Page({
     worksTotal: 0,
     worksPage: 1,
     worksLoading: false,
-    enrolling: false,
     error: '',
     icons: { gift: icons.gift.orange, user: icons.user.olive, flower: icons.flower.orange }
   },
@@ -27,6 +27,13 @@ Page({
   onLoad(query) {
     this.setData({ id: Number(query.id) })
     this.load()
+    if (Number(query.work)) {
+      api.get('/submissions/' + Number(query.work)).then(work => {
+        if (work.status !== 'approved' || work.event_id !== this.data.id) return
+        const from = share.fromQuery(query)
+        wx.navigateTo({ url: '/pages/work/work?id=' + work.id + (from ? '&from=' + from : '') })
+      }).catch(() => {}) // Until review passes the invitation opens the public event.
+    }
   },
 
   onShow() {
@@ -47,19 +54,18 @@ Page({
     const id = this.data.id
     return Promise.all([
       api.get(`/events/${id}`),
+      api.get(`/season-events/${id}`),
       api.get(`/events/${id}/submissions`, { page: 1, page_size: WORKS_PAGE })
     ])
-      .then(([event, works]) => {
-        wx.setNavigationBarTitle({ title: event.title })
+      .then(([event, programme, works]) => {
         this.setData({
-          event,
+          event, season: programme.season, zone: programme.zone || '', honor: programme.honor,
           error: '',
           stats: {
             participants: format.number(event.participant_count),
             likes: format.number(event.like_count)
           },
-          votingEnds: event.voting_ends_at ? format.beijingDatetime(event.voting_ends_at) : '',
-          works: works.items.map(workRow),
+          works: works.items.map(w => workRow(w, event.cover_url)),
           worksTotal: works.total,
           worksPage: 1
         })
@@ -80,7 +86,7 @@ Page({
         const seen = {}
         works.forEach((w) => (seen[w.id] = true))
         this.setData({
-          works: works.concat(res.items.filter((w) => !seen[w.id]).map(workRow)),
+          works: works.concat(res.items.filter((w) => !seen[w.id]).map(w => workRow(w, this.data.event.cover_url))),
           worksTotal: res.total,
           worksPage: worksPage + 1,
           worksLoading: false
@@ -92,39 +98,11 @@ Page({
       })
   },
 
-  enroll() {
-    if (this.data.enrolling) return
-    this.setData({ enrolling: true })
-    api
-      .post(`/events/${this.data.id}/enroll`)
-      .then((res) => {
-        this.setData({
-          'event.enrolled': true,
-          'event.participant_count': res.participant_count,
-          'stats.participants': format.number(res.participant_count),
-          enrolling: false
-        })
-        const user = getApp().globalData.user
-        if (user) user.flower_balance = res.flower_balance
-        if (res.first_time) {
-          wx.showModal({
-            title: '报名成功',
-            content: '报名成功，现在去提交你的视频号作品吧！投稿审核通过后可得小红花。',
-            confirmText: '去投稿',
-            cancelText: '稍后',
-            confirmColor: '#d97945',
-            success: (r) => r.confirm && this.goSubmit()
-          })
-        } else {
-          ui.toast('你已经报名过这个赛事')
-        }
-      })
-      .catch((err) => {
-        this.setData({ enrolling: false })
-        ui.errorToast(err)
-      })
+  openReward() {
+    if(!this.data.event.reward_product_id) return
+    getApp().globalData.mallRewardId=this.data.event.reward_product_id
+    wx.switchTab({url:'/pages/mall/mall'})
   },
-
   goSubmit() {
     wx.navigateTo({ url: `/pages/submit/submit?event_id=${this.data.id}` })
   },

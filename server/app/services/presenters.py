@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Enrollment, Event, FlowerLedger, Order, Product, Submission, User
 from app.rules import ORDER_STATUS_TEXT, REASON_TEXT, asset_url, level_info
+from app.services.levels import member_levels
+from app.services.pricing import deduction_cap
 from app.schemas import (
     Address,
     AuthorOut,
@@ -25,9 +27,12 @@ def aware(dt: datetime) -> datetime:
 
 
 def user_out(db: Session, user: User) -> UserOut:
-    level_name, next_name, next_value = level_info(user.growth_value)
+    level_name, next_name, next_value = level_info(user.growth_value,member_levels(db))
     enrolled = db.scalar(select(func.count()).select_from(Enrollment).where(Enrollment.user_id == user.id)) or 0
-    submitted = db.scalar(select(func.count()).select_from(Submission).where(Submission.user_id == user.id)) or 0
+    submitted, received_likes = db.execute(
+        select(func.count(), func.sum(Submission.like_count).filter(Submission.status == "approved"))
+        .where(Submission.user_id == user.id)
+    ).one()
     return UserOut(
         id=user.id,
         nickname=user.nickname,
@@ -42,6 +47,7 @@ def user_out(db: Session, user: User) -> UserOut:
         next_level_value=next_value,
         enrolled_count=enrolled,
         submission_count=submitted,
+        received_like_count=received_likes or 0,
         flower_debt=user.flower_debt,
         frozen=user.frozen,
         created_at=aware(user.created_at),
@@ -52,10 +58,10 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
     return EventOut(
         id=event.id,
         title=event.title,
-        category=event.category.name,
+        category="",
         desc=event.desc,
         geo=event.geo,
-        status_text=event.status_text,
+        status_text="报名已截止" if event.registration_ends_at and aware(event.registration_ends_at) <= datetime.now(UTC) else event.status_text,
         emoji=event.emoji,
         icon_key=event.icon_key,
         cover_url=asset_url(event.cover),
@@ -64,7 +70,9 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
         flower_count=event.like_count,
         like_count=event.like_count,
         voting_ends_at=aware(event.voting_ends_at) if event.voting_ends_at else None,
-        reward_text=event.reward_text,
+        registration_ends_at=aware(event.registration_ends_at) if event.registration_ends_at else None,
+        reward_product_id=event.reward_product_id if event.reward_product and event.reward_product.active and event.reward_product.storefront and not event.reward_product.cash_price else None,
+        reward_text=(f"{event.reward_product.name} · {event.reward_product.price} 朵" if event.reward_product and event.reward_product.active and event.reward_product.storefront and not event.reward_product.cash_price else ("" if event.reward_product_id else event.reward_text)),
         ai_allowed=event.ai_allowed,
         ai_label=event.ai_label,
         track=event.track,
@@ -76,12 +84,15 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
 def submission_out(sub: Submission, liked: bool = False, rank: int | None = None) -> SubmissionOut:
     a = sub.author
     return SubmissionOut(
+        entry_group=sub.entry_group or sub.event.geo,
+        share_count=sub.share_count,
         id=sub.id,
         event_id=sub.event_id,
         event_title=sub.event.title,
         title=sub.title,
         description=sub.description,
         video_url=sub.video_url,
+        cover_url=asset_url(sub.cover_url),
         finder_user_name=sub.finder_user_name,
         feed_id=sub.feed_id,
         feed_token=sub.feed_token,
@@ -121,7 +132,9 @@ def product_out(p: Product) -> ProductOut:
         stock=p.stock,
         featured=p.featured,
         cash_price=p.cash_price,
-        max_deduct_cash=p.max_deduct_cash,
+        max_deduct_cash=deduction_cap(p),
+        storefront=p.storefront,
+        list_price=p.list_price,
     )
 
 

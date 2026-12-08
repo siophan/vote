@@ -32,6 +32,7 @@ def test_products(client):
         "reward_desc": "健康打卡、太极和健步走赛季奖励", "category": "暖心日用", "kind": "goods",
         "price": 680, "image_url": "http://assets.test/static/assets/reward-warm-belt.webp",
         "stock": 999, "featured": True, "cash_price": 0, "max_deduct_cash": 0,
+        "storefront": False, "list_price": 0,
     }
     featured = client.get("/api/v1/products", params={"featured": 1}).json()
     assert len(featured) == 4 and all(p["featured"] for p in featured)

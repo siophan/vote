@@ -49,7 +49,7 @@ App({
           wx.setStorageSync(auth.CHECKIN_DAY_KEY, today)
         } catch (e) {}
         if (this.globalData.user && res.flower_balance !== undefined) this.globalData.user.flower_balance = res.flower_balance
-        if (res.bonus > 0) ui.toast(`今日打卡 +${res.bonus} 朵小红花`)
+        if (res.bonus > 0 && require('./utils/accessibility').read().checkin_notice) ui.toast(`今日打卡 +${res.bonus} 朵小红花`)
       })
       .catch(() => {}) // 打卡失败不打扰用户，下次进入再试
       .then(() => {

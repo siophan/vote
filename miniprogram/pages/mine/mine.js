@@ -1,108 +1,96 @@
 const api = require('../../utils/request')
 const auth = require('../../utils/auth')
-const icons = require('../../utils/icons')
-const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const format = require('../../utils/format')
+const share = require('../../utils/share')
+const access = require('../../utils/accessibility')
+const { logo } = require('../../utils/assets')
 
 Page({
-  data: {
-    loggedIn: false,
-    user: null,
-    balance: '0',
-    percent: 0,
-    enrollments: [],
-    deleting: false,
-    icons: {
-      user: icons.user.olive,
-      film: icons.film.orange,
-      edit: icons.edit.orange,
-      box: icons.box.orange,
-      list: icons.list.orange,
-      chevron: icons.chevron.muted
-    }
-  },
-
+  data: { logo, user: null, center: null, rules: null, scope: 'all', ranks: [], expanded: false,
+    myRank: null, more: false, loadingRank: false, rankError: '', error: '', support: {}, prefs: {} },
   onShow() {
+    require('../../utils/content').showBrand(this)
     ui.syncTab(this, 4)
-    this.load()
-  },
-
-  load() {
-    // 游客：显示登录卡片，不请求个人数据
-    if (!auth.isLoggedIn()) {
-      this.setData({ loggedIn: false, user: null, enrollments: [], balance: '0', percent: 0 })
-      return
+    this.setData({ prefs: access.read() })
+    this.refresh()
+    const intent = getApp().globalData.memberIntent
+    if (intent) {
+      delete getApp().globalData.memberIntent
+      if (intent === 'rules') wx.nextTick(() => this.showRules())
+      else if (intent === 'ranking' && !this.data.expanded) this.toggleRanks()
     }
-    this.setData({ loggedIn: true })
-    Promise.all([api.get('/me'), api.get('/me/enrollments')])
-      .then(([user, enrollments]) => {
-        getApp().globalData.user = user
-        const next = user.next_level_value
-        this.setData({
-          user,
-          enrollments,
-          balance: format.number(user.flower_balance),
-          percent: next ? Math.max(4, Math.min(100, Math.round((user.growth_value / next) * 100))) : 100
-        })
-      })
-      .catch((err) => {
-        // 凭证失效（过期或已注销）时 request 已清掉登录状态，回到游客卡片
-        if (err.statusCode === 401) this.load()
-        else ui.errorToast(err)
-      })
+    access.speak('mine')
+    this.scheduleMidnight()
   },
-
-  login() {
-    auth.ensureLogin().catch(() => {})
+  scheduleMidnight() {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => {
+      getApp().dailyCheckin(); this.refresh(); this.scheduleMidnight()
+    }, 86400000 - (Date.now() + 8 * 3600000) % 86400000 + 200)
   },
-
-  // 作品、资料、订单、账本都要登录后才能看
+  onHide() { clearTimeout(this.timer); access.stop() },
+  onUnload() { clearTimeout(this.timer); access.stop() },
+  onPullDownRefresh() { this.refresh().finally(() => wx.stopPullDownRefresh()) },
+  refresh() {
+    const token = auth.getToken()
+    if (token !== this.token) {
+      this.token = token
+      this.setData({ user: null, center: null, today: null, scope: 'all', expanded: false, balance: '—', likes: '—' })
+    }
+    return Promise.all([this.loadCenter(token), this.loadRanks(false),
+      api.get('/flower-rules').then(r => this.setData({ rules: r.rules })).catch(() => {}),
+      api.get('/support').then(support => this.setData({ support })).catch(() => {})])
+  },
+  async loadCenter(token) {
+    if (!token) return this.setData({ error: '' })
+    try {
+      await getApp().checkinPromise
+      const center = await api.get('/me/center')
+      if (auth.getToken() !== token) return
+      const user = center.profile, next = user.next_level_value
+      auth.setUser(user); access.store(center.accessibility)
+      const likes = user.received_like_count
+      this.setData({ user, center, today: center.today, prefs: center.accessibility, error: '',
+        balance: format.number(user.flower_balance), likes: likes >= 10000 ? +(likes / 10000).toFixed(1) + '万' : format.number(likes),
+        percent: next ? Math.min(100, Math.round(100 * user.growth_value / next)) : 100 })
+    } catch (err) { if (err.statusCode === 401) this.refresh(); else this.setData({ error: err.message }) }
+  },
+  async loadRanks(append) {
+    const seq = this.rankSeq = (this.rankSeq || 0) + 1
+    const { scope, expanded, ranks } = this.data
+    const existing = append ? ranks : []
+    this.setData({ loadingRank: true, rankError: '' })
+    try {
+      const { current } = await api.get('/seasons')
+      const res = current ? await api.get('/center/rankings', { scope, season_id: current.id, offset: existing.length, limit: expanded ? 30 : 3 }) : {items: [], has_more: false, my_rank: null}
+      if (seq !== this.rankSeq) return
+      const ids = new Set(existing.map(x => x.id))
+      this.setData({ ranks: existing.concat(res.items.filter(x => !ids.has(x.id)).map(x => ({
+        ...x, category: x.event_title, likes: format.number(x.like_count) }))),
+        more: res.has_more, myRank: res.my_rank, loadingRank: false })
+    } catch (err) { if (seq === this.rankSeq) this.setData({ ranks: existing, more: false, myRank: null, rankError: err.message, loadingRank: false }) }
+  },
+  async selectRank(e) {
+    const scope = e.currentTarget.dataset.scope
+    if (scope === 'city' && !this.data.user?.city) {
+      try {
+        await auth.ensureLogin()
+        const user = await api.get('/me')
+        if (!user.city) return wx.navigateTo({ url: '/pages/profile/profile' })
+      } catch (e) { return ui.errorToast(e) }
+    }
+    this.setData({ scope, expanded: false, ranks: [], myRank: null })
+    return this.loadRanks(false)
+  },
+  toggleRanks() { this.setData({ expanded: !this.data.expanded }); return this.loadRanks(false) },
+  moreRanks() { if (this.data.more && !this.data.loadingRank) this.loadRanks(true) },
+  showRules() { this.selectComponent('#rules').open() },
   go(e) {
     const url = e.currentTarget.dataset.url
-    auth
-      .ensureLogin()
-      .then(() => wx.navigateTo({ url }))
-      .catch(() => {})
+    auth.ensureLogin().then(() => wx.navigateTo({ url })).catch(ui.errorToast)
   },
-
-  openEvent(e) {
-    wx.navigateTo({ url: `/pages/event-detail/event-detail?id=${e.currentTarget.dataset.id}` })
-  },
-
-  openAgreement(e) {
-    wx.navigateTo({ url: `/pages/agreement/agreement?type=${e.currentTarget.dataset.type}` })
-  },
-
-  logout() {
-    ui.confirm('退出登录', '退出后仍可浏览赛事和作品，报名、投稿、点赞需要重新登录。', '退出登录').then((ok) => {
-      if (!ok) return
-      auth.clearToken()
-      ui.toast('已退出登录')
-      this.load()
-    })
-  },
-
-  deleteAccount() {
-    if (this.data.deleting) return
-    ui.confirm(
-      '注销账号',
-      '注销后，你的头像、昵称、城市等资料会被清除，小红花余额和成长值将作废，且无法恢复。有未完成的订单时不能注销。确定要注销吗？',
-      '确认注销'
-    )
-      .then((ok) => {
-        if (!ok) throw new Error('')
-        this.setData({ deleting: true })
-        return api.request('/me', { method: 'DELETE', auth: true })
-      })
-      .then(() => {
-        this.setData({ deleting: false })
-        auth.clearToken()
-        ui.notice('账号已注销', '感谢你曾经的参与。以后想回来，随时可以重新登录。')
-        this.load()
-      })
-      .catch((err) => {
-        this.setData({ deleting: false })
-        if (err && err.message) ui.errorToast(err)
-      })
-  }
+  login() { auth.ensureLogin().catch(ui.errorToast) },
+  invite() { if (!auth.isLoggedIn()) this.login() },
+  onShareAppMessage() { return { title: '来龄花里，和我一起参赛', path: share.withFrom('/pages/home/home') } }
 })

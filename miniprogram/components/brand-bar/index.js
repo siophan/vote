@@ -1,3 +1,4 @@
+const {content, imageUrl} = require('../../utils/content')
 const assets = require('../../utils/assets')
 
 Component({
@@ -8,8 +9,11 @@ Component({
     navHeight: 44,
     rightGap: 100
   },
+  pageLifetimes: { show() { this.loadBrand() } },
+  methods: { loadBrand() { content('brand').then(brand => this.setData({ brand, logo: imageUrl(brand.logo) })).catch(() => {}) } },
   lifetimes: {
     attached() {
+      this.loadBrand()
       const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
       const statusBar = win.statusBarHeight || 20
       let navHeight = 44

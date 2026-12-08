@@ -55,9 +55,10 @@
     Object.entries(params || {}).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
     });
-    const headers = { "Content-Type": "application/json" };
+    const multipart = body instanceof FormData;
+    const headers = multipart ? {} : { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(url, { method, headers, body: multipart ? body : JSON.stringify(body) });
     const data = await res.json().catch(() => null);
     if (res.status === 401 && !path.startsWith("/admin/auth/")) {
       const msg = (data && data.detail) || "登录已失效，请重新登录";
@@ -174,21 +175,59 @@
   $("#logout").addEventListener("click", () => logout());
   $("#change-password").addEventListener("click", changeOwnPassword);
 
-  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, products: renderProducts, events: renderEvents, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
+  const ops = operationViews({main,api,esc,busy,toast,beijingLocal,beijingIso, canEditProducts:()=>me?.tabs.includes('products')});
+  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, products: renderProducts, services: renderServices, support: renderSupport, events: ops.programme, content: ()=>homeEditor({main,api,busy,toast}), help: ()=>contentEditor({main,api,busy,toast},['faq','user','privacy']), audit: ops.audit, rankings: ops.rankings, selections: ops.selections, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
+
+  const nav = $("#nav");
+  const navToggle = $("#nav-toggle");
+  function setMobileNav(open) {
+    nav.classList.toggle("mobile-open", open);
+    navToggle.setAttribute("aria-expanded", String(open));
+  }
+  navToggle.onclick = () => setMobileNav(!nav.classList.contains("mobile-open"));
+  nav.addEventListener("click", e => {
+    if (e.target.closest("a") && navToggle.offsetWidth) {
+      setMobileNav(false);
+      navToggle.focus();
+    }
+  });
+  nav.addEventListener("keydown", e => {
+    if (e.key === "Escape" && navToggle.offsetWidth) {
+      setMobileNav(false);
+      navToggle.focus();
+    }
+  });
 
   function route() {
-    const tab = location.hash.slice(1) in TABS ? location.hash.slice(1) : "overview";
-    document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+    const requested = location.hash.slice(1);
+    const tab = me.tabs.includes(requested) && Object.hasOwn(TABS,requested) ? requested : me.tabs[0];
+    nav.querySelectorAll("a[data-tab]").forEach(link => {
+      link.hidden = !me.tabs.includes(link.dataset.tab);
+      if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    nav.querySelectorAll(".nav-group").forEach(group => {
+      group.hidden = !group.querySelector("a:not([hidden])");
+      const current = !!group.querySelector('[aria-current="page"]');
+      group.classList.toggle("current", current);
+      group.open = current;
+      const badge = group.querySelector(".group-count");
+      if (badge) badge.hidden = !group.querySelector(`a:not([hidden]) [data-count="${badge.dataset.count}"]`);
+    });
+    setMobileNav(false);
     const dlg = $("#dialog");
     if (dlg.open) dlg.close();
     main.innerHTML = "";
-    TABS[tab]();
+    busy(null,null,()=>TABS[tab]());
     refreshCounts();
   }
 
   async function refreshCounts() {
+    if(!me?.tabs.includes('overview')) return;
+    const account = me;
     try {
       const s = await api("/admin/stats");
+      if (me !== account) return null;
       document.querySelectorAll("[data-count]").forEach((el) => {
         const n = s[el.dataset.count];
         el.textContent = n ? String(n) : "";
@@ -204,6 +243,7 @@
 
   function enter(account) {
     setMe(account);
+    nav.querySelectorAll("[data-count]").forEach(el => { el.textContent = ""; });
     $("#login").hidden = true;
     $("#shell").hidden = false;
     route();
@@ -214,7 +254,7 @@
   // ---------- overview ----------
 
   async function renderOverview() {
-    main.innerHTML = `<div class="page-head"><div><h1>概览</h1><p class="hint">“今日”按北京时间 0 点起算</p></div>
+    main.innerHTML = `<div class="page-head"><div><h1>工作台</h1><p class="hint">“今日”按北京时间 0 点起算</p></div>
       <button class="btn small" id="reload">刷新</button></div><div class="stats" id="stats"></div>`;
     const box = $("#stats");
     const load = async () => {
@@ -286,7 +326,7 @@
   }
 
   function feedFields(s) {
-    return `<label>视频 token <span class="hint">（必填，作品页内播放）</span>
+    return `<label>作品独立封面<input name="cover_url" maxlength="500" value="${esc(s.cover_url || "")}" placeholder="图片链接或素材文件名"></label><label>视频 token <span class="hint">（必填，作品页内播放）</span>
         <input name="feed_token" value="${esc(s.feed_token || "")}" placeholder="手机打开该视频 →「在小程序中引用该视频」复制，带不带 token/ 前缀都行"></label>
 `;
   }
@@ -294,7 +334,7 @@
   /** Client-side mirror of the server rule, so operators get told before the round trip. */
   function readFeed(form) {
     const v = (n) => form.elements[n].value.trim();
-    const body = { feed_token: v("feed_token") };
+    const body = { feed_token: v("feed_token"), cover_url: v("cover_url") };
     return { body, ok: !!body.feed_token, missing: "feed_token" };
   }
 
@@ -350,6 +390,7 @@
       <div class="chips">${REJECT_REASONS.map((r) => `<button type="button" class="chip">${esc(r)}</button>`).join("")}</div>
       <p class="error" hidden></p>`;
     const err = form.querySelector(".error");
+    if (form.elements.cover_url) imagePicker(form.elements.cover_url, "submissions", api);
     form.querySelector(".chips").addEventListener("click", (e) => {
       if (e.target.classList.contains("chip")) form.reason.value = e.target.textContent;
     });
@@ -384,6 +425,7 @@
     form.className = "review";
     form.innerHTML = `${feedFields(s)}<div class="actions"><button class="btn primary">保存</button><button class="btn ghost" type="button" data-cancel>取消</button></div><p class="error" hidden></p>`;
     const err = form.querySelector(".error");
+    imagePicker(form.elements.cover_url, "submissions", api);
     form.querySelector("[data-cancel]").addEventListener("click", () => loadSubmissions());
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -575,11 +617,141 @@
 
   // ---------- products ----------
 
-  const prodState = { q: "", page: 1 };
+  const prodState = { q: "", mode: "", page: 1 };
+  const PRODUCT_CATEGORIES = {
+    flower: ["好物兑换", "暖心日用", "食养好物", "公益专区"],
+    cash: ["精选好物", "日用百货", "药膳养生", "适老用品", "节气礼盒"],
+  };
+  let productRequest = 0;
   const KIND_TEXT = { goods: "实物", charity: "公益" };
 
   function prodType(p) {
     return p.cash_price > 0 ? "现金" : p.kind === "charity" ? "公益" : "花兑";
+  }
+
+  const SERVICE_KINDS = { kit: "料包", course: "课程", recipe: "署名菜谱", trip: "旅游线路", live: "直播" };
+
+  async function renderSupport() {
+    main.innerHTML = '<div class="page-head"><h1>客服与社群</h1><a class="btn" href="#help">管理常见问答</a></div><form id="support-config" class="panel"></form>';
+    const f = $("#support-config");
+    const fields = [["email","客服邮箱"],["wechat","客服微信号"],["contact_qr","客服二维码"],["group_qr","社群二维码"],
+      ["group_name","群名称"],["group_size","群人数"],["hours","服务时段"],["response","回复时效说明"],["phone","客服电话"]];
+    try {
+      const cfg = await api("/admin/support");
+      if (!live(f)) return;
+      f.innerHTML = fields.map(([k,label]) => `<label>${label}<input name="${k}" value="${esc(cfg[k])}" ${k === "group_size" ? 'type="number" min="0"' : ''}></label>`).join("") +
+        `<label><input name="online" type="checkbox" ${cfg.online ? "checked" : ""}> 客服在线</label><p class="error" hidden></p><button class="btn primary">保存</button>`;
+      const email = f.elements.email;
+      email.inputMode = "email";
+      email.maxLength = 160;
+      email.placeholder = "留空沿用当前邮箱";
+      const note = document.createElement("small");
+      note.id = "support-email-note";
+      email.after(note);
+      email.setAttribute("aria-describedby", note.id);
+      function checkEmail() {
+        const value = email.value.trim();
+        const invalid = value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
+        const message = invalid ? "请输入完整邮箱，例如 kefu@example.com，或留空沿用当前邮箱。" : "";
+        email.setCustomValidity(message);
+        email.setAttribute("aria-invalid", String(Boolean(invalid)));
+        note.className = invalid ? "field-err" : "hint";
+        note.textContent = message || "只更新二维码时，邮箱可留空。";
+        return !invalid;
+      }
+      checkEmail();
+      email.oninput = checkEmail;
+      for (const key of ["contact_qr","group_qr"]) imagePicker(f.elements[key], "support", api);
+      f.onsubmit = e => {
+        e.preventDefault();
+        if (!checkEmail()) { email.reportValidity(); return; }
+        const data = Object.fromEntries(fields.map(([k]) => [k,f.elements[k].value.trim()]));
+        data.group_size = data.group_size === "" ? null : Number(data.group_size);
+        data.online = f.elements.online.checked;
+        submitForm(e.submitter, f, async () => {
+          const saved = await api("/admin/support", { method: "PUT", body: data });
+          if (email.value.trim() === data.email) email.value = saved.email;
+          toast("已保存客服信息");
+        });
+      };
+    } catch (err) { if (live(f)) f.textContent = err.message; }
+  }
+
+  async function renderServices() {
+    main.innerHTML = '<div class="page-head"><h1>线上服务</h1><button class="btn primary" id="service-new" disabled>新增服务</button></div><label>服务类型<select id="service-filter"><option value="">全部</option></select></label><div id="services-list"></div>';
+    const list = $("#services-list");
+    try {
+      const [rows,links] = await Promise.all([api('/admin/services'),api('/admin/service-options')]);
+      if (!live(list)) return;
+      $("#service-new").disabled=false;
+      $("#service-new").onclick=()=>editService(null,links);
+      list.innerHTML = '<table><thead><tr><th>类型</th><th>名称</th><th>展示</th><th>操作</th></tr></thead><tbody>' +
+        rows.map((r,i) => `<tr data-kind="${esc(r.kind)}"><td>${esc(SERVICE_KINDS[r.kind])}</td><td>${esc(r.title)}</td><td>${r.active ? "已发布" : "已下架"}${r.kind==="live" && !r.content.room_appid?" · 未配置直播间":""}</td><td><button class="btn small" data-edit="${i}">编辑</button> ${["course","trip","live"].includes(r.kind) ? '<button class="btn small" data-book="'+i+'">报名记录</button>' : ''}</td></tr>`).join("") + '</tbody></table>';
+      const category=$("#service-filter");
+      for(const [id,n] of Object.entries(SERVICE_KINDS)) category.add(new Option(n,id));
+      category.onchange=()=>list.querySelectorAll("tr[data-kind]").forEach(tr=>tr.hidden=Boolean(category.value && tr.dataset.kind!==category.value));
+      list.onclick = async e => {
+        if (e.target.dataset.edit !== undefined) return editService(rows[Number(e.target.dataset.edit)],links);
+        if (e.target.dataset.book === undefined) return;
+        const item = rows[Number(e.target.dataset.book)];
+        try {
+          const bookings = await api("/admin/services/" + item.id + "/bookings");
+          if (!live(list)) return;
+          const dlg = $("#dialog");
+          dlg.innerHTML = `<form method="dialog"><h2>${esc(item.title)} · 报名记录</h2>${bookings.map(b => '<p>' + esc(b.nickname) + '（ID ' + b.user_id + '） · ' + b.party_size + ' 人 · ' + esc(fmtTime(b.created_at)) + '</p>').join("") || '<p>暂无报名记录</p>'}<button class="btn">关闭</button></form>`;
+          dlg.showModal();
+        } catch (err) { toast(err.message,true); }
+      };
+    } catch (err) { if (live(list)) list.textContent = err.message; }
+  }
+
+  function editService(item,links) {
+    const dlg = $("#dialog"), c = item?.content || {};
+    const fields = [
+      ["image","服务封面"],["summary","简介或菜谱署名说明"],["badge","卡片标签"],
+      ["body","课程内容、行程或菜谱步骤"],["tags","线路标签（用 / 分隔）","trip"],
+      ["capacity","团期人数上限（留空不限）","trip"],["home_order","首页直播卡排序（可选）","live"],["price_cents","线路单价（分）","trip"],["offer","线路优惠说明","trip"],
+      ["topic","直播主题","live"],["viewers","平台提供的观看人数","live"],
+      ["room_appid","直播小程序 AppID","live"],["room_path","直播间页面路径","live"],
+      ["starts_at","开始时间（含时区，如 2026-12-12T14:00:00+08:00）"],
+      ["ends_at","结束时间（含时区）"]
+    ];
+    dlg.innerHTML = `<form><h2>${item ? "编辑" : "新增"}线上服务</h2>
+      <label>类型<select name="kind" ${item ? "disabled" : ""}>${Object.entries(SERVICE_KINDS).map(([k,v])=>'<option value="'+k+'" '+(item?.kind === k ? "selected" : "")+'>'+v+'</option>').join("")}</select></label>
+      <label>名称<input name="title" required maxlength="100" value="${esc(item?.title)}"></label>
+      ${fields.map(([k,label,kind]) => `<label ${kind ? 'data-kind="'+kind+'"' : ""}>${label}${k === "body" ? '<textarea name="body">'+esc(c.body)+'</textarea>' : '<input name="'+k+'" value="'+esc(k === "tags" ? (c.tags || []).join(" / ") : c[k])+'">'}</label>`).join("")}
+      <label data-kind="kit">关联商城规格<select name="product_id"><option value="">请选择</option>${links.products.map(p=>`<option value="${p.id}" ${item?.product_id===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+      <label data-kind="recipe">菜谱原作<select name="submission_id"><option value="">独立菜谱</option>${links.works.map(w=>`<option value="${w.id}" ${item?.submission_id===w.id?"selected":""}>${esc(w.title)} · ${esc(w.nickname)}</option>`).join("")}</select></label>
+      <label>状态<select name="state"></select></label>
+      <label>排序<input name="sort_order" type="number" required value="${item?.sort_order || 0}"></label>
+      <label><input type="checkbox" name="active" ${!item || item.active ? "checked" : ""}> 发布</label>
+      <p class="error" hidden></p><div class="foot"><button type="button" class="btn">取消</button><button class="btn primary">保存</button></div></form>`;
+    const f = dlg.querySelector("form");
+    function sync() {
+      f.querySelectorAll("[data-kind]").forEach(el => el.hidden = el.dataset.kind !== f.kind.value);
+      const states = f.kind.value === "live" ? [["upcoming","预告"],["live","直播中"],["ended","已结束"]] : [["open","开放"],["ended","已结束"]];
+      f.state.replaceChildren(...states.map(([k,v]) => new Option(v,k,false,k === c.state)));
+    }
+    imagePicker(f.elements.image, "services", api);
+    sync(); f.kind.onchange = sync;
+    f.querySelector('.foot [type="button"]').onclick = () => dlg.close();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const content = { state: f.state.value };
+      for (const [k,,kind] of fields) {
+        if (kind && kind !== f.kind.value) continue;
+        const val = f.elements[k].value.trim();
+        if (val) content[k] = k === "tags" ? val.split("/").map(s => s.trim()).filter(Boolean) : val;
+      }
+      const payload = { kind: f.kind.value, title: f.elements.title.value.trim(), content, sort_order: Number(f.sort_order.value),
+        active: f.active.checked, product_id: f.kind.value === "kit" ? Number(f.product_id.value) || null : null,
+        submission_id: f.kind.value === "recipe" ? Number(f.submission_id.value) || null : null };
+      await busy(e.submitter, f.querySelector(".error"), async () => {
+        await api("/admin/services" + (item ? "/" + item.id : ""), { method: item ? "PUT" : "POST", body: payload });
+        dlg.close(); renderServices();
+      });
+    };
+    dlg.showModal();
   }
 
   function prodPrice(p) {
@@ -591,12 +763,15 @@
       <button class="btn primary small" id="prod-new" type="button">新建商品</button></div>
       <form class="toolbar" id="rate-bar">抵扣汇率：每 1 元 <input name="rate" type="number" min="1" max="10000" step="1" style="width:100px" required> 朵
         <button class="btn small">保存</button></form>
-      <form class="toolbar" id="prod-bar"><input type="search" name="q" placeholder="搜索商品名称" value="${esc(prodState.q)}"><button class="btn small">搜索</button></form>
+      <form class="toolbar" id="prod-bar"><input type="search" name="q" placeholder="搜索商品名称" value="${esc(prodState.q)}">
+        <select name="mode" aria-label="计价方式"><option value="">全部商品</option><option value="flower">积分兑换</option><option value="cash">现金商品</option></select><button class="btn small">筛选</button></form>
       <div class="table-wrap"><table><thead><tr><th>ID</th><th>图片</th><th>名称</th><th>分类</th><th>类型</th><th>价格</th><th class="num">库存</th><th>上架</th><th>精选</th><th></th></tr></thead>
       <tbody id="prod-body"></tbody></table></div><div id="prod-pager"></div>`;
     $("#prod-new").addEventListener("click", () => editProduct(null));
     const bar = $("#prod-bar");
-    bar.addEventListener("submit", (e) => { e.preventDefault(); prodState.q = bar.q.value.trim(); prodState.page = 1; loadProducts(); });
+    bar.mode.value = prodState.mode;
+    bar.mode.addEventListener("change", () => bar.requestSubmit());
+    bar.addEventListener("submit", (e) => { e.preventDefault(); Object.assign(prodState, { q: bar.q.value.trim(), mode: bar.mode.value, page: 1 }); loadProducts(); });
     const rateForm = $("#rate-bar");
     rateForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -613,8 +788,9 @@
     const body = $("#prod-body");
     const pagerEl = $("#prod-pager");
     if (!body) return;
-    const data = await busy(null, null, () => api("/admin/products", { params: { q: prodState.q, page: prodState.page, page_size: PAGE_SIZE } }));
-    if (!data || !live(body)) return;
+    const request = ++productRequest;
+    const data = await busy(null, null, () => api("/admin/products", { params: { ...prodState, page_size: PAGE_SIZE } }));
+    if (!data || !live(body) || request !== productRequest) return;
     if (!data.items.length && prodState.page > 1) { prodState.page -= 1; loadProducts(); return; }
     body.innerHTML = data.items.length ? "" : `<tr><td colspan="10" class="empty">没有商品</td></tr>`;
     data.items.forEach((p) => {
@@ -647,34 +823,68 @@
   function editProduct(p) {
     const dlg = $("#dialog");
     const isNew = !p;
-    const mode0 = p && p.cash_price > 0 ? "cash" : "flower";
+    const mode0 = p ? (p.cash_price > 0 ? "cash" : "flower") : (prodState.mode || "flower");
     const fenText = (n) => (n / 100).toFixed(2);
     dlg.innerHTML = `<form method="dialog">
       <h2>${isNew ? "新建商品" : `编辑商品 · ${esc(p.name)}`}</h2>
       <label>名称<input name="name" maxlength="100" required value="${esc(p?.name)}"></label>
       <label>副标题<input name="subtitle" maxlength="200" value="${esc(p?.subtitle)}"></label>
-      <div class="grid2"><label>分类<input name="category" maxlength="40" value="${esc(p?.category)}"></label>
-        <label>奖励说明<input name="reward_desc" maxlength="200" value="${esc(p?.reward_desc)}"></label></div>
-      <label>图片（完整 URL，或图片目录下的文件名）<input name="image" maxlength="500" value="${esc(p?.image)}"></label>
       <div><span class="hint">计价方式</span><div class="actions">
         <label class="check"><input type="radio" name="mode" value="flower" ${mode0 === "flower" ? "checked" : ""}> 小红花</label>
         <label class="check"><input type="radio" name="mode" value="cash" ${mode0 === "cash" ? "checked" : ""}> 现金</label></div></div>
+      <div class="grid2"><label>商品分类<select name="category"></select></label>
+        <label>奖励说明<input name="reward_desc" maxlength="200" value="${esc(p?.reward_desc)}"></label></div>
+      <label>商品主图<input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+        <small class="hint">支持 JPG、PNG、WebP，最大 8 MB</small></label>
+      <img class="product-preview" alt="主图预览" hidden>
+      <details><summary>使用图片网址或文件名</summary><label>图片地址<input name="image" maxlength="500" value="${esc(p?.image)}"></label></details>
       <div class="grid2" data-mode="flower">
         <label>价格（朵）<input name="price" type="number" min="1" step="1" value="${p && p.price > 0 ? p.price : ""}"></label>
         <label>类型<select name="kind">${Object.entries(KIND_TEXT).map(([k, t]) => `<option value="${k}" ${p?.kind === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
       <div class="grid2" data-mode="cash">
         <label>现金价（元）<input name="cash_price" inputmode="decimal" placeholder="如 39.90" value="${p && p.cash_price > 0 ? fenText(p.cash_price) : ""}"></label>
         <label>最多抵扣（元）<input name="max_deduct_cash" inputmode="decimal" placeholder="如 15.00，须小于现金价" value="${p && p.cash_price > 0 ? fenText(p.max_deduct_cash) : ""}"></label></div>
+      <label>参考价 / 划线价（元，可选）<input name="list_price" inputmode="decimal" value="${p?.list_price ? fenText(p.list_price) : ""}"></label>
       <div class="grid2"><label>库存<input name="stock" type="number" min="0" step="1" required value="${p ? p.stock : 999}"></label>
         <label>排序（小的在前）<input name="sort_order" type="number" step="1" required value="${p ? p.sort_order : 0}"></label></div>
       <div class="actions"><label class="check"><input type="checkbox" name="active" ${!p || p.active ? "checked" : ""}> 上架</label>
-        <label class="check"><input type="checkbox" name="featured" ${p?.featured ? "checked" : ""}> 精选</label></div>
+        <label class="check"><input type="checkbox" name="featured" ${p?.featured ? "checked" : ""}> 精选</label>
+        <label class="check"><input type="checkbox" name="storefront" ${p?.storefront ? "checked" : ""}> 龄花优选商城展示（现金商品标为源头直供）</label></div>
       <p class="error" hidden></p>
       <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn primary" value="save">保存</button></div>
     </form>`;
     const form = dlg.querySelector("form");
+    const preview = form.querySelector(".product-preview");
+    let objectURL;
+    function updatePreview() {
+      if (objectURL) URL.revokeObjectURL(objectURL);
+      const file = form.photo.files[0];
+      objectURL = file ? URL.createObjectURL(file) : "";
+      const value = form.image.value.trim();
+      const src = objectURL || (p && value === p.image ? safeUrl(p.image_url) : safeUrl(value));
+      preview.hidden = !src;
+      if (src) preview.src = src;
+      else preview.removeAttribute("src");
+    }
+    form.photo.addEventListener("change", () => {
+      if (form.photo.files[0]?.size > 8 * 1024 * 1024) {
+        form.photo.value = "";
+        toast("主图不能超过 8 MB", true);
+      }
+      updatePreview();
+    });
+    form.image.addEventListener("input", () => { form.photo.value = ""; updatePreview(); });
+    dlg.addEventListener("close", () => { if (objectURL) URL.revokeObjectURL(objectURL); }, { once: true });
+    updatePreview();
+    const remembered = p ? { [mode0]: p.category } : {};
+    let previousMode;
     const sync = () => {
       const mode = form.mode.value;
+      if (previousMode) remembered[previousMode] = form.category.value;
+      const category = remembered[mode] ?? PRODUCT_CATEGORIES[mode][0];
+      const options = [...new Set([...PRODUCT_CATEGORIES[mode], category])];
+      form.category.replaceChildren(...options.map(c => new Option(c || "未分类", c, false, c === category)));
+      previousMode = mode;
       form.querySelectorAll("[data-mode]").forEach((el) => { el.hidden = el.dataset.mode !== mode; });
     };
     form.querySelectorAll("[name=mode]").forEach((r) => r.addEventListener("change", sync));
@@ -688,7 +898,7 @@
         name: form.name.value.trim(), subtitle: form.subtitle.value.trim(), category: form.category.value.trim(),
         reward_desc: form.reward_desc.value.trim(), image: form.image.value.trim(),
         stock: Number(form.stock.value), sort_order: Number(form.sort_order.value),
-        active: form.active.checked, featured: form.featured.checked,
+        active: form.active.checked, featured: form.featured.checked, storefront: form.storefront.checked,
       };
       if (!body.name) return fail("请填写名称");
       if (!Number.isInteger(body.stock) || body.stock < 0) return fail("库存需为不小于 0 的整数");
@@ -699,122 +909,27 @@
         if (!(cash > 0)) return fail("请填写大于 0 的现金价（元，最多两位小数）");
         if (Number.isNaN(cap)) return fail("最多抵扣需为金额（元，最多两位小数）");
         if (cap >= cash) return fail("抵扣上限必须小于现金价");
-        Object.assign(body, { kind: "goods", price: 0, cash_price: cash, max_deduct_cash: cap });
+        if (body.storefront && cap > Math.floor(cash / 5)) return fail("龄花优选的抵扣上限不能超过售价的 20%");
+        const original = form.list_price.value.trim() ? toFen(form.list_price.value) : 0;
+        if (!Number.isFinite(original) || (original !== 0 && original <= cash)) return fail("划线价须高于现金售价");
+        Object.assign(body, { kind: "goods", price: 0, cash_price: cash, max_deduct_cash: cap, list_price: original });
       } else {
         const price = Number(form.price.value);
         if (!Number.isInteger(price) || price < 1) return fail("请填写大于 0 的整数价格（朵）");
-        Object.assign(body, { kind: form.kind.value, price, cash_price: 0, max_deduct_cash: 0 });
+        Object.assign(body, { kind: form.kind.value, price, cash_price: 0, max_deduct_cash: 0, list_price: form.list_price.value.trim() ? toFen(form.list_price.value) : 0 });
       }
-      const res = await busy(e.submitter, err, () => (isNew
-        ? api("/admin/products", { method: "POST", body })
-        : api(`/admin/products/${p.id}`, { method: "PATCH", body })));
+      const file = form.photo.files[0];
+      const res = await busy(e.submitter, err, async () => {
+        if (file) {
+          const upload = new FormData();
+          upload.append("file", file);
+          body.image = (await api("/admin/products/image", { method: "POST", body: upload })).image;
+          if (!dlg.open || !live(form)) return;
+        }
+        return isNew ? api("/admin/products", { method: "POST", body })
+          : api(`/admin/products/${p.id}`, { method: "PATCH", body });
+      });
       if (res) { dlg.close(); toast("已保存"); loadProducts(); }
-    });
-    dlg.showModal();
-  }
-
-  // ---------- events ----------
-
-  const evState = { q: "", category: "", featured: false, page: 1 };
-  let categories = null;
-
-  async function renderEvents() {
-    main.innerHTML = `<div class="page-head"><div><h1>赛事运营</h1><p class="hint">精选赛事出现在小程序首页瀑布流；封面可填完整 URL，或图片目录下的文件名。</p></div></div>
-      <form class="toolbar" id="ev-bar">
-        <input type="search" name="q" placeholder="搜索赛事名称" value="${esc(evState.q)}">
-        <select name="category"><option value="">全部分类</option></select>
-        <label class="check"><input type="checkbox" name="featured" ${evState.featured ? "checked" : ""}> 只看精选</label>
-        <button class="btn small">筛选</button>
-      </form>
-      <div class="table-wrap"><table><thead><tr><th>ID</th><th>封面</th><th>赛事</th><th>分类</th><th class="num">热度</th><th class="num">参与</th><th class="num">点赞</th><th>精选</th><th></th></tr></thead>
-      <tbody id="ev-body"></tbody></table></div><div id="ev-pager"></div>`;
-    const bar = $("#ev-bar");
-    bar.addEventListener("submit", (e) => {
-      e.preventDefault();
-      Object.assign(evState, { q: bar.q.value.trim(), category: bar.category.value, featured: bar.featured.checked, page: 1 });
-      loadEvents();
-    });
-    bar.featured.addEventListener("change", () => bar.requestSubmit());
-    bar.category.addEventListener("change", () => bar.requestSubmit());
-    loadEvents();
-    if (!categories) categories = await api("/categories").catch(() => []);
-    bar.category.insertAdjacentHTML("beforeend", categories.map((c) => `<option ${c.name === evState.category ? "selected" : ""}>${esc(c.name)}</option>`).join(""));
-  }
-
-  async function loadEvents() {
-    const body = $("#ev-body");
-    const pagerEl = $("#ev-pager");
-    if (!body) return;
-    const data = await busy(null, null, () => api("/admin/events", { params: { q: evState.q, category: evState.category, featured: evState.featured || "", page: evState.page, page_size: PAGE_SIZE } }));
-    if (!data || !live(body)) return;
-    body.innerHTML = data.items.length ? "" : `<tr><td colspan="9" class="empty">没有匹配的赛事</td></tr>`;
-    data.items.forEach((ev) => {
-      const tr = document.createElement("tr");
-      const cover = safeUrl(ev.cover_url);
-      tr.innerHTML = `<td>${ev.id}</td><td>${cover ? `<img class="thumb" src="${esc(cover)}" alt="" loading="lazy">` : `<span class="thumb"></span>`}</td>
-        <td><b>${esc(ev.emoji)} ${esc(ev.title)}</b><div class="meta">${esc(ev.geo)} · ${esc(ev.status_text)}</div></td>
-        <td>${esc(ev.category)}</td><td class="num">${ev.heat}</td><td class="num">${ev.participant_count}</td><td class="num">${ev.like_count}</td>
-        <td><label class="check"><input type="checkbox" data-featured ${ev.featured ? "checked" : ""}></label></td>
-        <td><button class="btn small" data-edit>编辑</button></td>`;
-      tr.querySelector("[data-featured]").addEventListener("change", async (e) => {
-        const box = e.target;
-        box.disabled = true;
-        try {
-          await api(`/admin/events/${ev.id}`, { method: "PATCH", body: { featured: box.checked } });
-          ev.featured = box.checked;
-          toast(box.checked ? "已设为精选" : "已取消精选");
-        } catch (err) {
-          box.checked = ev.featured;
-          toast(err.message, true);
-        } finally { box.disabled = false; }
-      });
-      tr.querySelector("[data-edit]").addEventListener("click", () => editEvent(ev));
-      body.append(tr);
-    });
-    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(evState.page, data.total, (p) => { evState.page = p; loadEvents(); }) : "");
-  }
-
-  const EVENT_FIELDS = [
-    ["heat", "热度", "number"], ["participant_count", "参与人数", "number"], ["like_count", "点赞数（展示）", "number"],
-    ["reward_text", "奖励说明", "text", 100], ["track", "赛道", "text", 100], ["video_status", "视频状态文案", "text", 40],
-    ["ai_label", "AI 标签", "text", 40], ["cover_url", "封面", "text", 500],
-  ];
-
-  function editEvent(ev) {
-    const dlg = $("#dialog");
-    dlg.innerHTML = `<form method="dialog">
-      <h2>编辑赛事 · ${esc(ev.title)}</h2>
-      <div class="grid2">${EVENT_FIELDS.map(([k, label, type, max]) => `<label ${["reward_text", "track", "cover_url"].includes(k) ? 'style="grid-column:1/-1"' : ""}>${label}
-        <input name="${k}" type="${type}" ${type === "number" ? 'min="0" step="1" required' : `maxlength="${max}"`} value="${esc(ev[k])}"></label>`).join("")}</div>
-      <div class="vote-end">
-        <label>点赞截止时间（北京时间）<input name="voting_ends_at" type="datetime-local" step="60" value="${ev.voting_ends_at ? beijingLocal(ev.voting_ends_at) : ""}"></label>
-        <label class="check"><input type="checkbox" name="clear_voting"> 清除截止时间（重新开放点赞）</label>
-        <p class="hint">这个时间之后不能再点赞；留空表示一直开放。已设的截止时间会显示在输入框里，不改动就不会提交。</p>
-      </div>
-      <div class="actions"><label class="check"><input type="checkbox" name="ai_allowed" ${ev.ai_allowed ? "checked" : ""}> 允许 AI 辅助</label>
-        <label class="check"><input type="checkbox" name="featured" ${ev.featured ? "checked" : ""}> 首页精选</label></div>
-      <p class="error" hidden></p>
-      <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn primary" value="save">保存</button></div>
-    </form>`;
-    const form = dlg.querySelector("form");
-    form.clear_voting.addEventListener("change", () => { form.voting_ends_at.disabled = form.clear_voting.checked; });
-    form.addEventListener("submit", async (e) => {
-      if (e.submitter?.value !== "save") return;
-      e.preventDefault();
-      const changes = {};
-      EVENT_FIELDS.forEach(([k, , type]) => {
-        const raw = form.elements[k].value.trim();
-        const val = type === "number" ? Number(raw) : raw;
-        if (String(val) !== String(ev[k] ?? "")) changes[k] = val;
-      });
-      ["ai_allowed", "featured"].forEach((k) => { if (form.elements[k].checked !== ev[k]) changes[k] = form.elements[k].checked; });
-      const voteInit = ev.voting_ends_at ? beijingLocal(ev.voting_ends_at) : "";
-      const voteNow = form.voting_ends_at.value;
-      if (form.clear_voting.checked) { if (ev.voting_ends_at) changes.voting_ends_at = null; }
-      else if (voteNow !== voteInit) changes.voting_ends_at = voteNow ? beijingIso(voteNow) : null;
-      if (!Object.keys(changes).length) { dlg.close(); return; }
-      const res = await submitForm(e.submitter, form, () => api(`/admin/events/${ev.id}`, { method: "PATCH", body: changes }));
-      if (res) { dlg.close(); toast("已保存"); loadEvents(); }
     });
     dlg.showModal();
   }
@@ -869,15 +984,17 @@
       if (!live(panel)) return;
       if (!user) { panel.innerHTML = ""; return; }
     }
-    const ledger = await busy(null, null, () => api(`/admin/users/${uid}/ledger`, { params: { page: userState.ledgerPage, page_size: PAGE_SIZE } }));
-    if (!ledger || !live(panel)) return;
+    const result=await busy(null,null,()=>Promise.all([api(`/admin/users/${uid}/ledger`, { params:{page:userState.ledgerPage,page_size:PAGE_SIZE}}),api(`/admin/users/${uid}/progress`)]));
+    if(!result || !live(panel) || userState.selected!==uid)return;
+    const [ledger,progress]=result;
     panel.innerHTML = `<article class="card">
-      <h2>${esc(user.nickname)} <span class="hint">ID ${user.id}</span></h2>
+      <h2>${esc(user.nickname)} <span class="hint">ID ${user.id}</span> <button class="btn small" id="edit-member">编辑资料</button></h2>
       <div class="meta"><span>openid：${esc(user.openid)}</span><span>${esc(user.level_name)}</span><span>${esc([user.city, user.district, user.community].filter(Boolean).join(" "))}</span></div>
       <p style="margin:12px 0 0">当前余额 <b style="font-size:22px;color:var(--olive-dark)">${ledger.balance}</b> 朵
         <span class="badge ${ledger.debt ? "locked" : "active"}" style="margin-left:8px">欠款 ${ledger.debt} 朵</span>
         <span class="badge ${user.frozen ? "disabled" : "active"}">${user.frozen ? "已冻结" : "正常"}</span></p>
       ${user.frozen && user.frozen_reason ? `<p class="hint" style="margin:4px 0 0">冻结原因：${esc(user.frozen_reason)}</p>` : ""}
+      <p>今日打卡 ${progress.today.checked_in?"已完成":"待完成"} · 投稿奖励 ${progress.today.uploads_rewarded}/${progress.today.upload_limit} · 点赞所得 ${progress.today.liker_flowers}/${progress.today.liker_cap} 朵</p><p>邀请伙伴 ${progress.invites.rewarded} 人已奖励，${progress.invites.pending} 人待达标</p>
       <form class="adjust" id="adjust">
         <label>增减数量<input name="delta" type="number" step="1" required placeholder="如 50 或 -20"></label>
         <label>备注（必填，用户可见）<input name="note" maxlength="200" required placeholder="如：线下活动补发"></label>
@@ -886,11 +1003,14 @@
       <div id="u-risk"></div>
       <h2 style="margin-top:16px">小红花账本</h2>
       <div id="ledger">${ledger.items.map((l) => `<div class="ledger-row"><div>${esc(l.reason_text)}${l.note ? `<div class="hint" style="margin:0">${esc(l.note)}</div>` : ""}
-        <div class="hint" style="margin:0">${fmtTime(l.created_at)}</div></div>
+        <div class="hint" style="margin:0">${fmtTime(l.created_at)}${l.rule_version_id?' · 规则版本 '+l.rule_version_id:''}${l.ref_type?' · '+esc(l.ref_type)+' '+esc(l.ref_id):''}</div></div>
         <div style="text-align:right"><span class="${l.delta > 0 ? "plus" : "minus"}">${l.delta > 0 ? "+" : ""}${l.delta}</span><div class="hint" style="margin:0">余 ${l.balance_after}</div></div></div>`).join("") || `<p class="empty">暂无记录</p>`}</div>
       <div id="ledger-pager"></div>
       <h2 style="margin-top:16px">邀请记录（TA 邀请的人）</h2><div id="u-inv"></div></article>`;
     const refresh = (u) => { loadUserPanel(uid, u || user); loadUsers(); };
+    $("#edit-member").onclick=()=>ops.edit("会员资料",[
+      ops.word("nickname","昵称"), ops.word("city","城市"),ops.word("district","区县"),ops.word("community","社区")
+    ],user,async body=>{const updated=await api(`/admin/users/${uid}/profile`,{method:"PATCH",body});refresh(updated);});
     $("#u-risk").append(userRiskControls(user, ledger.debt, refresh));
     loadInvitations(uid, $("#u-inv"));
     if (ledger.total > PAGE_SIZE) {
@@ -1120,10 +1240,11 @@
   const rulesState = { page: 1 };
 
   async function renderRules() {
-    main.innerHTML = `<div class="page-head"><div><h1>积分规则</h1>
+    main.innerHTML = `<div class="page-head"><div><h1>积分规则</h1><button class="btn small" id="levels-config">等级成长</button>
       <p class="hint">每次保存生成一个新版本，之后发放的奖励按新参数，流水会记下当时的版本号。某项设为 0 相当于关掉这项奖励。</p></div></div>
       <article class="card" id="rules-card"><p class="empty">加载中…</p></article>
       <h2 style="margin:22px 0 10px">历史版本</h2><div class="list" id="rules-versions"></div><div id="rules-pager"></div>`;
+    $("#levels-config").onclick=()=>busy(null,null,()=>contentEditor({main,api,busy,toast},["levels"]));
     const cur = await busy(null, null, () => api("/admin/flower-rules"));
     if (!cur || !live($("#rules-card"))) return;
     renderRulesForm(cur);
@@ -1253,10 +1374,16 @@
     });
   }
 
+  const roles = {editor:"赛事与内容",reviewer:"审核与风控",commerce:"商品与订单",service:"线上服务",members:"会员与积分",support:"客服与帮助",admin:"管理员"};
+  function roleForm(a) {
+    ops.edit("调整岗位",[ops.word("role","岗位","text",Object.entries(roles))],a,async data=>{
+      await api("/admin/accounts/"+a.id,{method:"PATCH",body:data}); await loadAccounts();
+    });
+  }
   function renderAccounts() {
-    main.innerHTML = `<div class="page-head"><div><h1>后台账号</h1><p class="hint">所有账号权限相同。停用或重置密码后，对方已登录的会话立即失效；密码连续输错 5 次锁定 15 分钟，重置密码可立即解锁。</p></div>
+    main.innerHTML = `<div class="page-head"><div><h1>后台账号</h1><p class="hint">按岗位分配菜单与操作权限。停用或重置密码后，对方已登录的会话立即失效；密码连续输错 5 次锁定 15 分钟，重置密码可立即解锁。</p></div>
       <button class="btn primary small" id="acc-new">新增账号</button></div>
-      <div class="table-wrap"><table class="nowrap"><thead><tr><th>用户名</th><th>显示名</th><th>状态</th><th>最后登录</th><th>创建时间</th><th>操作</th></tr></thead>
+      <div class="table-wrap"><table class="nowrap"><thead><tr><th>用户名</th><th>显示名 / 岗位</th><th>状态</th><th>最后登录</th><th>创建时间</th><th>操作</th></tr></thead>
       <tbody id="acc-body"></tbody></table></div>`;
     $("#acc-new").addEventListener("click", newAccount);
     loadAccounts();
@@ -1271,17 +1398,17 @@
       const self = me && a.id === me.id;
       const state = !a.is_active ? ["disabled", "已停用"] : a.locked ? ["locked", "已锁定"] : ["active", "正常"];
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${esc(a.username)}${self ? ` <span class="hint">（我）</span>` : ""}</td><td>${esc(a.display_name)}</td>
+      tr.innerHTML = `<td>${esc(a.username)}${self ? ` <span class="hint">（我）</span>` : ""}</td><td>${esc(a.display_name)} · ${esc(roles[a.role])}</td>
         <td><span class="badge ${state[0]}">${state[1]}</span></td><td>${a.last_login_at ? fmtTime(a.last_login_at) : "—"}</td>
         <td>${fmtTime(a.created_at).split(" ")[0]}</td>
         <td><div class="actions">${self
           ? `<button class="btn small" data-do="mine">修改密码</button><button class="btn small" data-do="rename">改显示名</button>`
-          : `<button class="btn small" data-do="reset">重置密码</button><button class="btn small" data-do="rename">改显示名</button>
+          : `<button class="btn small" data-do="role">调整岗位</button><button class="btn small" data-do="reset">重置密码</button><button class="btn small" data-do="rename">改显示名</button>
              <button class="btn small ${a.is_active ? "danger" : ""}" data-do="toggle">${a.is_active ? "停用" : "启用"}</button>`}</div></td>`;
       tr.addEventListener("click", (e) => {
         const b = e.target.closest("[data-do]");
         if (!b) return;
-        ({ mine: changeOwnPassword, reset: () => resetPassword(a), rename: () => renameAccount(a), toggle: () => toggleAccount(a, b) })[b.dataset.do]();
+        ({ mine: changeOwnPassword, role: () => roleForm(a), reset: () => resetPassword(a), rename: () => renameAccount(a), toggle: () => toggleAccount(a, b) })[b.dataset.do]();
       });
       body.append(tr);
     });
@@ -1290,7 +1417,7 @@
   function newAccount() {
     const dlg = $("#dialog");
     dlg.innerHTML = `<form method="dialog">
-      <h2>新增后台账号</h2>
+      <h2>新增后台账号</h2><label>岗位<select name="role">${Object.entries(roles).map(([id,n])=>`<option value="${id}">${n}</option>`).join("")}</select></label>
       <div class="grid2"><label>用户名<input name="username" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32" required placeholder="3-32 位字母、数字或 _ . -"></label>
         <label>显示名<input name="display_name" maxlength="40" placeholder="如：小王（选填）"></label></div>
       <label>初始密码（至少 ${PASSWORD_MIN} 位）<input name="password" type="text" autocomplete="off" minlength="${PASSWORD_MIN}" maxlength="128" required></label>
@@ -1302,7 +1429,7 @@
     form.addEventListener("submit", async (e) => {
       if (e.submitter?.value !== "save") return;
       e.preventDefault();
-      const body = { username: form.username.value.trim(), display_name: form.display_name.value.trim(), password: form.password.value };
+      const body = { username: form.username.value.trim(), display_name: form.display_name.value.trim(), password: form.password.value,role:form.role.value };
       const res = await busy(e.submitter, form.querySelector(".error"), () => api("/admin/accounts", { method: "POST", body }));
       if (res) { dlg.close(); toast(`已创建账号 ${res.username}`); loadAccounts(); }
     });

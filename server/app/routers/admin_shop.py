@@ -1,10 +1,19 @@
 """Operator APIs for the cash mall: refunds (spec §3 运营端)."""
 
-from fastapi import APIRouter, Depends
+from hashlib import sha256
+from io import BytesIO
+from tempfile import NamedTemporaryFile
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, Depends, UploadFile
+from PIL import Image, ImageOps
 from sqlalchemy import select
 
 from app.deps import DB, get_current_admin
-from app.models import Product
+from app.config import UPLOADS_DIR
+from app.errors import bad_request
+from app.models import Product, RedemptionSelection, User
 from app.routers.admin import PG, _like, _page, order_admin_out
 from app.schemas import (
     OrderAdminOut,
@@ -39,7 +48,60 @@ def admin_refund_mark_offline(order_id: int, data: RefundOfflineIn, db: DB) -> O
     return order_admin_out(mark_refund_offline(db, order_id, data.note))
 
 
+@router.get("/selections")
+def selections(db: DB, pg: PG):
+    stmt = (select(RedemptionSelection, User.nickname, Product.name, Product.stock, Product.active)
+            .select_from(RedemptionSelection).join(User).join(Product))
+    rows = db.execute(stmt.order_by(RedemptionSelection.user_id, RedemptionSelection.product_id)
+                      .offset(pg.offset).limit(pg.page_size + 1)).all()
+    return {"items":[dict(user_id=s.user_id, product_id=s.product_id, nickname=n, product=p, stock=q, active=a)
+                     for s,n,p,q,a in rows[:pg.page_size]], "more":len(rows)>pg.page_size}
+
+
 # ---------- products ----------
+
+
+@router.post("/products/image")
+def upload_product_image(file: UploadFile, db: DB) -> dict[str, str]:
+    return save_image(file, db, "products")
+
+
+@router.post("/media/{scope}")
+def upload_media(scope: Literal["events", "submissions", "content", "services", "support"], file: UploadFile, db: DB):
+    return save_image(file, db, scope)
+
+
+def save_image(file, db, folder_name):
+    limit = 8 * 1024 * 1024
+    raw = file.file.read(limit + 1)
+    if len(raw) > limit:
+        raise bad_request("图片不能超过 8 MB")
+    try:
+        with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as image:
+            if image.width * image.height > 24_000_000:
+                raise bad_request("图片不能超过 2400 万像素")
+            image.thumbnail((1600, 1600))
+            normalized = ImageOps.exif_transpose(image).convert("RGBA")
+            encoded = BytesIO()
+            normalized.save(encoded, format="WEBP", lossless=folder_name=="support", quality=85, exif=b"", icc_profile=b"")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise bad_request("请选择有效的 JPG、PNG 或 WebP 图片") from None
+    content = encoded.getvalue()
+    name = sha256(content).hexdigest() + ".webp"
+    folder = UPLOADS_DIR / folder_name
+    folder.mkdir(exist_ok=True, parents=True)
+    target = folder / name
+    if not target.exists():
+        with NamedTemporaryFile(dir=folder, delete=False) as tmp:
+            temp_path = Path(tmp.name)
+        try:
+            temp_path.write_bytes(content)
+            temp_path.chmod(0o644)
+            temp_path.replace(target)
+        finally:
+            temp_path.unlink(missing_ok=True)
+    db.commit()
+    return {"image": f"upload:{folder_name}/{name}"}
 
 
 def product_admin_out(p: Product) -> ProductAdminOut:
@@ -47,8 +109,10 @@ def product_admin_out(p: Product) -> ProductAdminOut:
 
 
 @router.get("/products", response_model=Page[ProductAdminOut])
-def admin_products(db: DB, pg: PG, q: str = "") -> Page[ProductAdminOut]:
+def admin_products(db: DB, pg: PG, q: str = "", mode: Literal["cash", "flower"] | None = None) -> Page[ProductAdminOut]:
     stmt = select(Product)
+    if mode:
+        stmt = stmt.where(Product.cash_price > 0 if mode == "cash" else Product.cash_price == 0)
     q = q.strip()
     if q:
         stmt = stmt.where(Product.name.ilike(_like(q), escape="\\"))

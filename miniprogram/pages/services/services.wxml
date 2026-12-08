@@ -1,0 +1,44 @@
+<view class="ref-page">
+  <view class="r-endorse"><text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}</view>
+  <view class="r-quick">
+    <view class="r-qk" data-section="kitchen" bindtap="jump"><view class="r-ic kitchen-ic">膳</view><view class="r-t">药膳厨房</view><view class="r-d">节气食养 · 时令进补</view></view>
+    <view class="r-qk" data-section="travel" bindtap="jump"><view class="r-ic travel-ic">游</view><view class="r-t">康养旅游</view><view class="r-d">慢旅行 · 结伴同行</view></view>
+    <view class="r-qk" data-section="live" bindtap="jump"><view class="r-ic live-ic">播</view><view class="r-t">直播广场</view><view class="r-d">养生科普 · 才艺展播</view></view>
+  </view>
+  <view wx:if="{{error}}" class="r-empty" bindtap="load">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading}}" class="r-empty">正在加载服务…</view>
+  <block wx:else>
+  <view class="r-sec" id="kitchen"><view class="r-lft"><view class="r-h3">药膳厨房</view><text class="r-sub">冬至进补 · 节气食养</text></view><text class="r-more" data-section="kitchen" bindtap="all">全部 ›</text></view>
+  <view class="r-intro"><view class="clock-icon"></view>节气换菜、药膳师带教，跟着课程在家就能做</view>
+  <view class="r-kcards">
+    <view class="r-kc" wx:for="{{kitchen}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+      <view class="r-im"><image src="{{item.image_url}}" mode="aspectFill"/><text class="r-tag">{{item.badge}}</text></view>
+      <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-d">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</view>
+        <view class="r-pr"><block wx:if="{{item.kind === 'kit'}}"><text class="r-small">¥</text>{{item.price}} <text class="r-small">商城同款</text></block>
+          <text wx:else class="r-cls">免费 · {{item.party_size ? '已报名' : (item.state === 'open' ? '报名中' : '报名结束')}}</text></view></view>
+    </view>
+  </view>
+  <view class="r-recipes">
+    <view class="r-rrow" wx:for="{{recipes}}" wx:key="id" data-id="{{item.id}}" bindtap="open"><view class="r-medal {{index === 0 ? 'r-top' : ''}}">{{index + 1}}</view><view class="r-tt"><view class="r-n">{{item.name}}</view><view class="r-c">{{item.summary}}</view></view><text class="r-go">看菜谱 ›</text></view>
+    <view wx:if="{{!recipes.length}}" class="r-empty">暂无收录菜谱</view>
+    <view class="recipe-note" bindtap="foodEvent">赛事优秀菜谱署名收录「龄花里家常菜谱」，查看本期赛事并投稿</view>
+  </view>
+  <view class="r-sec" id="travel"><view class="r-lft"><view class="r-h3">康养旅游</view><text class="r-sub">慢旅行 · 结伴游</text></view><text class="r-more" data-section="travel" bindtap="all">全部线路 ›</text></view>
+  <view class="r-tours"><view class="r-tc" wx:for="{{trips}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+    <view class="r-im"><image src="{{item.image_url}}" mode="aspectFill"/><text class="r-tag">{{item.badge}}</text></view>
+    <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-d">{{item.summary}}</view><view class="r-meta"><text wx:for="{{item.tags}}" wx:key="*this" wx:for-item="tag">{{tag}}</text></view>
+    <view class="r-pr"><text class="r-now">¥{{item.price}} <text class="r-small">/人{{item.offer ? ' · ' + item.offer : ''}}</text></text><text class="r-book">{{item.party_size ? '已登记' : (item.state === 'open' ? '报名' : '已结束')}}</text></view></view>
+  </view></view>
+  <view wx:if="{{!trips.length}}" class="r-empty">暂无线路</view>
+  <view class="r-sec" id="live"><view class="r-lft"><view class="r-h3">直播广场</view><text class="r-sub">养生科普 · 才艺展播 · 源头好货</text></view><text class="r-more" data-section="live" bindtap="all">进入广场 ›</text></view>
+  <view wx:if="{{feature}}" class="r-livemain" id="room-{{feature.id}}" data-id="{{feature.id}}" bindtap="open">
+    <view class="r-vim"><image src="{{feature.image_url}}" mode="aspectFill"/><view class="r-live"><text class="r-i"></text>直播中</view><text class="r-cnt">{{feature.audience}}</text></view>
+    <view class="r-bd"><view class="r-t">{{feature.title}}</view><view class="r-d">{{feature.summary}}</view><view class="r-btn">进入直播间 · 有好货</view></view>
+  </view>
+  <view class="r-lives"><view wx:for="{{streams}}" wx:key="id" class="r-lc" id="room-{{item.id}}" data-id="{{item.id}}" bindtap="open">
+    <view class="r-im"><image src="{{item.image_url}}" mode="aspectFill"/><text class="r-live">直播中</text></view>
+    <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-d">{{item.audience}}</view></view></view></view>
+  <view wx:for="{{upcoming}}" wx:key="id" class="r-livenext"><view class="r-pre">预告</view><view class="r-tt" data-id="{{item.id}}" bindtap="open"><view class="r-n">{{item.when}} · {{item.title}}</view><view class="r-c">点击预约，开播提醒您</view></view><text class="r-book" data-id="{{item.id}}" bindtap="reserve">{{item.party_size ? '已预约' : '预约'}}</text></view>
+  <view wx:if="{{!feature && !upcoming.length}}" class="r-empty">暂无直播安排</view>
+  </block>
+</view>

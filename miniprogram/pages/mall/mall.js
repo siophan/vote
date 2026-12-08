@@ -1,33 +1,28 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
-const { chooseAddress } = require('../../utils/address')
 const auth = require('../../utils/auth')
 
-const CATEGORIES = ['全部', '暖心日用', '食养好物', '公益专区']
+const CATEGORIES = ['精选好物', '日用百货', '药膳养生', '适老用品', '节气礼盒']
 const PAY_OFF_TIP = '现金支付暂未开通，这件商品暂时还不能购买，敬请期待。'
+
+function priceText(cents) {
+  return format.yuan(cents).replace(/\.00$/, '')
+}
 
 Page({
   data: {
-    categories: CATEGORIES,
-    category: '全部',
-    products: [],
-    balance: 0,
-    balanceText: '0',
-    loggedIn: false,
-    loading: true,
-    error: '',
-    redeemingId: null,
-    cashPayEnabled: null
+    categories: CATEGORIES, category: CATEGORIES[0], rewards: [], offers: [],
+    balance: 0, balanceText: '0', loggedIn: false, loading: true,
+    error: '', redeemingId: null, cashPayEnabled: null, charityOnly: false
   },
 
-  onShow() {
-    ui.syncTab(this, 3)
-    const app = getApp()
-    if (app.globalData.mallCategory) {
-      this.setData({ category: app.globalData.mallCategory })
-      app.globalData.mallCategory = null
-    }
+  onShow() { require('../../utils/content').showBrand(this);
+    ui.syncTab(this, 2)
+    this.requestedReward = getApp().globalData.mallRewardId || null
+    getApp().globalData.mallRewardId = null
+    this.setData({ charityOnly: getApp().globalData.mallCategory === '公益专区' })
+    getApp().globalData.mallCategory = null
     this.load()
   },
 
@@ -39,15 +34,11 @@ Page({
     return Promise.all([this.loadProducts(), this.loadBalance(), this.loadConfig()])
   },
 
-  // 现金支付是否开通；取不到时保持 null，交给结算页兜底
   loadConfig() {
-    return api
-      .get('/shop/config')
+    return api.get('/shop/config')
       .then((config) => this.setData({ cashPayEnabled: !!config.cash_pay_enabled }))
       .catch(() => {})
   },
-
-  // 游客不显示余额，卡片上给登录入口
   loadBalance() {
     const loggedIn = auth.isLoggedIn()
     this.setData({ loggedIn })
@@ -69,53 +60,82 @@ Page({
   },
 
   loadProducts() {
-    const category = this.data.category
-    return api
-      .get('/products', { category: category === '全部' ? '' : category })
-      .then((products) => {
-        if (category !== this.data.category) return
-        this.setData({
-          loading: false,
-          error: '',
-          products: products.map((p) =>
-            Object.assign({}, p, {
-              priceText: format.number(p.price),
-              cashText: format.yuan(p.cash_price),
-              deductText: format.yuan(p.max_deduct_cash)
-            })
-          )
-        })
+    const charityOnly = this.data.charityOnly
+    const request = this.productRequest = (this.productRequest || 0) + 1
+    return Promise.all([api.get('/products', { storefront: true }),
+      charityOnly ? api.get('/products', { category: '公益专区' }) : Promise.resolve([])])
+      .then(([products, charity]) => {
+        if (request !== this.productRequest) return
+        this.products = products.concat(charity)
+        this.cashProducts = products.filter(p => p.cash_price > 0).map(p => ({
+          ...p, cashText: priceText(p.cash_price), oldText: p.list_price > p.cash_price ? priceText(p.list_price) : '',
+          discountText: p.max_deduct_cash === Math.floor(p.cash_price / 5) ? '可用小红花抵现 20%' : '小红花最多抵 ¥' + priceText(p.max_deduct_cash)
+        }))
+        const rewards=products.filter(p=>!p.cash_price)
+        const priority=p=>p.id===this.requestedReward ? 0 : p.featured && p.category==='好物兑换' ? 1 : 2
+        this.allRewards=rewards.sort((a,b)=>priority(a)-priority(b))
+        const items=charityOnly ? charity.filter(p=>p.kind==='charity') : this.allRewards.slice(0,4)
+        this.setData({ rewards: items.map(p => ({ ...p, priceText: format.number(p.price) })), loading: false, error: '' })
+        this.filterOffers()
       })
-      .catch((err) => this.setData({ loading: false, error: err.message }))
+      .catch((err) => {
+        if (request === this.productRequest) this.setData({ loading: false, error: err.message })
+      })
   },
 
-  setCategory(e) {
-    const category = e.currentTarget.dataset.name
-    if (category === this.data.category) return
-    this.setData({ category, loading: true })
+  returnToRewards() {
+    this.requestedReward = getApp().globalData.mallRewardId || null
+    getApp().globalData.mallRewardId = null
+    this.setData({ charityOnly: false })
     this.loadProducts()
   },
 
+  filterOffers() {
+    const category = this.data.category
+    const products = this.cashProducts || []
+    const offers = products.filter(p => category === '全部' ||
+      (category === CATEGORIES[0] ? p.featured || p.category === category : p.category === category))
+    this.setData({ offers })
+  },
+
+  setCategory(e) {
+    this.setData({ category: e.currentTarget.dataset.name })
+    this.filterOffers()
+  },
+
+  showAll() {
+    if(!this.data.charityOnly && this.allRewards) this.setData({rewards:this.allRewards.map(p=>({...p,priceText:format.number(p.price)}))})
+    this.setData({ category: '全部' })
+    this.filterOffers()
+  },
+
+  showRules() {
+    this.selectComponent('#rules').open()
+  },
+
+  openBalance() {
+    if (!this.data.loggedIn) return this.login()
+    wx.navigateTo({ url: '/pages/ledger/ledger' })
+  },
   login() {
     auth.ensureLogin().catch(() => {})
   },
 
   // 兑换 / 购买要先登录：游客点了先去登录页，登录回来接着走
   redeem(e) {
-    const index = e.currentTarget.dataset.index
-    const product = this.data.products[index]
+    const id = e.currentTarget.dataset.id
+    const product = (this.products || []).find(p => p.id === id)
     // 兑完了 / 现金支付未开通：不用登录，直接提示
     const blocked = product && (product.stock <= 0 || (product.cash_price > 0 && this.data.cashPayEnabled === false))
-    if (blocked || auth.isLoggedIn()) return this.redeemAt(index)
+    if (blocked || auth.isLoggedIn()) return this.redeemAt(product)
     auth
       .ensureLogin()
       .then(() => this.loadBalance())
-      .then(() => this.redeemAt(index))
+      .then(() => this.redeemAt(product))
       .catch(() => {})
   },
 
-  redeemAt(index) {
-    const product = this.data.products[index]
+  redeemAt(product) {
     if (!product || this.data.redeemingId) return
     if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
     if (product.cash_price > 0) {
@@ -124,41 +144,30 @@ Page({
     }
     if (this.data.balance < product.price) return ui.toast('小红花余额不足，先去参加赛事吧')
 
-    const isCharity = product.kind === 'charity'
-    const action = isCharity ? '支持' : '兑换'
-    ui.confirm(`${action}「${product.name}」`, `将使用 ${product.price} 朵小红花。${isCharity ? '支持后不可撤销。' : '下一步请选择收货地址，发货前可在订单里取消。'}`, `确认${action}`)
-      .then((ok) => {
-        if (!ok) throw new Error('')
-        return isCharity ? null : chooseAddress()
-      })
-      .then((address) => {
-        this.setData({ redeemingId: product.id })
-        const body = { product_id: product.id, quantity: 1 }
-        if (address) body.address = address
-        return api.post('/orders', body)
-      })
-      .then((order) => {
-        this.setData({ redeemingId: null })
+    this.setData({ redeemingId: product.id })
+    if (product.kind !== 'charity') {
+      return api.request('/shop/redemptions/' + product.id, { method: 'PUT', auth: true })
+        .then(() => ui.toast('已加入兑换清单'))
+        .catch(err => { if (!err.cancelled) ui.errorToast(err) })
+        .finally(() => this.setData({ redeemingId: null }))
+    }
+    ui.confirm(`支持「${product.name}」`, `将使用 ${product.price} 朵小红花，支持后不可撤销。`, '确认支持')
+      .then(async ok => {
+        if (!ok) return
+        await api.post('/orders', { product_id: product.id, quantity: 1 })
         this.load()
-        wx.showModal({
-          title: isCharity ? '感谢你的支持' : '兑换成功',
-          content: isCharity ? `「${product.name}」已记录到你的公益订单。` : `「${product.name}」${order.status_text}，可在「我的订单」查看进度。`,
-          confirmText: '查看订单',
-          cancelText: '继续逛逛',
-          confirmColor: '#d97945',
-          success: (r) => r.confirm && wx.navigateTo({ url: '/pages/orders/orders' })
-        })
+        wx.showModal({ title: '感谢你的支持', content: `「${product.name}」已记录到你的公益订单。`,
+          confirmText: '查看订单', cancelText: '继续逛逛',
+          success: r => r.confirm && wx.navigateTo({ url: '/pages/orders/orders' }) })
       })
-      .catch((err) => {
-        this.setData({ redeemingId: null })
-        if (err && err.message) ui.errorToast(err)
-      })
+      .catch(err => { if (!err.cancelled) ui.errorToast(err) })
+      .finally(() => this.setData({ redeemingId: null }))
   },
 
   goOrders() {
     auth
       .ensureLogin()
-      .then(() => wx.navigateTo({ url: '/pages/orders/orders' }))
+      .then(() => wx.navigateTo({ url: '/pages/orders/orders?type=flower' }))
       .catch(() => {})
   }
 })

@@ -114,11 +114,11 @@ def test_stats(client):
 
 def test_admin_events(client):
     page = client.get("/api/v1/admin/events", params={"page_size": 5}, headers=ADMIN).json()
-    assert page["total"] == 120 and len(page["items"]) == 5
+    assert page["total"] == 15 and len(page["items"]) == 5  # 5 season entries + 10 大秧歌 zone events
     first = page["items"][0]
     assert "featured" in first and "sort_order" in first
-    found = client.get("/api/v1/admin/events", params={"q": "开放麦"}, headers=ADMIN).json()
-    assert any(e["title"] == "银龄才艺开放麦" for e in found["items"])
+    found = client.get("/api/v1/admin/events", params={"q": "全家福"}, headers=ADMIN).json()
+    assert any(e["title"] == "冬日全家福专场" for e in found["items"])
     eid = found["items"][0]["id"]
     featured_before = len(client.get("/api/v1/events?featured=1").json()["items"])
     r = client.patch(f"/api/v1/admin/events/{eid}", json={"featured": not found["items"][0]["featured"]}, headers=ADMIN)

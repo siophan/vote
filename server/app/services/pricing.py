@@ -9,6 +9,7 @@ from app.errors import bad_request
 from app.models import AppSetting, Product
 
 DEFAULT_FLOWER_RATE = 100
+STOREFRONT_DEDUCT_PERCENT = 20
 MIN_RATE, MAX_RATE = 1, 10000
 _RATE_KEY = "flower_rate"
 
@@ -42,12 +43,18 @@ class Quote:
     flower_balance: int
 
 
+def deduction_cap(product: Product) -> int:
+    if product.storefront:
+        return min(product.max_deduct_cash, product.cash_price * STOREFRONT_DEDUCT_PERCENT // 100)
+    return product.max_deduct_cash
+
+
 def quote(product: Product, balance: int, use_flowers: bool, rate: int) -> Quote:
     cash_total = product.cash_price
     deduct_cash = deduct_flowers = 0
     if use_flowers and product.max_deduct_cash > 0 and balance > 0:
         affordable = balance * 100 // rate
-        deduct_cash = min(product.max_deduct_cash, affordable)
+        deduct_cash = min(deduction_cap(product), affordable)
         deduct_flowers = -(-deduct_cash * rate // 100)
     return Quote(
         cash_total=cash_total,

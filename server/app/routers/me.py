@@ -10,7 +10,7 @@ from app.deps import DB, CurrentUser
 from app.errors import bad_request
 from app.models import Enrollment, Event, Invitation, Order, Submission, User
 from app.routers.common import Pagination
-from app.rules import normalize_city, upload_url
+from app.rules import upload_url
 from app.schemas import (
     AvatarOut,
     CheckinOut,
@@ -28,7 +28,7 @@ from app.services.checkins import checkin
 from app.services.flower_summary import flower_summary
 from app.services.payments import close_expired
 from app.services.presenters import aware, event_out, order_out, submission_out, user_out
-from app.services.users import delete_account
+from app.services.users import delete_account, update_profile
 
 log = logging.getLogger(__name__)
 
@@ -52,21 +52,7 @@ def delete_me(user: CurrentUser, db: DB) -> dict:
 
 @router.patch("", response_model=UserOut)
 def patch_me(data: MePatch, user: CurrentUser, db: DB) -> UserOut:
-    changes = data.model_dump(exclude_unset=True)
-    if "nickname" in changes:
-        nickname = (changes["nickname"] or "").strip()
-        if not nickname:
-            raise bad_request("昵称不能为空")
-        user.nickname = nickname
-    if "avatar_url" in changes:
-        user.avatar_url = (changes["avatar_url"] or "").strip() or None
-    if changes.get("city") is not None:
-        user.city = normalize_city(changes["city"])
-    for field in ("district", "community"):
-        if field in changes and changes[field] is not None:
-            setattr(user, field, changes[field].strip())
-    db.commit()
-    db.refresh(user)
+    update_profile(db, user, data.model_dump(exclude_unset=True))
     return user_out(db, user)
 
 

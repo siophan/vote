@@ -1,164 +1,83 @@
 const api = require('../../utils/request')
-const icons = require('../../utils/icons')
 const ui = require('../../utils/ui')
-const auth = require('../../utils/auth')
-
-function loadAllEvents() {
-  // 后端单页最多 100 条，赛事目前 110 个
-  const fetchPage = (page, acc) =>
-    api.get('/events', { page, page_size: 100 }).then((res) => {
-      const all = acc.concat(res.items)
-      return all.length < res.total && res.items.length ? fetchPage(page + 1, all) : all
-    })
-  return fetchPage(1, [])
-}
+const share = require('../../utils/share')
 
 Page({
-  data: {
-    groups: [], // [{ name, events: [] }]
-    columns: [[], []],
-    pickerIndex: [0, 0],
-    selected: null,
-    title: '',
-    description: '',
-    videoUrl: '',
-    agreed: false,
-    submitting: false,
-    linkError: '',
-    loadError: '',
-    icons: {
-      film: icons.film.orange,
-      chevron: icons.chevron.muted,
-      info: icons.info.muted,
-      check: icons.check.olive
-    }
-  },
-
-  // 二级页：从赛事详情 / 赛事卡片进来时带 ?event_id=，预选该赛事
-  onLoad(options) {
-    this.preselectId = Number(options && options.event_id) || null
+  data: { events: [], selected: null, groups: [], entryGroup: '', title: '', videoUrl: '',
+    submitting: false, linkError: '', loadError: '', submitted: null },
+  onLoad(query) {
+    this.periodId = Number(query.season_id) || null
+    this.zoneName = query.zone ? decodeURIComponent(query.zone) : ''
+    this.preselectId = Number(query.event_id) || null
+    this.setData({ eventLocked: !!this.preselectId })
     this.loadEvents()
   },
-
-  loadEvents() {
+  async loadEvents() {
     this.setData({ loadError: '' })
-    return loadAllEvents()
-      .then((events) => {
-        const groups = []
-        const byName = {}
-        events.forEach((event) => {
-          if (!byName[event.category]) {
-            byName[event.category] = { name: event.category, events: [] }
-            groups.push(byName[event.category])
-          }
-          byName[event.category].events.push(event)
-        })
-        this.setData({ groups })
-        this.setColumns(0, 0)
-        this.applyPreselect()
-      })
-      .catch((err) => this.setData({ loadError: err.message }))
+    try {
+      const [calendar, zoneList] = await Promise.all([api.get('/seasons'), api.get('/zones').catch(() => ({ zones: [] }))])
+      // 常设专区（如大秧歌）和赛期并列可选，专区全年开放
+      const zones = zoneList.zones.map(z => ({ id: 'zone:' + z.name, zone: z.name, title: z.name + '专区', entries: z.entries }))
+      const seasons = calendar.seasons.concat(zones)
+      const period = this.preselectId ? seasons.find(s => s.entries.some(e => e.id === this.preselectId))
+        : this.zoneName ? zones.find(z => z.zone === this.zoneName)
+        : seasons.find(s => s.id === this.periodId) || calendar.current
+      this.setData({seasons})
+      if (period) await this.choosePeriod(period)
+      else this.setData({events:[],selected:null,loadError:this.preselectId?'该参赛项目已下线':'暂无可选赛期'})
+    } catch (err) { this.setData({ loadError: err.message }) }
   },
-
-  applyPreselect() {
-    const id = this.preselectId
-    if (!id || !this.data.groups.length) return
-    this.preselectId = null
-    this.data.groups.forEach((group, gi) => {
-      group.events.forEach((event, ei) => {
-        if (event.id === id) {
-          this.setColumns(gi, ei)
-          this.setData({ selected: event })
-        }
-      })
-    })
+  async choosePeriod(period) {
+    const events = period.entries
+    this.periodId = period.id
+    this.setData({period,events,selected:null,groups:[],entryGroup:'',season:null,submitted:null,loadError:''})
+    if (events.length) await this.selectEvent(events.find(e=>e.id===this.preselectId) || events[0])
   },
-
-  setColumns(gi, ei) {
-    const groups = this.data.groups
-    if (!groups.length) return
-    this.setData({
-      columns: [groups.map((g) => g.name), groups[gi].events.map((e) => e.title)],
-      pickerIndex: [gi, ei]
-    })
+  onPeriod(e) {
+    this.choosePeriod(this.data.seasons[Number(e.detail.value)]).catch(err=>this.setData({loadError:err.message}))
   },
-
-  onColumnChange(e) {
-    const { column, value } = e.detail
-    if (column === 0) this.setColumns(value, 0)
-    else this.setData({ 'pickerIndex[1]': value })
+  async selectEvent(selected) {
+    this.setData({ selected, groups: [], entryGroup: '', submitted: null })
+    const programme = await api.get('/season-events/' + selected.id)
+    if (this.data.selected?.id !== selected.id) return
+    this.setData({ groups: programme.groups, entryGroup: programme.groups[0], honor: programme.honor, season: programme.season })
   },
-
   onPick(e) {
-    const [gi, ei] = e.detail.value
-    const group = this.data.groups[gi]
-    const event = group && group.events[ei || 0]
-    if (event) this.setData({ selected: event })
+    this.selectEvent(this.data.events[Number(e.detail.value)]).catch(err => this.setData({ loadError: err.message }))
   },
-
-  onTitle(e) {
-    this.setData({ title: e.detail.value })
-  },
-  onDesc(e) {
-    this.setData({ description: e.detail.value })
-  },
-  onUrl(e) {
-    this.setData({ videoUrl: e.detail.value.trim(), linkError: '' })
-  },
-
+  onGroup(e) { this.setData({ entryGroup: this.data.groups[Number(e.detail.value)] }) },
+  onTitle(e) { this.setData({ title: e.detail.value }) },
+  onUrl(e) { this.setData({ videoUrl: e.detail.value.trim(), linkError: '' }) },
   paste() {
-    wx.getClipboardData({
-      success: (res) => {
-        // 视频号「复制链接」得到的通常是一段文字 + 链接，这里只取出链接
-        const text = String(res.data || '')
-        const match = text.match(/https?:\/\/[^\s，。]+/)
-        const url = match ? match[0] : text.trim()
-        this.setData({ videoUrl: url, linkError: url && !ui.isChannelsUrl(url) ? '这不像是视频号链接，请确认后再提交' : '' })
-        if (!url) ui.toast('剪贴板是空的')
-      }
-    })
+    wx.getClipboardData({ success: res => {
+      const text = String(res.data || '').trim()
+      const link = text.match(/https?:\/\/[^\s，。]+/)
+      const videoUrl = link ? link[0] : text
+      this.setData({ videoUrl, linkError: ui.isChannelsUrl(videoUrl) ? '' : '请粘贴视频号作品链接' })
+    } })
   },
-
-  goWorks() {
-    auth
-      .ensureLogin()
-      .then(() => wx.navigateTo({ url: '/pages/works/works' }))
-      .catch(() => {})
-  },
-
-  toggleAgree() {
-    this.setData({ agreed: !this.data.agreed })
-  },
-
-  submit() {
-    const { selected, title, description, videoUrl, agreed, submitting } = this.data
+  async submit() {
+    const { selected, entryGroup, title, videoUrl, submitting, season } = this.data
     if (submitting) return
-    if (!selected) return ui.toast('请先选择要参加的赛事')
-    if (!title.trim()) return ui.toast('请给作品起个标题')
-    if (!ui.isChannelsUrl(videoUrl)) {
-      this.setData({ linkError: '请粘贴视频号视频链接（weixin.qq.com / channels.weixin.qq.com）' })
-      return
-    }
-    if (!agreed) return ui.toast('请先确认作品发布权')
+    if (!selected || !entryGroup) return ui.toast('请选择赛事与组别')
+    if (selected.registration_ends_at && Date.parse(selected.registration_ends_at) <= Date.now()) return ui.toast('报名已经截止')
+    if (season && season.status !== '进行中') return ui.toast('当前赛期' + season.status)
+    if (!ui.isChannelsUrl(videoUrl)) return this.setData({ linkError: '请粘贴有效的视频号作品链接' })
+    if (!title.trim()) return ui.toast('请给作品起个名字')
     this.setData({ submitting: true })
-    api
-      .post('/submissions', { event_id: selected.id, title: title.trim(), description: description.trim(), video_url: videoUrl })
-      .then(() => {
-        this.setData({ submitting: false, title: '', description: '', videoUrl: '', agreed: false })
-        wx.showModal({
-          title: '投稿成功',
-          content: '作品已进入审核，通过后会获得 50 朵小红花，并出现在赛事作品榜里。审核结果可在本页右上角「我的作品」查看。',
-          confirmText: '看我的作品',
-          cancelText: '继续投稿',
-          confirmColor: '#d97945',
-          success: (r) => r.confirm && wx.navigateTo({ url: '/pages/works/works' })
-        })
-      })
-      .catch((err) => {
-        this.setData({ submitting: false })
-        // 链接相关的错误（格式不对、重复投稿）显示在链接输入框下方，比 toast 更容易看清
-        if (err.statusCode === 400 && /视频/.test(err.message)) this.setData({ linkError: err.message })
-        else ui.errorToast(err)
-      })
+    try {
+      const submitted = await api.post('/submissions', { event_id: selected.id, entry_group: entryGroup,
+        title: title.trim(), video_url: videoUrl })
+      this.setData({ submitted, title: '', videoUrl: '', linkError: '' })
+    } catch (err) {
+      if (err.statusCode === 400 && /视频/.test(err.message)) this.setData({ linkError: err.message })
+      else if (!err.cancelled) ui.errorToast(err)
+    } finally { this.setData({ submitting: false }) }
+  },
+  onShareAppMessage() {
+    const { submitted, selected } = this.data
+    if (!selected) return { title: '龄花里赛事中心', path: '/pages/events/events' }
+    const path = '/pages/event-detail/event-detail?id=' + selected.id + (submitted ? '&work=' + submitted.id : '')
+    return { title: '我来参加「' + selected.title + '」啦，邀请家人一起来看', path: share.withFrom(path), imageUrl: selected.cover_url }
   }
 })
