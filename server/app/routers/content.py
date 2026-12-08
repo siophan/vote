@@ -1,0 +1,154 @@
+"""Versioned operations content shared by the mini-program and management console."""
+import json
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
+from sqlalchemy import select
+
+from app.deps import CurrentAdmin, DB
+from app.errors import bad_request
+from app.models import AppSetting
+from app.rules import LEVELS
+from app.services.common import insert_ignore
+
+router = APIRouter(tags=["content"])
+DEFAULTS = json.loads((Path(__file__).resolve().parents[1] / "content_defaults.json").read_text(encoding="utf8"))
+DEFAULTS["levels"] = {"items":[{"threshold":t,"name":n} for t,n in LEVELS]}
+Key = Literal["brand", "faq", "user", "privacy","levels"]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+Target = Literal["events", "mall", "submit", "home_events", "home_rewards", "services", "support"]
+
+
+class Feature(BaseModel):
+    title: Text
+    detail: Text
+
+
+class Banner(BaseModel):
+    id: Literal["community","sponsor","shop"]
+    image: str = Field(default="", max_length=500)
+    name: Text
+    kicker: Text
+    line: Text
+    prefix: str = Field(max_length=80)
+    highlight: Text
+    description: Text
+    primary: Text
+    secondary: Text
+    primary_target: Target
+    secondary_target: Target
+    features: list[Feature] = Field(min_length=3, max_length=3)
+
+
+class Brand(BaseModel):
+    name: Text
+    tagline: Text
+    logo: Text
+    endorsement: Text
+    partners: Text
+    sponsor: Text
+    sponsor_caption: Text
+    feed_limit: int = Field(ge=1, le=40)
+    batch_size: int = Field(ge=1, le=10)
+    banners: list[Banner] = Field(min_length=3,max_length=3)
+
+    @model_validator(mode="after")
+    def validate_slots(self):
+        if len({s.id for s in self.banners}) != 3 or self.batch_size > self.feed_limit:
+            raise ValueError("轮播模板不可重复，每批数量不能超过作品池")
+        return self
+
+
+class Question(BaseModel):
+    q: Text
+    a: Text
+
+
+class FAQ(BaseModel):
+    items: list[Question] = Field(max_length=60)
+
+
+class Section(BaseModel):
+    h: Text
+    p: list[Text] = Field(min_length=1,max_length=80)
+
+
+class Agreement(BaseModel):
+    title: Text
+    updated: Text
+    intro: Text
+    sections: list[Section] = Field(min_length=1,max_length=80)
+
+
+class Level(BaseModel):
+    name: str = Field(min_length=1,max_length=40)
+    threshold: int = Field(ge=0,le=1000000000)
+
+
+class Levels(BaseModel):
+    items: list[Level] = Field(min_length=1,max_length=50)
+
+    @model_validator(mode="after")
+    def thresholds(self):
+        points=[v.threshold for v in self.items]
+        if points[0]!=0 or points!=sorted(set(points)):
+            raise ValueError("第一档须从零开始，后续门槛须递增")
+        return self
+
+
+MODELS = dict(levels=Levels,brand=Brand, faq=FAQ, user=Agreement, privacy=Agreement)
+
+
+@router.get("/content/{name}")
+def public_content(name: Key, db: DB):
+    setting = db.get(AppSetting, "content:" + name)
+    result = setting.value if setting else {"revision":0,"content":DEFAULTS[name]}
+    if name == "brand":
+        from app.rules import asset_url
+        content = dict(result["content"])
+        if content["logo"].startswith("upload:"):
+            content["logo"] = asset_url(content["logo"])
+        content["banners"] = [dict(b, image=asset_url(b.get("image")) or "") for b in content["banners"]]
+        return dict(result, content=content)
+    return result
+
+
+@router.get("/admin/content/{name}")
+def editable_content(name: Key, db: DB, admin: CurrentAdmin):
+    setting = db.get(AppSetting, "content:" + name)
+    result = setting.value if setting else {"revision":0,"content":DEFAULTS[name]}
+    if name == "brand":
+        return dict(result, content=Brand.model_validate(result["content"]).model_dump())
+    return result
+
+
+class Update(BaseModel):
+    revision: int = Field(ge=0)
+    content: dict
+
+
+@router.put("/admin/content/{name}")
+def save_content(name: Key, data: Update, db: DB, admin: CurrentAdmin):
+    try:
+        value = MODELS[name].model_validate(data.content).model_dump()
+    except ValidationError as e:
+        raise bad_request("请检查 " + ".".join(map(str,e.errors()[0]["loc"])) + " 字段及内容数量") from None
+    key = "content:" + name
+    db.execute(insert_ignore(db,AppSetting).values(key=key,value={"revision":0,"content":DEFAULTS[name]})
+               .on_conflict_do_nothing(index_elements=["key"]))
+    setting = db.scalar(select(AppSetting).where(AppSetting.key==key).with_for_update())
+    before = setting.value
+    if before["revision"] != data.revision:
+        raise bad_request("其他管理员已保存，请刷新后重新编辑")
+    db.add(AppSetting(key=f"{key}:{data.revision}", value=before))
+    setting.value = {"revision":data.revision+1,"content":value}
+    db.commit()
+    return setting.value
+
+
+@router.get("/admin/content/{name}/versions")
+def versions(name: Key, db: DB, admin: CurrentAdmin):
+    rows = db.scalars(select(AppSetting).where(AppSetting.key.like(f"content:{name}:%")))
+    return sorted([r.value for r in rows], key=lambda v:v["revision"],reverse=True)

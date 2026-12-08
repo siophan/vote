@@ -61,6 +61,13 @@ def session_factory():
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with factory() as db:
         seed(db)
+        # General transaction tests exercise submissions and votes in open competitions.
+        from datetime import timedelta
+        from app.models import Season
+        from app.rules import china_day
+        for period in db.query(Season):
+            period.starts_on=china_day()-timedelta(days=1)
+            period.ends_on=china_day()+timedelta(days=2)
         create_account(db, ADMIN_USERNAME, ADMIN_PASSWORD, "运营")
         db.commit()
     yield factory

@@ -1,11 +1,12 @@
-"""Operator console login and account management. All accounts have equal permissions."""
+"""Operator console login and account management. Roles determine operational access."""
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.deps import DB, CurrentAdmin
 from app.errors import bad_request, not_found
-from app.models import AdminAccount
+from app.admin_roles import ROLE_TABS
+from app.models import AdminAccount, AdminAudit
 from app.schemas import (
     AdminAccountIn,
     AdminAccountOut,
@@ -29,7 +30,7 @@ USE_OWN_PASSWORD_FORM = "修改自己的密码请用「修改密码」"
 def account_out(a: AdminAccount) -> AdminAccountOut:
     return AdminAccountOut(
         id=a.id,
-        username=a.username,
+        username=a.username, role=a.role, tabs=ROLE_TABS[a.role],
         display_name=a.display_name,
         is_active=a.is_active,
         locked=svc.is_locked(a),
@@ -51,6 +52,15 @@ def _account_or_404(db: DB, account_id: int) -> AdminAccount:
     if account is None:
         raise not_found(ACCOUNT_NOT_FOUND)
     return account
+
+
+@router.get("/audit")
+def audit(db: DB, me: CurrentAdmin, before: int | None = None):
+    stmt = select(AdminAudit, AdminAccount.username).join(AdminAccount)
+    if before is not None:
+        stmt = stmt.where(AdminAudit.id < before)
+    return [dict(id=a.id, actor=username, role=a.role, method=a.method, resource=a.resource, created_at=a.created_at)
+            for a, username in db.execute(stmt.order_by(AdminAudit.id.desc()).limit(100))]
 
 
 # ---------- login ----------
@@ -99,6 +109,7 @@ def admin_accounts(db: DB, me: CurrentAdmin) -> list[AdminAccountOut]:
 def admin_create_account(data: AdminAccountIn, db: DB, me: CurrentAdmin) -> AdminAccountOut:
     try:
         account = svc.create_account(db, data.username, data.password, data.display_name)
+        account.role = data.role
     except svc.AdminAccountError as e:
         raise _http(e) from None
     db.commit()
@@ -110,6 +121,11 @@ def admin_patch_account(account_id: int, data: AdminAccountPatch, db: DB, me: Cu
     account = _account_or_404(db, account_id)
     if data.is_active is False and account.id == me.id:
         raise bad_request(CANNOT_DISABLE_SELF)
+    if data.role and account.role != data.role:
+        if account.id == me.id:
+            raise bad_request("请由其他管理员修改您的岗位")
+        account.role = data.role
+        account.token_version += 1
     if data.display_name is not None:
         account.display_name = data.display_name.strip() or account.username
     if data.is_active is not None:

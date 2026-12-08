@@ -39,7 +39,8 @@ Page({
       env = wx.getAccountInfoSync().miniProgram.envVersion || 'develop'
     } catch (e) {}
     // 分享链接里的 from 优先，其次用启动时暂存的
-    this.from = share.fromQuery(query) || share.getLaunchFrom()
+    this.directFrom = share.fromQuery(query)
+    this.from = this.directFrom || share.getLaunchFrom()
     this.setData({ id: Number(query.id), showDebug: env !== 'release' })
     this.load()
   },
@@ -58,23 +59,16 @@ Page({
           created: format.date(work.created_at),
           likes: format.number(work.like_count),
           liked: !!work.liked,
+          archivedEvent: !work.event_available,
+          votingClosed: !work.voting_enabled || (!!work.voting_ends_at && Date.parse(work.voting_ends_at) <= Date.now()),
           error: ''
         })
+        if (work.status === 'approved' && me && this.directFrom && this.directFrom !== me.id) {
+          api.post('/submissions/' + work.id + '/referral?sender_id=' + this.directFrom, null, { auth: false }).catch(() => {})
+        }
         this.syncShareMenu(work)
-        this.loadVoting(work)
       })
       .catch((err) => this.setData({ error: err.message }))
-  },
-
-  // 赛事点赞截止后按钮置灰（后端也会拒绝）；查不到赛事不影响点赞
-  loadVoting(work) {
-    return api
-      .get(`/events/${work.event_id}`)
-      .then((event) => {
-        const ends = event.voting_ends_at ? new Date(event.voting_ends_at).getTime() : 0
-        this.setData({ votingClosed: !!ends && ends <= Date.now() })
-      })
-      .catch(() => {})
   },
 
   // 小程序里打不开视频号网页链接，只能复制后到微信聊天里点开；分步说清楚
@@ -133,6 +127,7 @@ Page({
   },
 
   goEvent() {
+    if(this.data.archivedEvent) return wx.switchTab({url:'/pages/events/events'})
     wx.navigateTo({ url: `/pages/event-detail/event-detail?id=${this.data.work.event_id}` })
   },
 

@@ -1,6 +1,7 @@
 // 《用户协议》《隐私政策》。修改前请运营 / 法务审阅。
 const OPERATOR = '杭州元集源科技有限公司'
-const CONTACT = '客服邮箱 18321354168@163.com'
+const contactEmail = '18321354168@163.com'
+const CONTACT = '客服邮箱 ' + contactEmail
 const UPDATED = '2026 年 12 月 3 日'
 
 const user = {
@@ -124,4 +125,4 @@ const privacy = {
   ]
 }
 
-module.exports = { user, privacy }
+module.exports = { user, privacy, contactEmail }

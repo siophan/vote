@@ -12,6 +12,7 @@ Page({
   },
 
   onLoad() {
+    require('../../utils/content').showBrand(this)
     // 登录页不分享
     wx.hideShareMenu()
   },

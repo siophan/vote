@@ -1,13 +1,13 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 
 from app.deps import DB, CurrentUser, OptionalUser
 from app.errors import bad_request, not_found
-from app.models import Category, Event, FlowerLedger, Submission, User
+from app.models import Event, FlowerLedger, Submission, User, Season, SeasonEntry, ZoneEntry
 from app.routers.common import Pagination
-from app.rules import normalize_city
+from app.rules import asset_url, normalize_city
 from app.schemas import (
     FlowerRulesOut,
     LedgerPage,
@@ -16,11 +16,12 @@ from app.schemas import (
     PublicFlowerRules,
     RankingOut,
     SubmissionIn,
+    SubmissionDetail,
     SubmissionOut,
 )
 from app.services.flower_rules import current_rules
 from app.services.likes import like_submission, liked_ids, rankable
-from app.services.presenters import ledger_out, submission_out
+from app.services.presenters import aware, ledger_out, submission_out
 from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission
 
 FLOWERS_RETIRED = "送花已升级为点赞，请更新小程序到最新版本"
@@ -28,17 +29,41 @@ FLOWERS_RETIRED = "送花已升级为点赞，请更新小程序到最新版本"
 router = APIRouter(tags=["submissions"])
 
 
+@router.get("/works/feed")
+def public_works(db: DB, order: Literal["latest", "popular"] = "latest", category: str = "", limit: int = 8,
+                 season_id: int | None = None):
+    stmt = rankable(select(Submission).join(Event))
+    if season_id is not None:
+        stmt = stmt.where(Event.season_id == season_id)
+    if category:
+        stmt = stmt.where(False)
+    sort = Submission.created_at.desc() if order == "latest" else Submission.like_count.desc()
+    works = db.scalars(stmt.order_by(sort, Submission.id.desc()).limit(min(40, max(1, limit)))).unique()
+    return [
+        {"id": work.id, "title": work.title, "nickname": work.author.nickname, "shares": work.share_count,
+         "created_at": aware(work.created_at), "event": work.event.title, "cover_url": asset_url(work.cover_url), "cover": asset_url(work.cover_url or work.event.cover), "likes": work.like_count}
+        for work in works
+    ]
+
+
 @router.post("/submissions", response_model=SubmissionOut)
 def post_submission(data: SubmissionIn, db: DB, user: CurrentUser) -> SubmissionOut:
     return submission_out(create_submission(db, user, data))
 
 
-@router.get("/submissions/{submission_id}", response_model=SubmissionOut)
-def get_submission(submission_id: int, db: DB, user: OptionalUser) -> SubmissionOut:
+@router.get("/submissions/{submission_id}", response_model=SubmissionDetail)
+def get_submission(submission_id: int, db: DB, user: OptionalUser) -> SubmissionDetail:
     sub = db.get(Submission, submission_id)
     if sub is None or (sub.status != "approved" and (user is None or user.id != sub.user_id)):
         raise not_found(SUBMISSION_NOT_FOUND)
-    return submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]))
+    publication = db.scalar(select(Season.publication).join(Event, Event.season_id == Season.id)
+                            .join(SeasonEntry, SeasonEntry.event_id == Event.id).where(Event.id == sub.event_id))
+    if sub.event.season_id is None and db.get(ZoneEntry, sub.event_id):
+        publication = "published"  # standing zones are always open
+    work = submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]))
+    return SubmissionDetail(**work.model_dump(), event_available=publication in ("published","archived"),
+                            voting_enabled=publication == "published",
+                            voting_ends_at=aware(sub.event.voting_ends_at) if sub.event.voting_ends_at else None)
 
 
 @router.post("/submissions/{submission_id}/like", response_model=LikeOut)
@@ -78,6 +103,7 @@ def flower_rules(db: DB) -> FlowerRulesOut:
 def rankings(
     db: DB,
     event_id: int | None = None,
+    season_id: int | None = None,
     city: str | None = None,
     category: str | None = None,
     limit: int = 20,
@@ -90,13 +116,15 @@ def rankings(
         .join(User, User.id == Submission.user_id)
         .join(Event, Event.id == Submission.event_id)
     )
+    if season_id is not None:
+        stmt = stmt.where(Event.season_id == season_id)
     if event_id is not None:
         stmt = stmt.where(Submission.event_id == event_id)
     city = normalize_city(city)
     if city:
         stmt = stmt.where(User.city == city)
     if category and category != "全部":
-        stmt = stmt.join(Category, Category.id == Event.category_id).where(Category.name == category)
+        stmt = stmt.where(False)
     subs = db.scalars(
         stmt.order_by(Submission.like_count.desc(), Submission.id.asc()).limit(limit)
     ).unique().all()

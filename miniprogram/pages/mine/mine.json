@@ -1,1 +1,8 @@
-{ "navigationBarTitleText": "我的龄花里", "usingComponents": {} }
+{
+  "navigationBarTitleText": "我的",
+  "usingComponents": {
+    "flower-rules": "/components/flower-rules/index"
+  },
+  "navigationBarBackgroundColor": "#F7F3EC",
+  "enablePullDownRefresh": true
+}

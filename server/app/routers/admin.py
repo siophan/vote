@@ -7,16 +7,16 @@ from sqlalchemy import and_, func, or_, select
 from app.config import get_settings
 from app.deps import DB, get_current_admin
 from app.errors import not_found
-from app.models import Category, Event, FlowerLedger, Like, Order, Payment, Submission, User
+from app.models import Event, FlowerLedger, Like, Order, Payment, Submission, User
 from app.routers.common import Pagination
 from app.rules import today_start_utc
 from app.schemas import (
-    AdjustIn,
+    AdjustIn, MePatch,
     AdminUserOut,
     EventAdminOut,
     EventPatch,
     FeedPatch,
-    LedgerPage,
+    LedgerPage, LedgerEntryOut,
     OrderAdminOut,
     OrderOut,
     Page,
@@ -29,6 +29,9 @@ from app.schemas import (
 )
 from app.services.events import get_event_or_404
 from app.services.ledger import apply_delta, lock_user
+from app.services.users import update_profile
+from app.services.seasons import configured_event
+from app.zones import zone_event
 from app.services.payments import (
     REFUND_PROCESSING_STUCK_AFTER,
     REFUND_STUCK_AFTER,
@@ -205,12 +208,12 @@ def event_admin_out(e: Event) -> EventAdminOut:
 
 @router.get("/events", response_model=Page[EventAdminOut])
 def admin_events(db: DB, pg: PG, q: str = "", category: str = "", featured: bool = False) -> Page[EventAdminOut]:
-    stmt = select(Event)
+    stmt = select(Event).where(configured_event(published=False) | zone_event())
     q = q.strip()
     if q:
         stmt = stmt.where(Event.title.ilike(_like(q), escape="\\"))
     if category:
-        stmt = stmt.join(Category, Category.id == Event.category_id).where(Category.name == category)
+        stmt = stmt.where(False)
     if featured:
         stmt = stmt.where(Event.featured.is_(True))
     events, total = _page(db, stmt, pg, Event.sort_order, Event.id)
@@ -261,12 +264,31 @@ def admin_users(db: DB, pg: PG, q: str = "") -> Page[AdminUserOut]:
     return Page(items=[user_admin_out(db, u) for u in users], total=total)
 
 
-@router.get("/users/{user_id}/ledger", response_model=LedgerPage)
+@router.patch("/users/{user_id}/profile",response_model=AdminUserOut)
+def update_member_profile(user_id: int, data: MePatch, db: DB):
+    user = _user_or_404(db,user_id)
+    if user.deleted_at:
+        raise not_found(USER_NOT_FOUND)
+    update_profile(db,user,data.model_dump(exclude_unset=True))
+    return user_admin_out(db,user)
+
+
+class AdminLedgerEntry(LedgerEntryOut):
+    rule_version_id: int | None
+    ref_type: str | None
+    ref_id: int | None
+
+
+class AdminLedgerPage(LedgerPage):
+    items: list[AdminLedgerEntry]
+
+
+@router.get("/users/{user_id}/ledger", response_model=AdminLedgerPage)
 def admin_user_ledger(user_id: int, db: DB, pg: PG) -> LedgerPage:
     user = _user_or_404(db, user_id)
     stmt = select(FlowerLedger).where(FlowerLedger.user_id == user.id)
     entries, total = _page(db, stmt, pg, FlowerLedger.id.desc())
-    return LedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[ledger_out(e) for e in entries], total=total)
+    return AdminLedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[AdminLedgerEntry(**ledger_out(e).model_dump(), rule_version_id=e.rule_version_id,ref_type=e.ref_type,ref_id=e.ref_id) for e in entries], total=total)
 
 
 @router.post("/users/{user_id}/flowers", response_model=AdminUserOut)

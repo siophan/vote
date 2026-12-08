@@ -1,37 +1,26 @@
-.upload-zone {
-  border: 3rpx dashed #d2b99b;
-  background: rgba(255, 250, 242, 0.65);
-  border-radius: var(--radius-xl);
-  padding: 52rpx 36rpx 40rpx;
-}
-.upload-icon {
-  width: 116rpx; height: 116rpx;
-  margin: 0 auto 24rpx;
-  border-radius: 36rpx;
-  background: var(--orange-soft);
-  display: flex; align-items: center; justify-content: center;
-}
-.upload-icon image { width: 60rpx; height: 60rpx; }
-.zone-title { text-align: center; font-size: 40rpx; font-weight: 900; }
-.zone-desc { text-align: center; color: var(--muted); font-size: 26rpx; line-height: 1.55; margin: 16rpx auto 8rpx; max-width: 620rpx; }
-
-.form { margin-top: 12rpx; }
-.url-row { display: flex; align-items: center; }
-.url-row .input { flex: 1; min-width: 0; }
-/* 两级选择器：压过微信内置 button:not([size=mini]) 的左右 margin: auto */
-.url-row .paste { margin-left: 16rpx; margin-right: 0; flex: 0 0 auto; min-height: 92rpx; }
-.field-hint { margin-top: 10rpx; color: var(--muted); font-size: 24rpx; }
-.link-error { margin-top: 12rpx; padding: 14rpx 18rpx; border-radius: 20rpx; background: #f8e2d8; color: #9d5139; font-size: 24rpx; line-height: 1.5; }
-
-.rights { display: flex; align-items: flex-start; margin-top: 32rpx; color: var(--muted); font-size: 24rpx; line-height: 1.5; }
-.checkbox {
-  width: 36rpx; height: 36rpx; flex: 0 0 auto; margin: 2rpx 14rpx 0 0;
-  border: 2rpx solid #c9b190; border-radius: 10rpx;
-  display: flex; align-items: center; justify-content: center;
-  color: #fffaf2; font-size: 24rpx; font-weight: 900; background: var(--paper);
-}
-.checkbox.on { background: var(--olive); border-color: var(--olive); }
-.submit { margin-top: 36rpx; }
-
-.step { min-height: 0; margin-bottom: 20rpx; }
-.step .mini-num { color: var(--orange); }
+.ref-page { padding: 2px 15px calc(15px + env(safe-area-inset-bottom)); background:#f7f3ec; color:#33291f; font-size:13px; line-height:1.35; min-height:100vh; }
+.r-b {font-weight:800;}
+.r-empty {padding:10px;text-align:center;color:#7a6b5b;font-size:11px;}
+.r-form-tip { background:#FFF0E8;border:1px solid #F5D5C2;border-radius:11px;padding:10px 12px;margin:4px 0 14px;font-size:12.5px;color:#C44E1E;line-height:1.6; }
+.r-form-tip .r-b { font-weight:800; }
+.r-howto { background:#fff;border:1px solid #ECE3D6;border-radius:12px;padding:11px 12px;margin-bottom:14px; }
+.r-howto .r-h { font-size:13px;font-weight:800;margin-bottom:8px; }
+.r-howto .r-ul { list-style:none; }
+.r-howto .r-li { display:flex;gap:8px;font-size:12px;color:#33291F;padding:4px 0;line-height:1.5; }
+.r-howto .r-li .r-n { width:17px;height:17px;border-radius:50%;background:#E8632C;color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px; }
+.r-howto .r-li .r-em { font-style:normal;color:#C44E1E;font-weight:800; }
+.r-fld { margin-bottom:14px; }
+.r-fld .r-lb { font-size:13.5px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:6px; }
+.r-fld .r-lb .r-req { color:#E8632C; }
+.r-fld .r-lb .r-cpr { margin-left:auto;font-size:11px;color:#C44E1E;font-weight:700;cursor:pointer; }
+.r-inp { width:100%;background:#fff;border:1px solid #ECE3D6;border-radius:12px;padding:12px;font-size:12.5px;color:#33291F;font-family:inherit;line-height:1.5; }
+.r-inp.r-link { color:#3E6FA8;border-color:#CBDCF0;background:#F6FAFE;word-break:break-all; }
+.r-inp::placeholder { color:#B6AA9A; }
+.r-notice { background:#fff;border:1px solid #ECE3D6;border-radius:12px;padding:11px 13px;margin-bottom:14px; }
+.r-notice .r-h { font-size:13px;font-weight:800;margin-bottom:7px; }
+.r-notice .r-ul { list-style:none;padding:0; }
+.r-notice .r-li { font-size:12px;color:#7A6B5B;padding:3px 0 3px 16px;position:relative;line-height:1.5; }
+.r-notice .r-li:before { content:"·";position:absolute;left:4px;color:#2F9E74;font-weight:900; }
+.r-submit { width:100%;background:#E8632C;color:#fff;border:none;border-radius:12px;font-size:17px;font-weight:800;padding:14px;box-shadow:0 5px 14px rgba(232,99,44,.32);margin-bottom:10px;cursor:pointer; }
+.r-a11y { text-align:center;font-size:11.5px;color:#7A6B5B; }
+.r-inp{box-sizing:border-box;height:auto;min-height:42px}.r-rights,.r-err{font-size:11px;color:#954317;padding:6px 0}.r-submit{line-height:1.4}button.r-submit{width:100%}

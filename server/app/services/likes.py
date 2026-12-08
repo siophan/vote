@@ -12,7 +12,7 @@ from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import Event, Like, Submission, User
+from app.models import Event, Like, Season, SeasonEntry, Submission, User, ZoneEntry
 from app.rules import china_day
 from app.services.common import insert_ignore
 from app.services.flower_rules import FlowerRules, current_rules
@@ -100,6 +100,10 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
     if sub is None:
         raise not_found(SUBMISSION_NOT_FOUND)
     # 1. validate
+    if sub.event.season_id is None and db.get(ZoneEntry, sub.event_id):
+        pass  # standing zones are always open for voting
+    elif not db.get(SeasonEntry, sub.event_id) or db.get(Season, sub.event.season_id).publication != "published":
+        raise bad_request(LIKE_VOTING_CLOSED)
     _check_likeable(user, sub, now)
     # 3. (resolved before the insert, since it is stored on the like row;
     # a plain read, so the order has no observable effect)

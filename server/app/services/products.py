@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.errors import bad_request, not_found
 from app.models import Product
 from app.schemas import ProductAdminIn, ProductAdminPatch
+from app.services.pricing import STOREFRONT_DEDUCT_PERCENT
 
 BAD_PRICE = "商品价格设置不正确"
 BAD_KIND = "商品类型不正确"
@@ -19,6 +20,13 @@ def validate_product(fields: dict) -> None:
     if fields["kind"] not in KINDS:
         raise bad_request(BAD_KIND)
     price, cash, cap = fields["price"], fields["cash_price"], fields["max_deduct_cash"]
+    if cash and fields.get("list_price") and fields["list_price"] <= cash:
+        raise bad_request("划线价须高于现金售价")
+    if fields.get("storefront"):
+        if fields["kind"] != "goods":
+            raise bad_request("商城展示位仅适用于实物商品")
+        if cap > cash * STOREFRONT_DEDUCT_PERCENT // 100:
+            raise bad_request("龄花优选的抵扣上限不能超过售价的 20%")
     if cash > 0:  # cash product
         if fields["kind"] != "goods" or price != 0:
             raise bad_request(BAD_PRICE)
@@ -74,7 +82,7 @@ def update_product(db: Session, product_id: int, patch: ProductAdminPatch) -> Pr
         changes["name"] = changes["name"].strip()
     if "image" in changes:
         changes["image"] = _normalize_image(changes["image"])
-    merged = {c: getattr(product, c) for c in ("kind", "price", "cash_price", "max_deduct_cash")} | changes
+    merged = {c: getattr(product, c) for c in ("kind", "price", "cash_price", "max_deduct_cash", "list_price", "storefront")} | changes
     validate_product(merged)
     if "name" in changes:
         _ensure_name_free(db, changes["name"], exclude_id=product.id)

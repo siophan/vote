@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AdminAccount, User
+from app.admin_roles import permitted
+from app.models import AdminAccount, AdminAudit, User
 from app.security import decode_admin_token, decode_token
 
 DB = Annotated[Session, Depends(get_db)]
@@ -42,12 +43,18 @@ def get_current_user(db: DB, authorization: Annotated[str | None, Header()] = No
 ADMIN_LOGIN_REQUIRED = "登录已失效，请重新登录"
 
 
-def get_current_admin(db: DB, authorization: Annotated[str | None, Header()] = None) -> AdminAccount:
+def get_current_admin(request: Request, db: DB, authorization: Annotated[str | None, Header()] = None) -> AdminAccount:
     token = _bearer(authorization)
     claims = decode_admin_token(token) if token else None
     account = db.get(AdminAccount, claims[0]) if claims else None
     if account is None or not account.is_active or account.token_version != claims[1]:
         raise HTTPException(status_code=401, detail=ADMIN_LOGIN_REQUIRED)
+    path = request.scope["route"].path.split("/admin/", 1)[-1]
+    if not permitted(account.role, path, request.path_params):
+        raise HTTPException(status_code=403, detail="当前岗位无此权限")
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        db.add(AdminAudit(actor_id=account.id, role=account.role, method=request.method,
+                          resource=request.url.path.split("/admin/", 1)[-1][:255]))
     return account
 
 

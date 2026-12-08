@@ -2,43 +2,65 @@
   "pages": [
     "pages/home/home",
     "pages/events/events",
+    "pages/catalog/catalog",
     "pages/submit/submit",
     "pages/flowers/flowers",
     "pages/mall/mall",
     "pages/event-detail/event-detail",
     "pages/work/work",
     "pages/mine/mine",
+    "pages/accessibility/index",
     "pages/works/works",
     "pages/orders/orders",
     "pages/checkout/checkout",
     "pages/ledger/ledger",
     "pages/profile/profile",
     "pages/login/login",
-    "pages/agreement/agreement"
+    "pages/agreement/agreement",
+    "pages/services/services",
+    "pages/service-info/index",
+    "pages/support/support"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#f8f0e4",
+    "navigationBarBackgroundColor": "#F7F3EC",
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "龄花里",
-    "backgroundColor": "#f8f0e4",
+    "backgroundColor": "#F7F3EC",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "custom": true,
-    "color": "#9a8976",
-    "selectedColor": "#4b582c",
-    "backgroundColor": "#fffaf2",
+    "color": "#7A6B5B",
+    "selectedColor": "#E8632C",
+    "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/home/home", "text": "发现" },
-      { "pagePath": "pages/events/events", "text": "赛事" },
-      { "pagePath": "pages/flowers/flowers", "text": "小红花" },
-      { "pagePath": "pages/mall/mall", "text": "商城" },
-      { "pagePath": "pages/mine/mine", "text": "我的" }
+      {
+        "pagePath": "pages/home/home",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/events/events",
+        "text": "赛事"
+      },
+      {
+        "pagePath": "pages/mall/mall",
+        "text": "商城"
+      },
+      {
+        "pagePath": "pages/services/services",
+        "text": "服务"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的"
+      }
     ]
   },
   "usingComponents": {},
-  "requiredPrivateInfos": ["chooseAddress"],
+  "requiredPrivateInfos": [
+    "chooseAddress"
+  ],
   "lazyCodeLoading": "requiredComponents",
   "style": "v2",
   "sitemapLocation": "sitemap.json"

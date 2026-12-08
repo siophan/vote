@@ -14,12 +14,13 @@ from app.rules import (
     normalize_video_url,
 )
 from app.schemas import FeedPatch, ReviewIn, SubmissionIn
+from app.services.seasons import entry_groups
 from app.services.events import enroll, get_event_or_404
 from app.services.review_rewards import on_approved, on_unapproved
 
 SUBMISSION_NOT_FOUND = "作品不存在"
 FEED_INFO_REQUIRED = "请填写视频 token"
-FEED_FIELDS = ("finder_user_name", "feed_id", "feed_token")
+FEED_FIELDS = ("finder_user_name", "feed_id", "feed_token", "cover_url")
 
 
 def ensure_video_unused(db: Session, video_url: str, user_id: int, exclude_id: int | None = None) -> None:
@@ -95,6 +96,9 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
     if video_url is None:
         raise bad_request(VIDEO_LINK_ERROR)
     ensure_video_unused(db, video_url, user.id)
+    group = data.entry_group or entry_groups(event)[0]
+    if group not in entry_groups(event):
+        raise bad_request("请选择该赛事的参赛组别")
     enroll(db, user, event)
     sub = Submission(
         user_id=user.id,
@@ -102,6 +106,7 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
         title=title,
         description=(data.description or "").strip(),
         video_url=video_url,
+        entry_group=group,
         status="pending",
         upload_day=china_day(),
     )

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>龄花里运营后台</title>
   <link rel="stylesheet" href="/admin/app.css">
+  <link rel="stylesheet" href="/admin/home-editor.css">
 </head>
 <body>
   <section id="login" class="login" hidden>
@@ -25,16 +26,54 @@
   <div id="shell" class="shell" hidden>
     <aside class="side">
       <div class="brand"><span class="brand-mark">龄</span>运营后台</div>
-      <nav id="nav">
-        <a href="#overview" data-tab="overview">概览</a>
-        <a href="#submissions" data-tab="submissions">投稿审核 <b class="count" data-count="pending_submissions"></b></a>
-        <a href="#orders" data-tab="orders">订单发货 <b class="count" data-count="pending_shipments"></b></a>
-        <a href="#products" data-tab="products">商品管理</a>
-        <a href="#events" data-tab="events">赛事运营</a>
-        <a href="#users" data-tab="users">用户与小红花</a>
-        <a href="#risk" data-tab="risk">风控复核 <b class="count" data-count="risk_pending"></b></a>
-        <a href="#rules" data-tab="rules">积分规则</a>
-        <a href="#accounts" data-tab="accounts">后台账号</a>
+      <button id="nav-toggle" class="btn small" type="button" aria-controls="nav" aria-expanded="false">导航菜单</button>
+      <nav id="nav" aria-label="后台主菜单">
+        <a href="#overview" data-tab="overview">工作台</a>
+        <details class="nav-group" name="admin-navigation">
+          <summary>赛事运营 <b class="count group-count" data-count="pending_submissions"></b></summary>
+          <div class="nav-links">
+            <a href="#events" data-tab="events">赛期管理</a>
+            <a href="#submissions" data-tab="submissions">投稿审核 <b class="count" data-count="pending_submissions"></b></a>
+            <a href="#rankings" data-tab="rankings">全国与同城榜</a>
+          </div>
+        </details>
+        <details class="nav-group" name="admin-navigation">
+          <summary>商城运营 <b class="count group-count" data-count="pending_shipments"></b></summary>
+          <div class="nav-links">
+            <a href="#products" data-tab="products">商品管理</a>
+            <a href="#selections" data-tab="selections">会员兑换清单</a>
+            <a href="#orders" data-tab="orders">订单发货 <b class="count" data-count="pending_shipments"></b></a>
+          </div>
+        </details>
+        <details class="nav-group" name="admin-navigation">
+          <summary>会员与积分 <b class="count group-count" data-count="risk_pending"></b></summary>
+          <div class="nav-links">
+            <a href="#users" data-tab="users">用户与小红花</a>
+            <a href="#rules" data-tab="rules">积分规则</a>
+            <a href="#risk" data-tab="risk">风控复核 <b class="count" data-count="risk_pending"></b></a>
+          </div>
+        </details>
+        <details class="nav-group" name="admin-navigation">
+          <summary>内容与服务</summary>
+          <div class="nav-links">
+            <a href="#content" data-tab="content">首页与品牌</a>
+            <a href="#services" data-tab="services">线上服务</a>
+          </div>
+        </details>
+        <details class="nav-group" name="admin-navigation">
+          <summary>客服与帮助</summary>
+          <div class="nav-links">
+            <a href="#support" data-tab="support">客服与社群</a>
+            <a href="#help" data-tab="help">常见问题与协议</a>
+          </div>
+        </details>
+        <details class="nav-group" name="admin-navigation">
+          <summary>系统管理</summary>
+          <div class="nav-links">
+            <a href="#accounts" data-tab="accounts">后台账号</a>
+            <a href="#audit" data-tab="audit">操作记录</a>
+          </div>
+        </details>
       </nav>
       <div class="side-me">
         <span id="me-name" class="me-name"></span>
@@ -47,6 +86,10 @@
 
   <dialog id="dialog"></dialog>
   <div id="toast" class="toast" hidden></div>
+  <script src="/admin/media.js"></script>
+  <script src="/admin/content-editor.js"></script>
+  <script src="/admin/home-editor.js"></script>
+  <script src="/admin/operations.js"></script>
   <script src="/admin/app.js"></script>
 </body>
 </html>

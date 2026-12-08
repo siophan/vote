@@ -4,7 +4,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import Order, Product, User
+from app.models import Order, Product, RedemptionSelection, User
 from app.schemas import Address, OrderIn
 from app.services.ledger import INSUFFICIENT_BALANCE, apply_delta, lock_user
 
@@ -29,6 +29,13 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
     ).one_or_none()
     if product is None:
         raise not_found(PRODUCT_NOT_FOUND)
+    if data.from_selection:
+        selected = db.get(RedemptionSelection, (locked.id, product.id))
+        if not selected or product.cash_price or not product.storefront or product.kind != "goods" or data.quantity != 1:
+            raise bad_request("请重新查看兑换清单")
+        if data.expected_price != product.price:
+            raise bad_request("兑换价格已变动，请重新确认")
+        db.delete(selected)  # Commits together with the order, stock and balance.
     if product.cash_price > 0:
         # Cash orders are allowed with flower debt: the balance is then 0, so they pay full cash.
         from app.services.payments import create_cash_order  # payments imports this module

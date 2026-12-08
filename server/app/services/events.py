@@ -4,12 +4,13 @@ from sqlalchemy.orm import Session
 from app.errors import not_found
 from app.models import Enrollment, Event, User
 from app.services.common import insert_ignore
+from app.services.seasons import check_registration, visible_event
 
 EVENT_NOT_FOUND = "赛事不存在"
 
 
 def get_event_or_404(db: Session, event_id: int) -> Event:
-    event = db.get(Event, event_id)
+    event = db.scalar(select(Event).where(Event.id == event_id, visible_event()))
     if event is None:
         raise not_found(EVENT_NOT_FOUND)
     return event
@@ -28,6 +29,7 @@ def enroll(db: Session, user: User, event: Event) -> tuple[bool, int]:
     """Enroll `user` in `event`. Returns (first_time, bonus); bonus is always 0
     (enrollment no longer earns flowers). Only the first enrollment counts
     towards participant_count. Does not commit."""
+    check_registration(db, event)
     stmt = (
         insert_ignore(db, Enrollment)
         .values(user_id=user.id, event_id=event.id)

@@ -1,7 +1,21 @@
 <view class="page-wrap plain">
+  <view wx:if="{{selections.length}}" class="list-card order">
+    <view class="list-title">兑换清单</view>
+    <view wx:for="{{selections}}" wx:key="id" class="order-main">
+      <image class="order-img" src="{{item.image_url}}" mode="aspectFill"/>
+      <view class="order-info">
+        <view class="list-title">{{item.name}}</view>
+        <view class="price">{{item.price}} 朵小红花</view>
+        <view class="actions">
+          <button class="btn btn-outline btn-small" disabled="{{selectionBusy}}" data-id="{{item.id}}" data-remove="{{true}}" bindtap="updateSelection">移除</button>
+          <button class="btn btn-primary btn-small pay" disabled="{{selectionBusy || item.stock <= 0}}" data-id="{{item.id}}" bindtap="updateSelection">{{item.stock > 0 ? '确认兑换' : '已兑完'}}</button>
+        </view>
+      </view>
+    </view>
+  </view>
   <view wx:if="{{error}}" class="empty">{{error}}</view>
   <view wx:elif="{{loading}}" class="empty">正在加载…</view>
-  <view wx:elif="{{!orders.length}}" class="empty">
+  <view wx:elif="{{!orders.length && !selections.length}}" class="empty">
     <view>还没有订单</view>
     <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="goMall">去商城看看</button>
   </view>

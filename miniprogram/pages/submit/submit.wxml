@@ -1,68 +1,56 @@
-<view class="page-wrap plain">
-  <view class="section-head page-head">
-    <view>
-      <view class="section-title">投稿参赛</view>
-      <view class="section-note">用自己的视频号作品，参与龄花里的主题赛事</view>
-    </view>
-    <button class="btn btn-outline btn-small" hover-class="btn-hover" bindtap="goWorks">我的作品</button>
-  </view>
-
-  <view class="upload-zone">
-    <view class="upload-icon"><image src="{{icons.film}}" /></view>
-    <view class="zone-title">提交一条你的视频号作品</view>
-    <view class="zone-desc">先把视频发布到你的视频号，再复制视频链接粘贴到这里。平台审核通过后，会生成带作者归属的作品页。</view>
-
-    <view class="form">
-      <view class="field">
-        <text class="field-label">参加的赛事</text>
-        <view wx:if="{{loadError}}" class="picker-box" bindtap="loadEvents"><text class="placeholder">{{loadError}}，点此重试</text></view>
-        <picker wx:else mode="multiSelector" range="{{columns}}" value="{{pickerIndex}}" bindcolumnchange="onColumnChange" bindchange="onPick">
-          <view class="picker-box">
-            <text wx:if="{{selected}}">{{selected.category}} · {{selected.title}}</text>
-            <text wx:else class="placeholder">按主题选择赛事</text>
-            <image class="ico" src="{{icons.chevron}}" />
-          </view>
-        </picker>
+<view class="ref-page">
+  <view wx:if="{{loadError}}" class="r-form-tip" bindtap="loadEvents">{{loadError}} · 点击重试</view>
+  <picker wx:if="{{!eventLocked && seasons.length}}" range="{{seasons}}" range-key="title" bindchange="onPeriod"><view class="r-form-tip">参赛赛期　{{period.title}} ›</view></picker>
+  <view wx:if="{{period && !events.length}}" class="r-form-tip">本期暂无参赛项目</view>
+  <picker wx:if="{{events.length}}" disabled="{{eventLocked}}" mode="selector" range="{{events}}" range-key="title" bindchange="onPick">
+    <view class="r-form-tip">正在参加
+      <text class="r-b">{{selected ? '「' + selected.title + '」' : '请选择要参加的赛事'}}</text>{{eventLocked ? "" : " ›"}}</view>
+  </picker>
+  <view class="r-howto">
+    <view class="r-h">只需三步（不下载、不剪辑也能参加）</view>
+    <view class="r-ul">
+      <view class="r-li">
+        <text class="r-n">1</text>
+        <text>在<text class="r-em">微信视频号</text>发布 30—60 秒参赛视频（手机直接拍即可）</text>
       </view>
-
-      <view class="field">
-        <text class="field-label">作品标题</text>
-        <input class="input" value="{{title}}" maxlength="40" placeholder="例如：老周的二胡《赛马》" placeholder-class="placeholder" bindinput="onTitle" />
+      <view class="r-li">
+        <text class="r-n">2</text>
+        <text>在视频右上角「<text class="r-em">··· → 转发</text>」里点「<text class="r-em">复制链接</text>」</text>
       </view>
-
-      <view class="field">
-        <text class="field-label">视频号视频链接</text>
-        <view class="url-row">
-          <input class="input" value="{{videoUrl}}" placeholder="https://weixin.qq.com/sph/…" placeholder-class="placeholder" bindinput="onUrl" />
-          <button class="btn btn-outline btn-small paste" hover-class="btn-hover" bindtap="paste">粘贴</button>
-        </view>
-        <view wx:if="{{linkError}}" class="link-error">{{linkError}}</view>
-        <view class="field-hint">在视频号作品右上角「…」→「复制链接」</view>
-      </view>
-
-      <view class="field">
-        <text class="field-label">作品介绍（选填）</text>
-        <textarea class="textarea" value="{{description}}" maxlength="300" placeholder="说说这条视频背后的故事" placeholder-class="placeholder" bindinput="onDesc" />
-      </view>
-
-      <view class="rights" bindtap="toggleAgree">
-        <view class="checkbox {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
-        <text>我确认拥有作品的发布权，并同意平台在赛事范围内展示、分享和接受小红花支持。</text>
-      </view>
-
-      <button class="btn btn-primary btn-block submit" hover-class="btn-hover" loading="{{submitting}}" bindtap="submit">提交作品</button>
-    </view>
-  </view>
-
-  <view class="section">
-    <view class="section-head">
-      <view>
-        <view class="section-title">投稿流程</view>
-        <view class="section-note">提交后由平台审核，结果会出现在「我的作品」</view>
+      <view class="r-li">
+        <text class="r-n">3</text>
+        <text>回到本页，把链接<text class="r-em">粘贴到下方</text>提交，就报名成功</text>
       </view>
     </view>
-    <view class="mini-card step"><text class="mini-num">01</text><text class="mini-title">选择赛事</text><text class="mini-desc">按主题、城市、区县或小区找到要参加的比赛，投稿会自动报名。</text></view>
-    <view class="mini-card step"><text class="mini-num">02</text><text class="mini-title">粘贴链接与审核</text><text class="mini-desc">提交视频号作品链接，平台核对作者身份、内容和赛事用途。</text></view>
-    <view class="mini-card step"><text class="mini-num">03</text><text class="mini-title">生成作品页</text><text class="mini-desc">作品页包含作者、来源、榜单和点赞入口，可分享给亲友。</text></view>
   </view>
+  <view class="r-fld">
+    <view class="r-lb">粘贴视频号链接
+      <text class="r-req">*</text>
+      <text class="r-cpr" bindtap="paste">一键粘贴</text>
+    </view>
+    <input class="r-inp r-link" value="{{videoUrl}}" bindinput="onUrl" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
+    <view class="r-err" wx:if="{{linkError}}">{{linkError}}</view>
+  </view>
+  <view class="r-fld">
+    <view class="r-lb">给作品起个名字
+      <text class="r-req">*</text>
+    </view>
+    <input class="r-inp" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder="例：我和孙女的冬日全家福…"/>
+  </view>
+
+  <view class="r-notice">
+    <view class="r-h">提交之后</view>
+    <view class="r-ul">
+      <view class="r-li">报名成功即可一键转发家庭群；作品审核通过后，亲友可以点赞拉票。</view>
+      <view class="r-li">按有效点赞排名，违规刷票将被清除。</view>
+      <view class="r-li">审核通过可得小红花，优秀作品有机会在《老年日报》展播。</view>
+    </view>
+  </view>
+  <block wx:if="{{submitted}}">
+    <view class="r-form-tip">已提交报名 · 作品待审核</view>
+    <button class="r-submit" open-type="share">转发到家庭群</button>
+    <navigator class="r-a11y" url="/pages/works/works">查看我的作品 ›</navigator>
+  </block>
+  <button wx:else class="r-submit" disabled="{{!selected || !entryGroup}}" loading="{{submitting}}" bindtap="submit">提交报名</button>
+  <navigator class="r-a11y" url="/pages/support/support">字太小？可在微信设置中放大字体 · 客服帮报名 ›</navigator>
 </view>

@@ -1,0 +1,4 @@
+@import "../mine/member.wxss";
+.timebar .contact-label,.timebar .contact-action{min-width:0;flex:0 1 auto}
+.timebar .contact-value{flex:none;max-width:48%;min-width:0;overflow-wrap:anywhere;word-break:break-word;font-weight:700;color:#B84A0E}
+.questions{padding:2px 12px}.timebar{margin-bottom:14px}.qimg image,.qr-empty{width:100%;height:100%}.qr-empty{display:flex;align-items:center;justify-content:center;background:#f6f1e7;color:#8a7a62;font-size:11px;border-radius:6px}.qrc button.cp{line-height:normal;width:auto}.qrc .cp{border:0}.qrc{min-width:0}.answer{line-height:1.65;font-size:13px;color:#786951;padding:7px 6px 12px}.large .faq,.large .t,.large .answer{font-size:17px}.large .d,.large .cp,.large .timebar,.large .note{font-size:15px}
