@@ -1,4 +1,6 @@
-"""Periodic jobs, run by deploy/vote-jobs.timer (every minute) & monthly cron:
+"""Periodic jobs, run by deploy/vote-jobs.timer (every minute) and deploy/vote-opc-settle.timer
+(every 5 minutes; a month already settled is left as it is, so it settles within minutes of
+00:00 Beijing time on the 1st whatever the server's time zone):
 
     python -m app.jobs close-expired                close unpaid cash orders past expire_at
     python -m app.jobs settle-monthly-tiers [--month YYYY-MM]
@@ -9,8 +11,11 @@ import argparse
 import logging
 import sys
 
+from sqlalchemy import func, select
+
 from app import pay
 from app.db import SessionLocal
+from app.models import MonthlyTier
 from app.services.opc import settle_monthly_tiers
 from app.services.payments import close_expired
 
@@ -25,9 +30,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "settle-monthly-tiers":
         with SessionLocal() as db:
-            rows = settle_monthly_tiers(db, args.stat_month)
+            before = db.scalar(select(func.count()).select_from(MonthlyTier))
+            settle_monthly_tiers(db, args.stat_month)
             db.commit()
-        print(f"settled {len(rows)} OPC monthly tiers")
+            added = db.scalar(select(func.count()).select_from(MonthlyTier)) - before
+        if added:  # vote-opc-settle.timer runs this every 5 minutes; stay quiet once the month is settled
+            print(f"settled {added} OPC monthly tiers")
         return 0
 
     if not pay.pay_available():

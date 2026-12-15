@@ -8,7 +8,7 @@ from app.models import FlowerLedger, Order, Payment, Product, User
 from app.pay import PayError, TradeState
 from app.services.ledger import apply_delta, lock_user
 from app.services.payments import close_expired
-from tests.conftest import balance, fund, login
+from tests.conftest import ADMIN, balance, fund, login
 from tests.test_cash_shop import cash_product, off_mode  # noqa: F401  (fixture)
 from tests.test_shop import ADDRESS
 
@@ -416,3 +416,28 @@ def test_ledger_consistent_after_close(db, client):
     refund = next(e for e in rows if e.reason == "refund")
     assert (refund.delta, refund.ref_type, refund.ref_id) == (1500, "order", o["id"])
     assert user.flower_balance == 1000 and _stock(db, p.id) == 10
+
+
+def test_pay_on_expired_order_already_paid_says_paid(client, db, monkeypatch):
+    # The user paid just before expiry but the notify has not arrived: /pay finds the payment while
+    # closing. Telling them to order again would make them pay twice.
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    no = _order(db, o["id"]).out_trade_no
+    _use(monkeypatch, FakePay({no: TradeState("SUCCESS", "4200TXN", 2490)}))
+    r = client.post(f"{API}/orders/{o['id']}/pay", headers=h)
+    assert r.status_code == 400 and r.json()["detail"] == "订单已支付成功，请在订单中查看"
+    assert _order(db, o["id"]).status == "pending_shipment"
+
+
+def test_settle_job_reports_only_new_tiers(db, client, session_factory, capsys, monkeypatch):
+    # vote-opc-settle.timer runs this every 5 minutes; a month already settled is left alone, quietly.
+    u = client.get("/api/v1/me", headers=login(client, "opc_job_mgr")).json()
+    r = client.post("/api/v1/admin/opc/promoters", headers=ADMIN, json={
+        "name": "主理人", "type": "OPC_MANAGER", "user_id": u["id"], "invite_code": "OPCJOB01"})
+    assert r.status_code in (200, 201), r.text
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    assert jobs.main(["settle-monthly-tiers"]) == 0
+    assert capsys.readouterr().out.strip() == "settled 1 OPC monthly tiers"
+    assert jobs.main(["settle-monthly-tiers"]) == 0
+    assert capsys.readouterr().out == ""
