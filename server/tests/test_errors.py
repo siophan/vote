@@ -49,6 +49,8 @@ def test_out_of_range_ids_are_not_a_500(client):
 def test_nul_bytes_are_not_a_500(client):
     me = login(client)
     r = client.patch("/api/v1/me", json={"nickname": "桂\x00香"}, headers=me)
+    assert r.status_code == 400, r.text  # control characters are refused in nicknames
+    r = client.patch("/api/v1/me", json={"city": "杭\x00州"}, headers=me)
     assert r.status_code == (400 if ON_PG else 200), r.text
     # the request after a refused one works normally
     r = client.patch("/api/v1/me", json={"nickname": "桂香"}, headers=me)

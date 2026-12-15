@@ -1,30 +1,91 @@
+import logging
+import unicodedata
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request
 from app.rules import normalize_city
-from app.models import Order, User
+from app.models import Order, SeasonReservation, ServiceBooking, Submission, User
 from app.services import after_sales
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation, deleted_openid_prefix
 from app.services.ledger import lock_user
 
 
+log = logging.getLogger(__name__)
+
+# Characters a profile text field may never hold: controls, format characters
+# (zero-width, bidi overrides, BOM), surrogates, private use, line/paragraph separators.
+_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}
+_PLAIN_TEXT_FORBIDDEN = {"Cc", "Cf"}
+# Hangul fillers render as blank space; a nickname of only these looks empty.
+_BLANK_FILLERS = {"\u3164", "\u115f", "\u1160", "\uffa0"}
+ZWJ = "\u200d"
+UNSUPPORTED_CHARS = "{}含有不支持的字符"
+NICKNAME_RESERVED = "这个昵称不能使用，请换一个"
+ACCOUNT_GONE = "请先登录"  # same reply deps.get_current_user gives a deleted account
+
+
+def _emoji_joiner(text: str, i: int) -> bool:
+    """A zero-width joiner inside an emoji sequence (👩‍🌾, ❤️‍🔥): kept, unlike
+    a stray one, which only hides text."""
+    if i == 0 or i == len(text) - 1:
+        return False
+    before, after = text[i - 1], text[i + 1]
+    return (unicodedata.category(before) in ("So", "Sk") or before == "\ufe0f") and unicodedata.category(after) == "So"
+
+
+def _has_forbidden(text: str, categories: set[str]) -> bool:
+    return any(
+        unicodedata.category(ch) in categories and not (ch == ZWJ and _emoji_joiner(text, i))
+        for i, ch in enumerate(text)
+    )
+
+
+def clean_nickname(value: str | None) -> str:
+    nickname = (value or "").strip()
+    if _has_forbidden(nickname, _FORBIDDEN_CATEGORIES):
+        raise bad_request(UNSUPPORTED_CHARS.format("昵称"))
+    visible = "".join(ch for ch in nickname if not ch.isspace() and ch not in _BLANK_FILLERS and ch != ZWJ)
+    if not visible:
+        raise bad_request("昵称不能为空")
+    if visible == DELETED_NICKNAME or "官方" in visible or "客服" in visible:
+        raise bad_request(NICKNAME_RESERVED)
+    return nickname
+
+
 def update_profile(db: Session, user: User, changes: dict) -> None:
-    if "nickname" in changes:
-        nickname = (changes["nickname"] or "").strip()
-        if not nickname:
-            raise bad_request("昵称不能为空")
+    """Validate, then write under the user lock. A deletion that committed
+    since `user` was loaded wins: the write is refused, never put back onto
+    the wiped row. Commits."""
+    nickname = clean_nickname(changes["nickname"]) if "nickname" in changes else None
+    plain = {}
+    for field, label in (("district", "区县"), ("community", "社区")):
+        if field in changes and changes[field] is not None:
+            plain[field] = changes[field].strip()
+            if _has_forbidden(plain[field], _PLAIN_TEXT_FORBIDDEN):
+                raise bad_request(UNSUPPORTED_CHARS.format(label))
+    user = lock_user(db, user.id)
+    if user.deleted_at is not None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail=ACCOUNT_GONE)
+    if nickname is not None:
         user.nickname = nickname
     if "avatar_url" in changes:
-        user.avatar_url = (changes["avatar_url"] or "").strip() or None
+        # Avatars are set only by POST /me/avatar (re-encoded, on our host).
+        # Here the avatar can be cleared or re-sent unchanged, nothing else.
+        avatar = (changes["avatar_url"] or "").strip() or None
+        if avatar is not None and avatar != user.avatar_url:
+            db.rollback()
+            raise bad_request("请通过上传更换头像")
+        user.avatar_url = avatar
     if changes.get("city") is not None:
         user.city = normalize_city(changes["city"])
-    for field in ("district", "community"):
-        if field in changes and changes[field] is not None:
-            setattr(user, field, changes[field].strip())
+    for field, value in plain.items():
+        setattr(user, field, value)
     db.commit()
     db.refresh(user)
 
@@ -96,7 +157,17 @@ def delete_account(db: Session, user_id: int) -> User:
     releases the openid (logging in again with the same WeChat account makes a
     brand-new user, kept only as a keyed hash so it is nobody's new invitee) and
     freezes the row so it earns nothing and its works leave the rankings. Ledger
-    and order rows stay for bookkeeping. Commits."""
+    and order rows stay for bookkeeping. The user's works leave every public
+    page (public_filter, get_submission) and lose the 视频号 identity and free
+    text tied to them; service bookings and season reservations go, freeing
+    their places. Commits. The caller removes the avatar files.
+
+    Lock order is submissions -> users, as on the like and review paths, so
+    the user's works are locked before the user row."""
+    db.execute(
+        select(Submission.id).where(Submission.user_id == user_id).order_by(Submission.id)
+        .with_for_update(key_share=True)
+    ).all()
     user = lock_user(db, user_id)
     if user.deleted_at is not None:
         db.commit()
@@ -120,5 +191,13 @@ def delete_account(db: Session, user_id: int) -> User:
     user.frozen = True
     user.frozen_reason = "用户已注销"
     user.deleted_at = datetime.now(UTC)
+    db.execute(
+        update(Submission).where(Submission.user_id == user.id)
+        .values(finder_nickname=None, finder_user_name=None, feed_token=None, description="")
+        .execution_options(synchronize_session=False)
+    )
+    db.execute(delete(ServiceBooking).where(ServiceBooking.user_id == user.id))
+    db.execute(delete(SeasonReservation).where(SeasonReservation.user_id == user.id))
     db.commit()
     return user
+
