@@ -828,7 +828,7 @@
       <div id="u-risk"></div>
       <h2 style="margin-top:16px">小红花账本</h2>
       <div id="ledger">${ledger.items.map((l) => `<div class="ledger-row"><div>${esc(l.reason_text)}${l.note ? `<div class="hint" style="margin:0">${esc(l.note)}</div>` : ""}
-        <div class="hint" style="margin:0">${fmtTime(l.created_at)}${l.rule_version_id?' · 规则版本 '+l.rule_version_id:''}${l.ref_type?' · '+esc(l.ref_type)+' '+esc(l.ref_id):''}</div></div>
+        <div class="hint" style="margin:0">${fmtTime(l.created_at)}${l.rule_version_id?' · 规则版本 '+l.rule_version_id:''}${l.operator?' · 操作人 '+esc(l.operator):l.ref_type?' · '+esc(l.ref_type)+' '+esc(l.ref_id):''}</div></div>
         <div style="text-align:right"><span class="${l.delta > 0 ? "plus" : "minus"}">${l.delta > 0 ? "+" : ""}${l.delta}</span><div class="hint" style="margin:0">余 ${l.balance_after}</div></div></div>`).join("") || `<p class="empty">暂无记录</p>`}</div>
       <div id="ledger-pager"></div>
       <h2 style="margin-top:16px">邀请记录（TA 邀请的人）</h2><div id="u-inv"></div></article>`;
@@ -844,6 +844,11 @@
     // single-column layout: the panel sits below the table, bring it into view
     if (reveal && window.matchMedia("(max-width: 1100px)").matches) panel.scrollIntoView({ behavior: "smooth", block: "start" });
     const form = $("#adjust");
+    // One request id per intended adjustment: a retry after a lost response
+    // reuses it so the server grants once; changing the amount or note starts a new one.
+    let attempt = null;
+    const requestId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const delta = Number(form.delta.value);
@@ -852,8 +857,11 @@
       if (!Number.isInteger(delta) || delta === 0) { err.textContent = "请输入非 0 的整数"; err.hidden = false; return; }
       if (!note) { err.textContent = "请填写备注"; err.hidden = false; return; }
       if (!confirm(`确定给「${user.nickname}」${delta > 0 ? "增加" : "扣除"} ${Math.abs(delta)} 朵小红花？`)) return;
-      const res = await busy(e.submitter, err, () => api(`/admin/users/${uid}/flowers`, { method: "POST", body: { delta, note } }));
+      if (!attempt || attempt.delta !== delta || attempt.note !== note) attempt = { delta, note, id: requestId() };
+      const request_id = attempt.id;
+      const res = await busy(e.submitter, err, () => api(`/admin/users/${uid}/flowers`, { method: "POST", body: { delta, note, request_id } }));
       if (res) {
+        attempt = null;
         toast(`已调整，当前余额 ${res.flower_balance} 朵`);
         userState.ledgerPage = 1;
         loadUserPanel(uid, res);

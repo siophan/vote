@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.deps import CurrentAdmin, CurrentUser, DB, OptionalUser
 from app.errors import bad_request, not_found
-from app.models import AppSetting, Event, Order, Season, Submission, User, WorkReferral
+from app.models import AppSetting, Event, Order, Season, Submission, User
 from app.rules import CHINA_TZ, china_day, normalize_city
 from app.services.common import insert_ignore
 from app.services.levels import member_levels
@@ -85,9 +85,9 @@ def member_progress(user_id: int, db: DB, admin: CurrentAdmin):
 @router.get("/admin/rankings")
 def admin_rankings(db: DB, admin: CurrentAdmin, season_id: int | None = None, city: str = "",
                    offset: Annotated[int,Query(ge=0)] = 0):
-    visits = select(func.count()).select_from(WorkReferral).where(WorkReferral.work_id == Submission.id).scalar_subquery()
+    # Same count as the work desk: distinct viewers, the author excluded (Submission.share_count).
     stmt = rankable(select(Submission.id, Submission.title, Submission.like_count, User.nickname, User.city,
-                           Event.title.label("event"), visits.label("visits"))
+                           Event.title.label("event"), Submission.share_count.label("visits"))
                     .select_from(Submission).join(User, User.id == Submission.user_id).join(Event))
     if season_id:
         stmt = stmt.where(Event.season_id == season_id)

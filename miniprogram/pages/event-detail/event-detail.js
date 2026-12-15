@@ -63,8 +63,13 @@ Page({
     if (this.data.expanded) this.loadMoreWorks()
   },
 
+  // 刷新（onShow / 下拉）会重排作品列表：作废还在路上的「加载更多」，
+  // 序号变了的翻页结果直接丢掉，免得旧的第 N 页覆盖刚刷新的列表
   load() {
     const id = this.data.id
+    const loadSeq = this.loadSeq = (this.loadSeq || 0) + 1
+    this.worksSeq = (this.worksSeq || 0) + 1
+    if (this.data.worksLoading) this.setData({ worksLoading: false })
     return Promise.all([
       api.get(`/events/${id}`),
       api.get(`/season-events/${id}`),
@@ -72,6 +77,8 @@ Page({
       api.get(`/events/${id}/submissions`, { page: 1, page_size: WORKS_PAGE })
     ])
       .then(([event, programme, winners, works]) => {
+        if (loadSeq !== this.loadSeq) return
+        this.worksSeq += 1
         const list = works.items.map(w => workRow(w, event.cover_url))
         const reward = (event.reward_text || '').match(/^(.*) · ([\d,]+ 朵)$/)
         const groupLabel = (programme.groups || []).join(' / ') || event.geo
@@ -87,10 +94,12 @@ Page({
           },
           winners, certificate: null, works: list, visibleWorks: this.data.expanded ? list : list.slice(0, 4),
           worksTotal: works.total,
-          worksPage: 1
+          worksPage: 1,
+          worksLoading: false
         })
       })
       .catch((err) => {
+        if (loadSeq !== this.loadSeq) return
         this.setData({ error: err.message })
         if (this.data.event) ui.errorToast(err)
       })
@@ -103,10 +112,12 @@ Page({
   loadMoreWorks() {
     const { works, worksTotal, worksPage, worksLoading, id } = this.data
     if (worksLoading || works.length >= worksTotal) return
+    const seq = this.worksSeq = (this.worksSeq || 0) + 1
     this.setData({ worksLoading: true })
     api
       .get(`/events/${id}/submissions`, { page: worksPage + 1, page_size: WORKS_PAGE })
       .then((res) => {
+        if (seq !== this.worksSeq) return
         const seen = {}
         works.forEach((w) => (seen[w.id] = true))
         const list = works.concat(res.items.filter(w => !seen[w.id]).map(w => workRow(w, this.data.event.cover_url)))
@@ -118,6 +129,7 @@ Page({
         })
       })
       .catch((err) => {
+        if (seq !== this.worksSeq) return
         this.setData({ worksLoading: false })
         ui.errorToast(err)
       })

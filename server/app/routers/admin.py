@@ -2,14 +2,16 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from pydantic import Field
 from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.deps import DB, get_current_admin, CurrentAdmin
 from app.models import WorkControl
-from app.errors import not_found
+from app.errors import bad_request, not_found
 from app.services.after_sales import PREFIX, OPEN, attach_cases
-from app.models import AppSetting, Event, FlowerLedger, Like, Order, Payment, Submission, User
+from app.models import AdminAccount, AdminAudit, AppSetting, Event, FlowerLedger, Like, Order, Payment, Submission, User
 from app.routers.common import Pagination
 from app.rules import today_start_utc
 from app.schemas import (
@@ -253,10 +255,18 @@ def user_admin_out(db: DB, u: User) -> AdminUserOut:
     return AdminUserOut(**user_out(db, u).model_dump(), openid=u.openid, frozen_reason=u.frozen_reason)
 
 
-def _user_or_404(db: DB, user_id: int) -> User:
+USER_DELETED = "该用户已注销"
+
+
+def _user_or_404(db: DB, user_id: int, *, allow_deleted: bool = False) -> User:
+    """The user, or 404. Deleted (注销) accounts are refused with 400 unless
+    `allow_deleted`: only read-only views may look at them, so no grant,
+    debt waiver or freeze change ever lands on a closed account."""
     user = db.get(User, user_id)
     if user is None:
         raise not_found(USER_NOT_FOUND)
+    if user.deleted_at is not None and not allow_deleted:
+        raise bad_request(USER_DELETED)
     return user
 
 
@@ -276,8 +286,6 @@ def admin_users(db: DB, pg: PG, q: str = "") -> Page[AdminUserOut]:
 @router.patch("/users/{user_id}/profile",response_model=AdminUserOut)
 def update_member_profile(user_id: int, data: MePatch, db: DB):
     user = _user_or_404(db,user_id)
-    if user.deleted_at:
-        raise not_found(USER_NOT_FOUND)
     update_profile(db,user,data.model_dump(exclude_unset=True))
     return user_admin_out(db,user)
 
@@ -286,6 +294,7 @@ class AdminLedgerEntry(LedgerEntryOut):
     rule_version_id: int | None
     ref_type: str | None
     ref_id: int | None
+    operator: str | None = None  # admin username behind a manual adjustment
 
 
 class AdminLedgerPage(LedgerPage):
@@ -294,18 +303,63 @@ class AdminLedgerPage(LedgerPage):
 
 @router.get("/users/{user_id}/ledger", response_model=AdminLedgerPage)
 def admin_user_ledger(user_id: int, db: DB, pg: PG) -> LedgerPage:
-    user = _user_or_404(db, user_id)
+    user = _user_or_404(db, user_id, allow_deleted=True)
     stmt = select(FlowerLedger).where(FlowerLedger.user_id == user.id)
     entries, total = _page(db, stmt, pg, FlowerLedger.id.desc())
-    return AdminLedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[AdminLedgerEntry(**ledger_out(e).model_dump(), rule_version_id=e.rule_version_id,ref_type=e.ref_type,ref_id=e.ref_id) for e in entries], total=total)
+    admin_ids = {e.ref_id for e in entries if e.ref_type == "admin" and e.ref_id is not None}
+    names = dict(db.execute(select(AdminAccount.id, AdminAccount.username).where(AdminAccount.id.in_(admin_ids))).all()) if admin_ids else {}
+    return AdminLedgerPage(balance=user.flower_balance, debt=user.flower_debt, items=[AdminLedgerEntry(**ledger_out(e).model_dump(), rule_version_id=e.rule_version_id,ref_type=e.ref_type,ref_id=e.ref_id,
+                                                                                                     operator=names.get(e.ref_id) if e.ref_type == "admin" else None) for e in entries], total=total)
+
+
+class AdminAdjustIn(AdjustIn):
+    # One id per operator intent (the console makes one per form and reuses it
+    # on retry), so a double click or a resent request never grants twice.
+    request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+ADJUST_ID_REUSED = "该请求编号已用于另一笔调整，请刷新后重试"
+
+
+def _note_audit(db: DB, actor: AdminAccount, user_id: int, delta: int) -> None:
+    """Add the amount to the audit row `get_current_admin` queued for this request."""
+    path = f"users/{user_id}/flowers"
+    for row in db.new:
+        if isinstance(row, AdminAudit) and row.actor_id == actor.id and row.resource == path:
+            row.resource = f"{path} {delta:+d}"[:255]
 
 
 @router.post("/users/{user_id}/flowers", response_model=AdminUserOut)
-def admin_adjust_flowers(user_id: int, data: AdjustIn, db: DB) -> AdminUserOut:
+def admin_adjust_flowers(user_id: int, data: AdminAdjustIn, db: DB, actor: CurrentAdmin) -> AdminUserOut:
     _user_or_404(db, user_id)
     user = lock_user(db, user_id)
-    entry = apply_delta(db, user, data.delta, "admin_adjust")
-    entry.note = data.note
+    if user.deleted_at is not None:  # deleted between the check and the lock
+        raise bad_request(USER_DELETED)
+    _note_audit(db, actor, user_id, data.delta)
+    idem_key = f"admin-adjust:{data.request_id}" if data.request_id else None
+
+    def replay() -> AdminUserOut | None:
+        done = db.scalars(select(FlowerLedger).where(FlowerLedger.idem_key == idem_key)).first() if idem_key else None
+        if done is None:
+            return None
+        if done.user_id != user_id or done.delta != data.delta:
+            raise bad_request(ADJUST_ID_REUSED)
+        db.commit()  # keeps the audit row of the resend
+        db.refresh(user)
+        return user_admin_out(db, user)
+
+    if (out := replay()) is not None:
+        return out
+    try:
+        with db.begin_nested():
+            apply_delta(db, user, data.delta, "admin_adjust", ref_type="admin", ref_id=actor.id,
+                        idem_key=idem_key, note=data.note)
+    except IntegrityError:
+        # A concurrent resend for another user won the key (same-user resends
+        # are serialised by the lock and caught by `replay` above).
+        if (out := replay()) is not None:
+            return out
+        raise
     db.commit()
     db.refresh(user)
     return user_admin_out(db, user)
