@@ -1,7 +1,12 @@
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+log = logging.getLogger(__name__)
 
 _DEFAULT_DETAIL = {
     400: "请求有误",
@@ -32,6 +37,14 @@ def install_error_handlers(app: FastAPI) -> None:
         field = _field_name(tuple(errors[0].get("loc", ()))) if errors else ""
         detail = f"请求参数有误：{field}" if field else "请求参数有误"
         return JSONResponse(status_code=400, content={"detail": detail})
+
+    # A value the database refuses (an id past the integer range, a NUL byte in a string, a string
+    # longer than its column) comes from the request, not from a bug: answer 400, not 500. The
+    # request's session is closed (rolled back) by get_db as usual.
+    @app.exception_handler(DataError)
+    async def _data(request: Request, exc: DataError) -> JSONResponse:
+        log.warning("refused by the database: %s %s: %s", request.method, request.url.path, exc.orig)
+        return JSONResponse(status_code=400, content={"detail": "请求参数有误"})
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
