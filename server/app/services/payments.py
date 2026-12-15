@@ -52,6 +52,12 @@ NOT_MARKABLE_OFFLINE = "该订单不需要标记线下退款"
 # long since its last change, and an operator may retry it (same out_refund_no).
 REFUND_STUCK_AFTER = timedelta(minutes=10)
 REFUND_PROCESSING_STUCK_AFTER = timedelta(hours=72)
+# WeChat v3 caps `description` at 127; counted in UTF-8 bytes to be safe.
+DESCRIPTION_MAX_BYTES = 127
+# Final WeChat trade states in which the customer's money is not with us: REFUND (paid, then
+# refunded outside this system), REVOKED, PAYERROR. WeChat rejects a close for them, so such
+# an order is only closed locally (like CLOSED).
+CLOSE_LOCALLY_STATES = frozenset({"CLOSED", "REFUND", "REVOKED", "PAYERROR"})
 
 
 class PayAmountMismatch(Exception):
@@ -60,6 +66,11 @@ class PayAmountMismatch(Exception):
 
 def pay_unavailable() -> HTTPException:
     return HTTPException(status_code=502, detail=PREPAY_FAILED)
+
+
+def _description(name: str) -> str:
+    """`name` cut to at most DESCRIPTION_MAX_BYTES UTF-8 bytes, never mid-character."""
+    return name.encode()[:DESCRIPTION_MAX_BYTES].decode("utf-8", "ignore")
 
 
 def _out_trade_no(order_id: int) -> str:
@@ -146,7 +157,7 @@ def request_pay_params(db: Session, user: User, order_id: int) -> PayParams:
     if not fresh:
         try:
             prepay_id = client.prepay(
-                order.out_trade_no, order.product.name[:127], order.pay_amount, user.openid,
+                order.out_trade_no, _description(order.product.name), order.pay_amount, user.openid,
                 aware(order.expire_at),
             )
         except PayError:
@@ -256,9 +267,15 @@ def close_order(db: Session, order: Order, client: PayClient) -> Order:
     if state.state == "SUCCESS":
         return mark_paid(db, order, state.transaction_id, state.amount, None)
     # NOTPAY / NOT_EXIST (never prepaid) / ...: close on WeChat's side, then locally.
-    # Already CLOSED there: a repeat close may be rejected, so only close locally.
-    if state.state != "CLOSED":
+    # Already CLOSED there, or another final state with no money held (REFUND, REVOKED, ...):
+    # a close would be rejected, so only close locally.
+    if state.state not in CLOSE_LOCALLY_STATES:
         client.close(order.out_trade_no)
+    elif state.state != "CLOSED":
+        log.warning(
+            "order %s (%s) is %s on WeChat (amount %s); closing it locally",
+            order.id, order.out_trade_no, state.state, state.amount,
+        )
     order.status = "closed"
     order.closed_at = datetime.now(UTC)
     _pay_row(db, order).status = "closed"
@@ -418,8 +435,11 @@ def refund_offline_allowed(row: Payment | None) -> bool:
     return row is not None and row.status in ("failed", "abnormal")
 
 
-def start_refund(db: Session, order: Order, *, restock: bool, return_flowers: bool = True) -> Order:
-    """Refund a paid cash order in full. The caller holds the order lock.
+def start_refund(
+    db: Session, order: Order, *, restock: bool, return_flowers: bool = True, amount: int | None = None
+) -> Order:
+    """Refund a paid cash order in full (`amount`: what WeChat received, when that is not the
+    order's pay_amount). The caller holds the order lock.
 
     The order becomes `refunding` and the flowers (and, with `restock`, the stock) go back in
     a committed local transaction before WeChat is asked. A synchronous SUCCESS finishes the
@@ -428,7 +448,8 @@ def start_refund(db: Session, order: Order, *, restock: bool, return_flowers: bo
     Anything else propagates and leaves the row `pending`, which an operator may retry once it
     is stuck (`refund_retryable`)."""
     client = pay.pay_client_for(db)  # off mode fails here, before anything changes
-    order_id, out_trade_no, amount = order.id, order.out_trade_no, order.pay_amount
+    order_id, out_trade_no = order.id, order.out_trade_no
+    amount = order.pay_amount if amount is None else amount
     out_refund_no = _out_refund_no(order_id)
     db.add(Payment(order_id=order_id, kind="refund", out_no=out_refund_no, amount=amount, status="pending"))
     order.status = "refunding"
@@ -536,12 +557,39 @@ def _flag_success_after_offline(
 
 
 def refund_order(db: Session, order_id: int) -> Order:
-    """An operator refunds a paid cash order in full; stock goes back only before shipping."""
+    """An operator refunds a paid cash order in full; stock goes back only before shipping.
+    Also the way out for a `pending_payment` order whose payment is `abnormal` (see
+    `_refund_abnormal_payment`)."""
     order = lock_order(db, order_id)
     check_clear(db, order)
+    if order.is_cash and order.status == "pending_payment" and _pay_row(db, order).status == "abnormal":
+        return _refund_abnormal_payment(db, order)
     if not order.is_cash or order.status not in REFUNDABLE_STATUSES:
         raise bad_request(NOT_REFUNDABLE)
     return start_refund(db, order, restock=order.status == "pending_shipment")
+
+
+def _refund_abnormal_payment(db: Session, order: Order) -> Order:
+    """WeChat took a payment for this order that was recorded `abnormal` (e.g. a different
+    amount), so the order is still `pending_payment`, holding the flowers and the stock, and
+    nothing else moves it. Refund what WeChat received, through the normal refund flow: the
+    order becomes `refunding` and the flowers and stock go back now, once; a failed refund is
+    retried or marked offline like any other. The pay row stays `abnormal` as the evidence.
+    Refused unless WeChat reports the order paid. The caller holds the order lock."""
+    client = pay.pay_client_for(db)
+    try:
+        state = client.query(order.out_trade_no)
+    except PayError:
+        log.exception("pay query failed for order %s", order.id)
+        db.rollback()
+        raise pay_unavailable() from None
+    if state.state != "SUCCESS" or not state.amount or state.amount <= 0:
+        raise bad_request(NOT_REFUNDABLE)
+    log.warning(
+        "refunding abnormal payment on order %s (%s): order asked %s, WeChat received %s",
+        order.id, order.out_trade_no, order.pay_amount, state.amount,
+    )
+    return start_refund(db, order, restock=True, amount=state.amount)
 
 
 def retry_refund(db: Session, order_id: int) -> Order:

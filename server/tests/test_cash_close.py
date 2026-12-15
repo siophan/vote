@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app import jobs, pay
@@ -72,12 +73,19 @@ def _assert_untouched(client, db, p, h, o):
 class FakePay:
     """Stands in for `pay.pay_client_for(db)`; records the calls it gets."""
 
-    def __init__(self, states=None, default="NOTPAY", query_error=False, close_error=False):
+    def __init__(self, states=None, default="NOTPAY", query_error=False, close_error=False, refund_error=False):
         self.states = states or {}  # out_trade_no -> TradeState
         self.default = default
         self.query_error = query_error
         self.close_error = close_error
-        self.calls: list[tuple[str, str]] = []
+        self.refund_error = refund_error
+        self.calls: list[tuple] = []
+
+    def refund(self, out_trade_no: str, out_refund_no: str, amount: int) -> str:
+        self.calls.append(("refund", out_trade_no, amount))
+        if self.refund_error:
+            raise PayError("refund failed", 403, "NOT_ENOUGH")
+        return "SUCCESS"
 
     def query(self, out_trade_no: str) -> TradeState:
         self.calls.append(("query", out_trade_no))
@@ -441,3 +449,95 @@ def test_settle_job_reports_only_new_tiers(db, client, session_factory, capsys, 
     assert capsys.readouterr().out.strip() == "settled 1 OPC monthly tiers"
     assert jobs.main(["settle-monthly-tiers"]) == 0
     assert capsys.readouterr().out == ""
+
+
+def _mismatched(client, db, monkeypatch, **fake_kw):
+    """An expired order WeChat reports paid with a different amount (1 cent instead of 24.90):
+    the pay row is `abnormal` and the order still holds the flowers and the stock."""
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    no = _order(db, o["id"]).out_trade_no
+    fake = _use(monkeypatch, FakePay({no: TradeState("SUCCESS", "4200TXN", 1)}, **fake_kw))
+    for _ in range(2):  # the job never closes it on its own
+        assert close_expired(db) == 0
+    assert _order(db, o["id"]).status == "pending_payment" and _pay_row(db, o["id"]).status == "abnormal"
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+    return p, h, o, no, fake
+
+
+def test_admin_refund_amount_mismatch_order(client, db, monkeypatch):
+    """The operator refunds what WeChat actually received; flowers and stock go back once."""
+    p, h, o, no, fake = _mismatched(client, db, monkeypatch)
+    r = client.post(f"{API}/admin/orders/{o['id']}/refund", headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "refunded"
+    assert [c for c in fake.calls if c[0] == "refund"] == [("refund", no, 1)]
+    refund = db.scalars(select(Payment).where(Payment.order_id == o["id"], Payment.kind == "refund")).one()
+    assert (refund.amount, refund.status) == (1, "success")
+    assert _pay_row(db, o["id"]).status == "abnormal"  # the evidence stays
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    assert [e.reason for e in _ledger(db, _uid(client, h))] == ["admin_adjust", "cash_deduct", "refund"]
+    # Final: nothing releases the flowers or the stock a second time.
+    assert close_expired(db) == 0
+    assert client.post(f"{API}/admin/orders/{o['id']}/refund", headers=ADMIN).status_code == 400
+    assert client.post(f"{API}/orders/{o['id']}/cancel", headers=h).status_code == 400
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_admin_refund_amount_mismatch_fails_then_mark_offline(client, db, monkeypatch):
+    p, h, o, _, _ = _mismatched(client, db, monkeypatch, refund_error=True)
+    r = client.post(f"{API}/admin/orders/{o['id']}/refund", headers=ADMIN)
+    assert r.status_code == 200 and r.json()["status"] == "refunding", r.text
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    r = client.post(f"{API}/admin/orders/{o['id']}/refund/mark-offline", json={"note": "商户平台退款"}, headers=ADMIN)
+    assert r.status_code == 200 and r.json()["status"] == "refunded", r.text
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    assert [e.reason for e in _ledger(db, _uid(client, h))].count("refund") == 1
+
+
+def test_admin_refund_abnormal_order_not_paid_on_wechat_rejected(client, db, monkeypatch):
+    """An abnormal pay row WeChat does not report as paid (e.g. a foreign-merchant notify):
+    there is nothing to refund, so the operator is refused and nothing changes."""
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    _abnormal(db, o["id"])
+    fake = _use(monkeypatch, FakePay(default="NOTPAY"))
+    r = client.post(f"{API}/admin/orders/{o['id']}/refund", headers=ADMIN)
+    assert r.status_code == 400, r.text
+    assert not [c for c in fake.calls if c[0] == "refund"]
+    assert _order(db, o["id"]).status == "pending_payment"
+    assert balance(client, h) == 800 and _stock(db, p.id) == 9
+
+
+@pytest.mark.parametrize("state", ["REFUND", "REVOKED", "PAYERROR"])
+def test_close_final_unpaid_state_closes_locally(db, client, monkeypatch, state):
+    """WeChat reports a final state where the money is not with us (REFUND: paid, then refunded
+    on the merchant platform). WeChat rejects a close for it, so only close locally."""
+    p, h, o = _placed(client, db)
+    _expire(db, o["id"])
+    no = _order(db, o["id"]).out_trade_no
+    fake = _use(monkeypatch, FakePay({no: TradeState(state, "4200TXN", 2490)}, close_error=True))
+    assert close_expired(db) == 1
+    assert fake.calls == [("query", no)]
+    assert _order(db, o["id"]).status == "closed" and _pay_row(db, o["id"]).status == "closed"
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+    assert close_expired(db) == 0
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+def test_cancel_wechat_refund_state_closes(client, db, monkeypatch):
+    p, h, o = _placed(client, db)
+    no = _order(db, o["id"]).out_trade_no
+    _use(monkeypatch, FakePay({no: TradeState("REFUND", "4200TXN", 2490)}, close_error=True))
+    r = client.post(f"{API}/orders/{o['id']}/cancel", headers=h)
+    assert r.status_code == 200 and r.json()["status"] == "closed", r.text
+    assert balance(client, h) == 2300 and _stock(db, p.id) == 10
+
+
+@pytest.mark.parametrize("month", ["2026-13", "2026-00", "2026-1", "26-01", "abc", "2026-01-01"])
+def test_settle_job_rejects_bad_month(db, session_factory, capsys, monkeypatch, month):
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    with pytest.raises(SystemExit) as exc:
+        jobs.main(["settle-monthly-tiers", "--month", month])
+    assert exc.value.code != 0
+    assert "YYYY-MM" in capsys.readouterr().err

@@ -75,3 +75,33 @@ def test_live_mode_requires_merchant_config():
     with pytest.raises(ValueError, match=r"requires: WECHAT_APPID \["):
         Settings(WECHAT_PAY_MODE="live", WECHAT_APPID="", _env_file=None, **merchant)
     assert Settings(WECHAT_PAY_MODE="live", WECHAT_APPID="wx1", _env_file=None, **merchant).WECHAT_APPID == "wx1"
+
+
+def test_quote_rate_below_100_does_not_round_flowers_up():
+    # rate 1: 1 flower = 1 yuan. A 15.50 cap takes 15 flowers for 15.00, never 16 for 15.50.
+    q = quote(_product(cash_price=10000, max_deduct_cash=1550), balance=100, use_flowers=True, rate=1)
+    assert (q.deduct_cash, q.deduct_flowers, q.pay_amount) == (1500, 15, 8500)
+    # Storefront cap 20% of 39.90 = 7.98: 7 flowers for 7.00.
+    q = quote(_product(max_deduct_cash=798, storefront=True), balance=100, use_flowers=True, rate=1)
+    assert (q.deduct_cash, q.deduct_flowers) == (700, 7)
+    # Below one flower's worth: no deduction at all.
+    q = quote(_product(max_deduct_cash=99), balance=100, use_flowers=True, rate=1)
+    assert (q.deduct_cash, q.deduct_flowers, q.pay_amount) == (0, 0, 3990)
+
+
+@pytest.mark.parametrize("rate", [1, 3, 7, 33, 99, 100, 101, 150, 250, 333, 10000])
+def test_quote_flowers_never_worth_more_than_the_deduction(rate):
+    for cap in (0, 1, 5, 99, 101, 798, 1499, 1550):
+        for balance in (1, 2, 7, 15, 99, 1000, 100000):
+            q = quote(_product(cash_price=3990, max_deduct_cash=cap), balance, True, rate)
+            assert q.deduct_flowers <= balance and q.deduct_cash <= cap
+            assert q.deduct_flowers * 100 <= q.deduct_cash * rate  # flowers' worth <= cash taken off
+            assert q.deduct_cash * rate < q.deduct_flowers * 100 + rate  # ...by less than one flower
+            assert q.pay_amount == 3990 - q.deduct_cash
+
+
+def test_quote_default_rate_unchanged():
+    for cap in (0, 1, 798, 1500):
+        for balance in (0, 1, 799, 800, 2300):
+            q = quote(_product(max_deduct_cash=cap), balance, True, 100)
+            assert q.deduct_cash == q.deduct_flowers == min(cap, balance)
