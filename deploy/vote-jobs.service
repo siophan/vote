@@ -1,5 +1,5 @@
 [Unit]
-Description=Linghuali jobs: close expired unpaid cash orders (run by vote-jobs.timer)
+Description=Linghuali jobs: close expired unpaid cash orders, auto-confirm receipt of orders shipped 10+ days ago (run by vote-jobs.timer)
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -9,4 +9,7 @@ User=vote
 Group=vote
 WorkingDirectory=/www/wwwroot/vote/app
 EnvironmentFile=/www/wwwroot/vote/.env
-ExecStart=/www/wwwroot/vote/app/.venv/bin/python -m app.jobs close-expired
+# "-": a failing close-expired (e.g. WeChat Pay unreachable) is still logged in the journal but
+# does not stop auto-confirm from running.
+ExecStart=-/www/wwwroot/vote/app/.venv/bin/python -m app.jobs close-expired
+ExecStart=/www/wwwroot/vote/app/.venv/bin/python -m app.jobs auto-confirm

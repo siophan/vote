@@ -34,8 +34,11 @@ Page({
       .get('/flowers/ledger', { page, page_size: PAGE_SIZE }, { auth: true })
       .then((res) => {
         if (seq !== this.seq) return
+        // 翻页期间有新流水时，按偏移取的下一页会和已有的重叠：按 id 去重
+        const seen = {}
+        this.data.items.forEach((it) => (seen[it.id] = true))
         const items = this.data.items.concat(
-          res.items.map((it) =>
+          res.items.filter((it) => !seen[it.id]).map((it) =>
             Object.assign({}, it, {
               time: format.datetime(it.created_at),
               deltaText: (it.delta > 0 ? '+' : '') + it.delta
@@ -47,7 +50,7 @@ Page({
           items,
           total: res.total,
           page,
-          hasMore: items.length < res.total,
+          hasMore: page * PAGE_SIZE < res.total,
           loading: false,
           error: ''
         })

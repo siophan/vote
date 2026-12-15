@@ -1,12 +1,13 @@
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
 from app.models import Order, Product, RedemptionSelection, User
 from app.schemas import Address, OrderIn
-from app.services.after_sales import check_clear
+from app.services.after_sales import check_clear, has_pending_case
 from app.services.ledger import INSUFFICIENT_BALANCE, apply_delta, lock_user
 
 ORDER_NOT_FOUND = "订单不存在"
@@ -15,6 +16,9 @@ ADDRESS_REQUIRED = "请填写收货地址（收货人、手机号、详细地址
 OUT_OF_STOCK = "库存不足"
 DEBT_PENDING = "账户有待处理的小红花欠款"
 MIN_QTY, MAX_QTY = 1, 99
+AUTO_CONFIRM_DAYS = 10  # 发货后多少天未确认收货即自动确认
+
+log = logging.getLogger(__name__)
 
 
 def address_complete(addr: Address | None) -> bool:
@@ -123,6 +127,12 @@ def return_redemption(db: Session, order: Order, *, cancelled: bool) -> Order:
     return order
 
 
+def _complete(order: Order, now: datetime | None = None) -> None:
+    """确认收货（用户手动或到期自动）：已发货 -> 已完成。调用方持有订单锁并已检查售后。"""
+    order.status = "completed"
+    order.completed_at = now or datetime.now(UTC)
+
+
 def confirm_receipt(db: Session, user: User, order_id: int) -> Order:
     """用户确认收货：已发货订单转为已完成."""
     order = lock_order(db, order_id)
@@ -131,8 +141,42 @@ def confirm_receipt(db: Session, user: User, order_id: int) -> Order:
     check_clear(db, order)
     if order.status != "shipped":
         raise bad_request("只有已发货的订单可以确认收货")
-    order.status = "completed"
-    order.completed_at = datetime.now(UTC)
+    _complete(order)
     db.commit()
     db.refresh(order)
     return order
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def auto_confirm_shipped(db: Session, now: datetime | None = None) -> int:
+    """发货满 AUTO_CONFIRM_DAYS 天仍未确认收货的订单自动确认收货（与用户确认同一路径），
+    有售后申请在处理中的跳过。返回确认的单数。
+
+    一单一个事务：先锁订单再重查状态、发货时间和售后，与用户确认、售后、退款等路径
+    串行；并发重复运行时后到者看到已完成，原样跳过。某单出错只回滚该单并记日志。"""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=AUTO_CONFIRM_DAYS)
+    shipped_time = func.coalesce(Order.shipped_at, Order.created_at)  # shipped_at 发货时必写，仅容错
+    order_ids = db.scalars(
+        select(Order.id).where(Order.status == "shipped", shipped_time <= cutoff).order_by(Order.id)
+    ).all()
+    db.rollback()  # end the read; each order gets its own transaction
+    confirmed = 0
+    for order_id in order_ids:
+        try:
+            order = lock_order(db, order_id)
+            shipped_at = order.shipped_at or order.created_at
+            if (order.status != "shipped" or shipped_at is None or _aware(shipped_at) > cutoff
+                    or has_pending_case(db, order)):
+                db.rollback()
+                continue
+            _complete(order, now)
+            db.commit()
+            confirmed += 1
+        except Exception:
+            log.exception("auto-confirming order %s failed", order_id)
+            db.rollback()
+    return confirmed

@@ -119,7 +119,8 @@ def record_referral(work_id: int, sender_id: int, db: DB, user: CurrentUser):
     if not work or not is_public(db, work.id):
         raise not_found("作品不存在")
     sender = db.get(User, sender_id)
-    if sender and not sender.frozen and not sender.deleted_at and sender.id != user.id:
+    # The author opening their own work is not a share; nor is "sharing" to oneself.
+    if sender and not sender.frozen and not sender.deleted_at and user.id not in (sender.id, work.user_id):
         db.execute(insert_ignore(db, WorkReferral).values(work_id=work_id, sender_id=sender.id, viewer_id=user.id)
                    .on_conflict_do_nothing(index_elements=["work_id", "sender_id", "viewer_id"]))
         db.commit()

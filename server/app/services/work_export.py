@@ -9,6 +9,9 @@ from app.rules import CHINA_TZ
 NS = "http://schemas.openxmlformats.org/"
 MAIN = NS + "spreadsheetml/2006/main"
 REL = NS + "officeDocument/2006/relationships"
+# Everything XML 1.0 forbids (controls, lone surrogates, U+FFFE/U+FFFF): one
+# such character makes Excel reject the whole workbook.
+NOT_XML = re.compile(r"[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 def spreadsheet(records, view):
@@ -32,7 +35,7 @@ def spreadsheet(records, view):
                     if type(v) is int:
                         send(f"<c><v>{v}</v></c>")
                     else:
-                        val = escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v or "")))
+                        val = escape(NOT_XML.sub("", str(v or "")))
                         send(f'<c t="inlineStr"><is><t xml:space="preserve">{val}</t></is></c>')
                 send("</row>")
 

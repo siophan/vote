@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.deps import CurrentAdmin, CurrentUser, DB
 from app.errors import bad_request, not_found
 from app.models import AppSetting, CommissionLedger, MonthlyTier, Promoter, User, UserAttribution, utcnow
+from app.services.orders import lock_order
 from app.services.opc import (
     BEIJING,
     distribution, tier_table as build_tiers,
@@ -313,10 +314,18 @@ def admin_list_ledgers(
 
 @router.post("/admin/opc/ledgers/{ledger_id}/release")
 def admin_release_held_ledger(ledger_id: int, _: CurrentAdmin, db: DB) -> dict:
-    """将因主理人暂非 ACTIVE 而挂起的流水人工释放为已结算."""
+    """将因主理人暂非 ACTIVE 而挂起的流水人工释放为已结算.
+
+    与退款冲正（reverse_order_commission）同一锁序：先锁订单再锁流水，锁住后重查状态，
+    免得把刚冲正的流水改回已结算。"""
     row = db.get(CommissionLedger, ledger_id)
     if row is None:
         raise not_found("分润流水不存在")
+    lock_order(db, row.order_id)
+    row = db.scalars(
+        select(CommissionLedger).where(CommissionLedger.id == ledger_id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).one()
     if row.status != "pending_hold":
         raise bad_request("仅支持释放暂挂状态流水")
     row.status = "settled"

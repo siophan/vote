@@ -198,8 +198,11 @@ class Submission(TimestampMixin, Base):
     risk_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_like_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    share_count = column_property(select(func.count(WorkReferral.viewer_id))
-                                  .where(WorkReferral.work_id == id).correlate_except(WorkReferral).scalar_subquery())
+    # Distinct people who opened the work through someone's share; the author
+    # opening their own work never counts, however many sender ids it names.
+    share_count = column_property(select(func.count(WorkReferral.viewer_id.distinct()))
+                                  .where(WorkReferral.work_id == id, WorkReferral.viewer_id != user_id)
+                                  .correlate_except(WorkReferral).scalar_subquery())
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
     event: Mapped[Event] = relationship(lazy="joined", innerjoin=True)

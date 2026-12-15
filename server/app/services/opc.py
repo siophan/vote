@@ -22,7 +22,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import and_, func, or_, select, true
+from sqlalchemy import and_, func, or_, select, text, true
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -330,10 +330,30 @@ def _month_range_utc(stat_month: str) -> tuple[datetime, datetime]:
     return start_bj.astimezone(UTC), end_bj.astimezone(UTC)
 
 
-def get_effective_tier(db: Session, promoter_id: int, order_time: datetime) -> int:
-    """本月订单统一按上月核定档位计算；新签约主理人首月默认一档."""
+# pg_advisory_xact_lock key serializing monthly-tier settlement (timer, console button and the
+# lazy settlement in record_order_commission). Arbitrary constant, unique in this codebase.
+SETTLE_LOCK_KEY = 0x4F50_4353  # "OPCS"
+
+
+def _lock_settlement(db: Session) -> None:
+    """Transaction-level lock so overlapping settle runs take turns (no-op on SQLite, which
+    serializes writers anyway). Lock order: taken after any order row lock, and settlement
+    itself locks no rows, so it cannot deadlock with the order paths."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": SETTLE_LOCK_KEY})
+
+
+def get_effective_tier(db: Session, promoter_id: int, order_time: datetime, *, settle: bool = False) -> int:
+    """本月订单统一按上月核定档位计算；新签约主理人首月默认一档.
+
+    settle=True（计提分润时）：上月已结束却还没有核定记录（定时任务尚未跑到 / 跑失败），
+    先在当前事务里补核定该主理人的上月档位再取，免得按一档计提后永久定格。核定后仍
+    没有记录（不是主理人）才按一档。只读展示不传 settle，不写库。"""
     pm = prev_month_str(order_time)
     row = db.get(MonthlyTier, (promoter_id, pm))
+    if row is None and settle and pm < month_str(utcnow()):
+        settle_monthly_tiers(db, pm, promoter_ids=[promoter_id])
+        row = db.get(MonthlyTier, (promoter_id, pm))
     return row.tier if row is not None else 1
 
 
@@ -416,9 +436,11 @@ def record_order_commission(db: Session, order: Order) -> CommissionLedger | Non
     net_yuan = _q(Decimal(net_cents) / Decimal("100"))
     order_time = _aware(order.created_at or utcnow())
     mode, manager, channel_id = resolve_attribution(db, order.user_id, order_time)
+    # 档位按支付所在月的上月核定结果（与 promoter_month_gmv 按支付时间计入月份一致）
+    tier_time = _aware(order.paid_at or order_time)
 
     if mode == "HOLD" and manager is not None:
-        tier = get_effective_tier(db, manager.id, order_time)
+        tier = get_effective_tier(db, manager.id, tier_time, settle=True)
         bd = calc_commission(net_yuan, "MANAGER", tier, policy["content"])
         ledger = CommissionLedger(
             order_id=order.id,
@@ -436,7 +458,7 @@ def record_order_commission(db: Session, order: Order) -> CommissionLedger | Non
             note="主理人状态非 ACTIVE，暂挂待处理",
         )
     elif mode == "MANAGER" and manager is not None:
-        tier = get_effective_tier(db, manager.id, order_time)
+        tier = get_effective_tier(db, manager.id, tier_time, settle=True)
         bd = calc_commission(net_yuan, "MANAGER", tier, policy["content"])
         ledger = CommissionLedger(
             order_id=order.id,
@@ -480,8 +502,14 @@ def reverse_order_commission(
     order: Order,
     reason: str = "订单退款按原路径逆向冲正",
 ) -> CommissionLedger | None:
-    """订单退款后按原路径逆向冲正分润流水（幂等）."""
-    ledger = db.scalar(select(CommissionLedger).where(CommissionLedger.order_id == order.id))
+    """订单退款后按原路径逆向冲正分润流水（幂等）.
+
+    调用方持有订单行锁；流水行同样加锁（锁序：订单 → 流水，与人工释放暂挂流水一致），
+    免得与并发的人工释放互相覆盖。"""
+    ledger = db.scalars(
+        select(CommissionLedger).where(CommissionLedger.order_id == order.id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).one_or_none()
     if ledger is None or ledger.status == "reversed":
         return ledger
     ledger.status = "reversed"
@@ -494,6 +522,8 @@ def reverse_order_commission(
 def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decimal:
     """统计主理人名下归属用户在指定自然月的有效消费成交总额（元）.
 
+    按支付时间（paid_at，北京时间自然月）计入月份：月末下单、次月初支付的订单算次月，
+    月初核定时上月的已付订单都已到齐，不会因核定时尚未支付而永久漏算。
     只算下单时归属该主理人的订单：有分润流水的按流水上的 manager_id（下单时的归属，
     之后改绑不搬走）；净利润为 0 没有流水的，按 resolve_attribution 的同一规则：当前归属
     的有效期 [first_order_at（绑定时间）, valid_until] 覆盖下单时间，且买家不是主理人本人。
@@ -501,6 +531,8 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
     start_utc, end_utc = _month_range_utc(stat_month)
     promoter = db.get(Promoter, promoter_id)
     own_user_id = promoter.user_id if promoter is not None else None
+    # 已付订单都有 paid_at（mark_paid 写入）；缺失时退回下单时间，仅为容错
+    paid_time = func.coalesce(Order.paid_at, Order.created_at)
     total_cents = db.scalar(
         select(func.coalesce(func.sum(Order.pay_amount), 0))
         .outerjoin(CommissionLedger, CommissionLedger.order_id == Order.id)
@@ -518,24 +550,33 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
             ),
             Order.cash_total > 0,
             Order.status.in_(("pending_shipment", "shipped", "completed")),
-            Order.created_at >= start_utc,
-            Order.created_at < end_utc,
+            paid_time >= start_utc,
+            paid_time < end_utc,
         )
     ) or 0
     return _q(Decimal(int(total_cents)) / Decimal("100"))
 
 
-def settle_monthly_tiers(db: Session, stat_month: str | None = None) -> list[MonthlyTier]:
+def settle_monthly_tiers(
+    db: Session, stat_month: str | None = None, *, promoter_ids: list[int] | None = None
+) -> list[MonthlyTier]:
     """每月 1 日 00:00 核定上月各 OPC 主理人归属用户 GMV 并写入 monthly_tiers，次月生效.
 
     只能核定已结束的月份（核定结果永久保存，月中核定会把半个月的成交额定死），
-    月份不合法或未结束时抛 ValueError."""
+    月份不合法或未结束时抛 ValueError。promoter_ids 只核定这些主理人（计提时的补核定）。
+
+    定时任务、运营后台按钮和计提时的补核定可能同时运行：先取事务级咨询锁再读已有记录，
+    后到者等前者提交后看到已核定的记录，原样跳过，不会撞主键。"""
     target_month = check_stat_month(stat_month) if stat_month is not None else prev_month_str(utcnow())
-    managers = db.scalars(select(Promoter).where(Promoter.type == "OPC_MANAGER")).all()
+    _lock_settlement(db)
+    stmt = select(Promoter).where(Promoter.type == "OPC_MANAGER")
+    if promoter_ids is not None:
+        stmt = stmt.where(Promoter.id.in_(promoter_ids))
+    managers = db.scalars(stmt).all()
     results: list[MonthlyTier] = []
     now = utcnow()
     snapshot_key = "opc-month:" + target_month
-    snapshot = db.get(AppSetting, snapshot_key)
+    snapshot = db.get(AppSetting, snapshot_key, populate_existing=True)
     if snapshot:
         rules = snapshot.value["content"]
     else:
@@ -544,7 +585,7 @@ def settle_monthly_tiers(db: Session, stat_month: str | None = None) -> list[Mon
         db.add(AppSetting(key=snapshot_key, value=policy))
         rules = policy["content"]
     for mgr in managers:
-        row = db.get(MonthlyTier, (mgr.id, target_month))
+        row = db.get(MonthlyTier, (mgr.id, target_month), populate_existing=True)
         if row is None:
             gmv = promoter_month_gmv(db, mgr.id, target_month)
             row = MonthlyTier(

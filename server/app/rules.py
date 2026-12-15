@@ -90,6 +90,8 @@ VIDEO_LINK_ERROR = "请粘贴视频号视频链接（weixin.qq.com / channels.we
 DUPLICATE_VIDEO_OWN = "这条视频已经投过稿了，同一条视频只能参加一个赛事"
 DUPLICATE_VIDEO_OTHER = "这条视频已被其他用户投稿，如有疑问请联系客服"
 _URL_IN_TEXT = re.compile(r"https?://[^\s<>\"'，。；、）)]+", re.IGNORECASE)
+_URL_START = re.compile(r"https?://", re.IGNORECASE)
+_ASCII_RUN = re.compile(r"[\x21-\x7e]*")
 
 
 def _host_allowed(host: str) -> bool:
@@ -106,11 +108,14 @@ def normalize_video_url(raw: str) -> str | None:
     if not text:
         return None
     candidate = text
-    if not re.fullmatch(r"\S+", text):
+    if not (re.fullmatch(r"\S+", text) and _URL_START.match(text)):
         found = _URL_IN_TEXT.findall(text)
         if len(found) != 1:
             return None
         candidate = found[0]
+    # A link is plain ASCII: a caption glued to its end ("…/sph/abc快来看") is
+    # not part of it.
+    candidate = _ASCII_RUN.match(candidate).group()
     try:
         parts = urlsplit(candidate)
         host = (parts.hostname or "").lower()
@@ -127,6 +132,8 @@ def normalize_video_url(raw: str) -> str | None:
     # lowercase scheme/host, no default port, no #fragment, no trailing "/".
     # Path and query are kept as-is (video ids are case-sensitive).
     path = parts.path.rstrip("/") if len(parts.path) > 1 else parts.path
+    if path in ("", "/"):  # a bare domain is a homepage, not a video
+        return None
     return urlunsplit(("https", host, path, parts.query, ""))
 
 

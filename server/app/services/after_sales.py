@@ -1,4 +1,5 @@
 """Every transition is serialized by the parent order lock, including payment callbacks."""
+from datetime import UTC, timedelta
 from typing import Literal
 from uuid import uuid4
 
@@ -11,6 +12,8 @@ from app.models import AppSetting, utcnow
 PREFIX = "after-sale:"
 OPEN = ("pending", "accepted")
 ELIGIBLE = ("pending_shipment", "shipped", "completed")
+AFTER_SALE_DAYS = 7  # 已完成订单的售后期限（自完成起）
+WINDOW_CLOSED = "已超过售后期限，如有问题请联系客服"
 LABELS = {"pending": "待受理", "accepted": "已受理", "rejected": "已驳回",
           "refunding": "退款处理中", "failed": "退款待核实", "refunded": "已退回"}
 
@@ -50,6 +53,24 @@ def check_clear(db, order):
         raise bad_request("该订单有未处理的售后申请，请先处理售后")
 
 
+def has_pending_case(db, order) -> bool:
+    """售后尚未了结（待受理 / 已受理 / 退款处理中 / 退款待核实）：自动确认收货时跳过。"""
+    row = current(db, order)
+    return bool(row and row.value["status"] in (*OPEN, "refunding", "failed"))
+
+
+def window_closed(order, now=None) -> bool:
+    """已完成订单只在完成后 AFTER_SALE_DAYS 天内可申请售后。completed_at 为空的旧订单
+    按发货时间算；两者都为空（无从判断）时不限。"""
+    if order.status != "completed":
+        return False
+    since = order.completed_at or order.shipped_at
+    if since is None:
+        return False
+    since = since if since.tzinfo else since.replace(tzinfo=UTC)
+    return (now or utcnow()) - since > timedelta(days=AFTER_SALE_DAYS)
+
+
 def transition(row, status, note="", admin_id=None, case_id=None):
     previous = row.value or {}
     case_id = case_id or previous["id"]
@@ -67,6 +88,8 @@ def apply(db, user, order_id, data):
         raise not_found("订单不存在")
     if order.status not in ELIGIBLE or order.product.kind != "goods":
         raise bad_request("当前订单不支持商品售后")
+    if window_closed(order):
+        raise bad_request(WINDOW_CLOSED)
     if not data.reason.strip():
         raise bad_request("请填写售后原因")
     row = current(db, order)
