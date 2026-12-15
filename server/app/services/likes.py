@@ -18,6 +18,7 @@ from app.zones import open_all_year
 from app.services.common import insert_ignore
 from app.services.flower_rules import FlowerRules, current_rules
 from app.services.flowers import award, claw_back, find_award
+from app.services.invitations import deleted_openid_prefix
 from app.services.ledger import lock_users
 from app.services.seasons import voting_cutoff
 from app.services.work_control import blocked_ids, public_filter
@@ -51,6 +52,17 @@ def _check_likeable(user: User, sub: Submission, now: datetime) -> None:
     ends = voting_cutoff(sub.event)
     if ends is not None and ends <= now:
         raise bad_request(LIKE_VOTING_CLOSED)
+
+
+def _liked_before_deletion(db: Session, user: User, submission_id: int) -> bool:
+    """Whether an earlier, deleted account of the same WeChat account has a
+    like on the work (valid or voided): one like per person, not per account.
+    Needs no lock: deleted accounts cannot like, and like rows are never
+    removed, so the answer cannot change under us."""
+    prior = select(User.id).where(User.openid.like(deleted_openid_prefix(user.openid) + "%")).scalar_subquery()
+    return db.scalar(
+        select(Like.id).where(Like.submission_id == submission_id, Like.user_id.in_(prior)).limit(1)
+    ) is not None
 
 
 def _sharer_id(db: Session, from_user_id: int | None, liker_id: int, author_id: int) -> int | None:
@@ -110,6 +122,9 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
     if db.scalar(blocked_ids().where(WorkControl.work_id == sub.id)):
         raise bad_request(LIKE_NOT_APPROVED)
     _check_likeable(user, sub, now)
+    if _liked_before_deletion(db, user, sub.id):
+        return LikeResult(already_liked=True, like_count=sub.like_count, liker_bonus=0,
+                          flower_balance=user.flower_balance)
     # 3. (resolved before the insert, since it is stored on the like row;
     # a plain read, so the order has no observable effect)
     sharer_id = _sharer_id(db, from_user_id, user.id, sub.user_id)

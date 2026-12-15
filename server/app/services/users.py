@@ -9,17 +9,22 @@ from sqlalchemy.orm import Session
 from app.errors import bad_request
 from app.rules import normalize_city
 from app.models import Order, SeasonReservation, ServiceBooking, Submission, User
-from app.services import after_sales
+from app.services import after_sales, shipping
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation, deleted_openid_prefix
-from app.services.ledger import lock_user
+from app.services.ledger import apply_delta, lock_user, lock_users
 
 
 log = logging.getLogger(__name__)
 
-# Characters a profile text field may never hold: controls, format characters
-# (zero-width, bidi overrides, BOM), surrogates, private use, line/paragraph separators.
-_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}
+# Characters a nickname may never hold: controls, format characters
+# (zero-width, bidi overrides, BOM), surrogates, private use, line/paragraph
+# separators, and unassigned code points and noncharacters (U+FFFE, U+FFFF:
+# not even legal in XML, so one would break the works export).
+_FORBIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp", "Cn"}
+# Python's Unicode tables lag behind phones: an emoji newer than them reads as
+# unassigned (Cn). The supplementary emoji blocks keep their unassigned points.
+_NEW_EMOJI_BLOCK = range(0x1F000, 0x1FB00)
 _PLAIN_TEXT_FORBIDDEN = {"Cc", "Cf"}
 # Hangul fillers render as blank space; a nickname of only these looks empty.
 _BLANK_FILLERS = {"\u3164", "\u115f", "\u1160", "\uffa0"}
@@ -38,11 +43,21 @@ def _emoji_joiner(text: str, i: int) -> bool:
     return (unicodedata.category(before) in ("So", "Sk") or before == "\ufe0f") and unicodedata.category(after) == "So"
 
 
+def _forbidden_char(text: str, i: int, categories: set[str]) -> bool:
+    ch = text[i]
+    category = unicodedata.category(ch)
+    if category not in categories:
+        return False
+    if ch == ZWJ:
+        return not _emoji_joiner(text, i)
+    if category == "Cn":
+        noncharacter = 0xFDD0 <= ord(ch) <= 0xFDEF or ord(ch) & 0xFFFE == 0xFFFE
+        return noncharacter or ord(ch) not in _NEW_EMOJI_BLOCK
+    return True
+
+
 def _has_forbidden(text: str, categories: set[str]) -> bool:
-    return any(
-        unicodedata.category(ch) in categories and not (ch == ZWJ and _emoji_joiner(text, i))
-        for i, ch in enumerate(text)
-    )
+    return any(_forbidden_char(text, i, categories) for i in range(len(text)))
 
 
 def clean_nickname(value: str | None) -> str:
@@ -112,6 +127,7 @@ def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
     )
     new_id = db.execute(stmt).scalar_one_or_none()
     if new_id is not None:
+        _carry_over_from_deleted(db, new_id, openid)
         db.commit()
         user = db.get(User, new_id)
         ensure_user_invite_code(db, user)
@@ -129,6 +145,38 @@ def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
         bind_user_attribution(db, user.id, invite_code)
         db.commit()
     return user, False
+
+
+def _carry_over_from_deleted(db: Session, new_id: int, openid: str) -> None:
+    """A WeChat account that deleted earlier accounts signs up again: the new
+    user takes over what deletion must not shed. A freeze stands when the most
+    recent earlier account was frozen before it was deleted (it carried any
+    older freeze itself, so an operator's unfreeze there is respected), and
+    the earlier accounts' outstanding debt moves over, zeroed on the old rows
+    so a later sign-up does not take it again. Runs in the inserting
+    transaction; does not commit."""
+    prior_ids = db.scalars(
+        select(User.id).where(User.openid.like(deleted_openid_prefix(openid) + "%"), User.id != new_id)
+    ).all()
+    if not prior_ids:
+        return
+    users = lock_users(db, new_id, *prior_ids)
+    user = users[new_id]
+    latest = users[max(prior_ids)]
+    if latest.frozen and latest.frozen_reason != DELETED_FREEZE_REASON:
+        user.frozen = True
+        user.frozen_reason = latest.frozen_reason
+    owed = 0
+    for old_id in sorted(prior_ids):
+        old = users[old_id]
+        if old.flower_debt > 0:
+            debt, old.flower_debt = old.flower_debt, 0
+            owed += debt
+            apply_delta(db, old, 0, "admin_adjust", note=f"欠款 {debt} 朵转入重新注册的账号 #{new_id}")
+    if owed:
+        user.flower_debt += owed
+        apply_delta(db, user, 0, "admin_adjust", note=f"承接已注销账号的欠款 {owed} 朵")
+    db.flush()
 
 
 def freeze_user(db: Session, user_id: int, frozen: bool, reason: str | None) -> User:
@@ -149,13 +197,17 @@ def freeze_user(db: Session, user_id: int, frozen: bool, reason: str | None) -> 
 # Orders the user still has a stake in: money or goods are in flight.
 OPEN_ORDER_STATUSES = ("pending_payment", "pending_shipment", "shipped", "refunding")
 DELETED_NICKNAME = "已注销用户"
+DELETED_FREEZE_REASON = "用户已注销"
+SHIPPING_UNREPORTED = "有订单的发货信息还在同步中，请稍后再注销"
 
 
 def delete_account(db: Session, user_id: int) -> User:
     """Self-service account deletion (注销账号). Refused while an order is still
-    open or has an after-sale case awaiting a decision. Wipes the profile,
+    open, has an after-sale case awaiting a decision or a shipment WeChat has
+    not been told about. Wipes the profile,
     releases the openid (logging in again with the same WeChat account makes a
-    brand-new user, kept only as a keyed hash so it is nobody's new invitee) and
+    brand-new user, kept only as a keyed hash so it is nobody's new invitee, takes
+    over a freeze and debt, and cannot like again what an earlier account liked) and
     freezes the row so it earns nothing and its works leave the rankings. Ledger
     and order rows stay for bookkeeping. The user's works leave every public
     page (public_filter, get_submission) and lose the 视频号 identity and free
@@ -182,14 +234,28 @@ def delete_account(db: Session, user_id: int) -> User:
     if after_sales.any_open(db, order_ids):
         db.rollback()
         raise bad_request("你还有未处理完的售后申请，处理完后再注销")
+    # Reporting a shipment to WeChat names the payer's openid, which deletion
+    # scrubs: a report that failed could never be sent again afterwards.
+    unreported = db.scalars(
+        select(Order).where(
+            Order.user_id == user.id, Order.status.in_(shipping.REPORTABLE_STATUSES),
+            Order.shipping_reported.is_(False),
+        )
+    ).all()
+    if any(shipping.report_needed(o) for o in unreported):
+        db.rollback()
+        raise bad_request(SHIPPING_UNREPORTED)
     user.openid = deleted_openid_prefix(user.openid) + str(user.id)
     user.unionid = None
     user.nickname = DELETED_NICKNAME
     user.accessibility = None
     user.avatar_url = None
     user.city = user.district = user.community = ""
+    # A freeze from before deletion keeps its reason: signing up again with the
+    # same WeChat account picks it up (see _carry_over_from_deleted).
+    if not user.frozen:
+        user.frozen_reason = DELETED_FREEZE_REASON
     user.frozen = True
-    user.frozen_reason = "用户已注销"
     user.deleted_at = datetime.now(UTC)
     db.execute(
         update(Submission).where(Submission.user_id == user.id)
