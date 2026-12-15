@@ -317,6 +317,26 @@ def test_rollout_v2_basics_only_adds(db):
     assert again["events_added"] == [] and again["invite_codes"] == 0 and again["brand"] == "kept"
 
 
+def test_rollout_v2_basics_keeps_contests_removed_in_the_admin(db):
+    from sqlalchemy import func, select
+    from app.models import SeasonEntry
+    from app.rollout_v2_basics import run
+
+    first = run(db)
+    db.commit()
+    _, removed_id, title, _ = first["events_added"][0]
+    db.delete(db.get(SeasonEntry, removed_id))  # what the admin's 移除主题赛 does: the event row stays
+    db.commit()
+    events = db.scalar(select(func.count(Event.id)))
+
+    again = run(db)
+    db.commit()
+    assert again["events_added"] == []
+    assert db.scalar(select(func.count(Event.id))) == events
+    assert db.get(SeasonEntry, removed_id) is None
+    assert db.scalar(select(func.count(Event.id)).where(Event.title == title)) == 1
+
+
 def test_rollout_v2_services_are_plain_items(client, db):
     from app.models import ServiceItem
     from app.rollout_v2_basics import add_services
