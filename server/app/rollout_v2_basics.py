@@ -2,7 +2,8 @@
 - content:brand with the three photo banners, only when no brand content is saved yet;
 - invite codes for users that have none;
 - the vendor's themed events that a season does not have yet, added at the end of the season
-  with zero heat/participants/likes; events already in a season are left as they are.
+  with zero heat/participants/likes; events already in a season are left as they are, and ones
+  removed from the season in the admin stay removed.
 
 With --services, also the vendor's 12 service items (academy / diet / retreat) that are not
 there yet, as ordinary items (no demo_key, so no "设计稿演示内容" note) using the service-*.jpg
@@ -71,7 +72,9 @@ def run(db: Session) -> dict:
         if db.get(Season, season_id) is None:
             continue
         in_season = select(Event).join(SeasonEntry, SeasonEntry.event_id == Event.id).where(Event.season_id == season_id)
-        titles = set(db.scalars(in_season.with_only_columns(Event.title)))
+        # All of the season's events, not only listed ones: the admin's 移除主题赛 drops the entry but keeps
+        # the event row, and such a removed contest must not come back as a new event.
+        titles = set(db.scalars(select(Event.title).where(Event.season_id == season_id)))
         if season_id == 1 and "冬日全家福" in titles:
             titles.add("冬日全家福专场")
         order = db.scalar(in_season.with_only_columns(func.max(Event.sort_order)))
