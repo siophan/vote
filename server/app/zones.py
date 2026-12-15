@@ -49,6 +49,11 @@ def zone_event(zone: str | None = None):
     return Event.season_id.is_(None) & Event.id.in_(entries)
 
 
+def open_all_year(db, event) -> bool:
+    """Regular events and zone events take entries and votes with no open season."""
+    return bool(event.is_regular or (event.season_id is None and db.get(ZoneEntry, event.id)))
+
+
 def seed_zones(db) -> int:
     """Attach existing 大秧歌 events to the zone (matched by title, outside any
     season) and insert the missing ones. Idempotent; keeps live counters."""

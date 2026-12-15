@@ -5,7 +5,7 @@ function adminImageUrl(value) {
 }
 
 /* Keep the stored reference in the original control so every form saves it normally. */
-function imagePicker(input, scope, api) {
+function imagePicker(input, scope, api, imageUrl = adminImageUrl) {
   const label = input.parentElement;
   const title = label.firstChild.textContent.trim();
   const field = document.createElement("fieldset");
@@ -20,7 +20,7 @@ function imagePicker(input, scope, api) {
   file.setAttribute("aria-label", "上传" + title);
   function preview() {
     const value = input.value.trim();
-    const src = adminImageUrl(value);
+    const src = imageUrl(value);
     img.hidden = !src; empty.hidden = !!src;
     empty.textContent = "暂无图片";
     if (src) img.src = src; else img.removeAttribute("src");

@@ -50,15 +50,20 @@ def user_out(db: Session, user: User) -> UserOut:
         received_like_count=received_likes or 0,
         flower_debt=user.flower_debt,
         frozen=user.frozen,
+        invite_code=user.invite_code,
         created_at=aware(user.created_at),
     )
 
 
-def event_out(event: Event, enrolled: bool = False) -> EventOut:
+def event_out(event: Event, enrolled: bool = False, *, flower_enabled: bool = True) -> EventOut:
+    prize = event.reward_product
+    available = flower_enabled and prize and prize.active and prize.storefront and not prize.cash_price
     return EventOut(
         id=event.id,
         title=event.title,
-        category="",
+        subtitle=event.subtitle,
+        category=event.category,
+        badge_url=asset_url(event.badge_image),
         desc=event.desc,
         geo=event.geo,
         status_text="报名已截止" if event.registration_ends_at and aware(event.registration_ends_at) <= datetime.now(UTC) else event.status_text,
@@ -71,19 +76,24 @@ def event_out(event: Event, enrolled: bool = False) -> EventOut:
         like_count=event.like_count,
         voting_ends_at=aware(event.voting_ends_at) if event.voting_ends_at else None,
         registration_ends_at=aware(event.registration_ends_at) if event.registration_ends_at else None,
-        reward_product_id=event.reward_product_id if event.reward_product and event.reward_product.active and event.reward_product.storefront and not event.reward_product.cash_price else None,
-        reward_text=(f"{event.reward_product.name} · {event.reward_product.price} 朵" if event.reward_product and event.reward_product.active and event.reward_product.storefront and not event.reward_product.cash_price else ("" if event.reward_product_id else event.reward_text)),
+        reward_product_id=prize.id if available else None,
+        reward_text=(f"{prize.name} · {prize.price} 朵" if available else ("" if event.reward_product_id or not flower_enabled else event.reward_text)),
         ai_allowed=event.ai_allowed,
         ai_label=event.ai_label,
         track=event.track,
         video_status=event.video_status,
         enrolled=enrolled,
+        is_regular=event.is_regular,
+        topic_tag=event.topic_tag,
+        interactive_tag=event.interactive_tag,
+        share_template=event.share_template,
     )
 
 
 def submission_out(sub: Submission, liked: bool = False, rank: int | None = None) -> SubmissionOut:
     a = sub.author
     return SubmissionOut(
+        is_demo=a.is_demo,
         entry_group=sub.entry_group or sub.event.geo,
         share_count=sub.share_count,
         id=sub.id,
@@ -91,7 +101,9 @@ def submission_out(sub: Submission, liked: bool = False, rank: int | None = None
         event_title=sub.event.title,
         title=sub.title,
         description=sub.description,
-        video_url=sub.video_url,
+        submit_mode=sub.submit_mode,
+        finder_nickname=sub.finder_nickname,
+        video_url=sub.video_url or "",
         cover_url=asset_url(sub.cover_url),
         finder_user_name=sub.finder_user_name,
         feed_id=sub.feed_id,
@@ -155,4 +167,5 @@ def order_out(o: Order) -> OrderOut:
         pay_amount=o.pay_amount,
         expire_at=aware(o.expire_at) if o.expire_at else None,
         paid_at=aware(o.paid_at) if o.paid_at else None,
+        completed_at=aware(o.completed_at) if o.completed_at else None,
     )

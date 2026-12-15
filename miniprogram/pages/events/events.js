@@ -5,7 +5,7 @@ const format = require('../../utils/format')
 const workCover = require('../../utils/work-cover')
 
 Page({
-  data: { seasons: [], zones: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
+  data: { seasons: [], regularEvents: [], zones: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
     expanded: false, rankError: '', workError: '', error: '', saving: false },
   onShow() { require('../../utils/content').showBrand(this);
     ui.syncTab(this, 1)
@@ -17,8 +17,16 @@ Page({
   onUnload() { clearInterval(this.refreshTimer) },
   load() {
     api.get('/zones').then(({ zones }) => this.setData({ zones })).catch(() => {}) // 专区加载失败不影响赛季
-    return api.get('/seasons').then(({ seasons, current }) => {
-      this.setData({ seasons, error: '' })
+    return api.get('/seasons').then(({ seasons, current, regular_events }) => {
+      const periods = seasons.map(s => ({ ...s, eventNames: s.entries.map(e => e.title).join(' / ') }))
+      const themeCount = seasons.reduce((count, s) => count + s.entries.length, 0)
+      const months = seasons.length ? Number(seasons[0].start.slice(5, 7)) + '月—' + Number(seasons[seasons.length - 1].end.slice(5, 7)) + '月 · ' : ''
+      const regularEvents = (regular_events || []).map(e => ({
+        ...e,
+        cardCover: (e.cover_url || '').endsWith('/wellness.webp') ? require('../../utils/assets').asset('theme-scene-30.webp') : e.cover_url,
+        badge: e.category || ({'常规赛事 · 民俗风采赛':'民俗风采','常规赛事 · 日常锻炼坚持赛':'健康养生'})[e.track] || (e.track || '').split('·').pop().trim() || '常规赛'
+      }))
+      this.setData({ seasons: periods, regularEvents, scheduleSummary: months + seasons.length + '期' + themeCount + '场' + (regularEvents.length ? '＋常规赛事' : ''), error: '' })
       return this.showPeriod(seasons.find(s => s.id === this.chosenPeriod) || current)
     }).catch(e => this.setData({ error: e.message }))
   },
@@ -29,7 +37,7 @@ Page({
     update({current, participants: format.number(current?.participants || 0)})
     if (!current) return
     return Promise.all([
-      api.get('/rankings', { season_id: current.id, limit: 6 })
+      api.get('/rankings', { season_id: current.id, limit: 3 })
         .then(rows => {
           const ranks = rows.map(row => {
             const meta = [row.event_title, row.city].filter(Boolean).join(' · ')
@@ -96,12 +104,12 @@ Page({
       alarm: true, alarmOffset: 0, success: () => ui.toast('已添加开赛日历提醒'),
       fail: e => { if (!/cancel/.test(e.errMsg || '')) ui.toast('日历提醒未添加，请检查日历权限') } })
   },
-  openZone(e) {
-    wx.navigateTo({ url: '/pages/catalog/catalog?zone=' + encodeURIComponent(e.currentTarget.dataset.name) })
-  },
   openCatalog() {
     const period = this.data.current
     if (period) wx.navigateTo({url:'/pages/catalog/catalog?season_id='+period.id})
+  },
+  openZone(e) {
+    wx.navigateTo({ url: '/pages/catalog/catalog?zone=' + encodeURIComponent(e.currentTarget.dataset.name) })
   },
   openPeriod(e) {
     this.chosenPeriod = Number(e.currentTarget.dataset.id)

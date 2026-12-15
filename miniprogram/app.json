@@ -5,6 +5,7 @@
     "pages/catalog/catalog",
     "pages/submit/submit",
     "pages/flowers/flowers",
+    "pages/flower-rules/index",
     "pages/mall/mall",
     "pages/event-detail/event-detail",
     "pages/work/work",
@@ -19,7 +20,10 @@
     "pages/agreement/agreement",
     "pages/services/services",
     "pages/service-info/index",
-    "pages/support/support"
+    "pages/order-services/order-services",
+    "pages/support/support",
+    "pages/invite-poster/index",
+    "pages/opc/index"
   ],
   "window": {
     "navigationBarBackgroundColor": "#F7F3EC",

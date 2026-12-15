@@ -1,4 +1,75 @@
 {
+  "showcase": {
+    "items": [
+      {
+        "url": "https://huacheng.gz-cmc.com/pages/2021/10/15/ee296435e0a24b989e3acc2bebef145e.html",
+        "title": "银龄达人秀 · 才艺与生活记录",
+        "desc": "适合才艺开放麦、家庭故事和生活方式投稿。",
+        "source": "微信派 · 视频号活动",
+        "cover": "category-talent.webp"
+      },
+      {
+        "url": "https://www.zglnrc.org.cn/xqws/6333.html",
+        "title": "太极教学与银龄健身",
+        "desc": "适合太极、八段锦、健步走和健康生活季。",
+        "source": "中国老年人才网 · 视频号案例",
+        "cover": "category-health.webp"
+      },
+      {
+        "url": "https://news.iqilu.com/shandong/shandonggedi/20250915/5850855.shtml",
+        "title": "福寿银龄 · 团队舞蹈专场",
+        "desc": "适合广场舞编舞、团队合拍和城市赛。",
+        "source": "山东广电 · 福寿银龄",
+        "cover": "category-talent.webp"
+      },
+      {
+        "url": "",
+        "title": "银龄慢旅行 · 同城路线记录",
+        "desc": "适合公园四季摄影、家乡风物和同城慢旅行。",
+        "source": "龄花里 · 主题灵感",
+        "cover": "category-travel.webp"
+      },
+      {
+        "url": "https://lndx.edu.cn/newsInfo/notice/89_344.html",
+        "title": "家常食养与厨房记忆",
+        "desc": "适合家常菜一招、节气食养和家庭厨房记忆。",
+        "source": "国家老年大学 · 视频号课程",
+        "cover": "category-food.webp"
+      },
+      {
+        "url": "",
+        "title": "传统手艺与非遗一分钟",
+        "desc": "适合木作、编织、剪纸、书法和非遗展示。",
+        "source": "龄花里 · 手作赛事方向",
+        "cover": "category-craft.webp"
+      }
+    ]
+  },
+  "posters": {
+    "items": [
+      {
+        "label": "邀您一起来",
+        "sub": "热情邀请",
+        "title": "邀您一起来",
+        "text": "花样银龄，乐在龄里。我参加了龄花里赛事，晒晒小幸福还能拿小红花，快来和我一起吧！",
+        "cover": ""
+      },
+      {
+        "label": "晒晒小幸福",
+        "sub": "温暖打卡",
+        "title": "晒晒我的小幸福",
+        "text": "一张照片，一段时光。来龄花里打卡参赛，记录冬日的温暖，还能攒小红花换好礼！",
+        "cover": ""
+      },
+      {
+        "label": "邀伙伴玩",
+        "sub": "人气召集",
+        "title": "邀伙伴一起玩",
+        "text": "人多更热闹！大秧歌扭起来、健身打卡赢好礼，每半月一期，扫码加入我们！",
+        "cover": ""
+      }
+    ]
+  },
   "brand": {
     "name": "龄花里",
     "tagline": "银龄花开 · 相聚龄花里",

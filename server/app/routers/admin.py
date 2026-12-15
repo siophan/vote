@@ -2,12 +2,14 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 
 from app.config import get_settings
-from app.deps import DB, get_current_admin
+from app.deps import DB, get_current_admin, CurrentAdmin
+from app.models import WorkControl
 from app.errors import not_found
-from app.models import Event, FlowerLedger, Like, Order, Payment, Submission, User
+from app.services.after_sales import PREFIX, OPEN, attach_cases
+from app.models import AppSetting, Event, FlowerLedger, Like, Order, Payment, Submission, User
 from app.routers.common import Pagination
 from app.rules import today_start_utc
 from app.schemas import (
@@ -68,7 +70,7 @@ def _like(q: str) -> str:
 # ---------- overview ----------
 
 
-@router.get("/stats", response_model=StatsOut)
+@router.get("/stats", response_model=StatsOut, response_model_exclude_none=True)
 def admin_stats(db: DB) -> StatsOut:
     since = today_start_utc()
 
@@ -76,7 +78,9 @@ def admin_stats(db: DB) -> StatsOut:
         return db.scalar(stmt) or 0
 
     return StatsOut(
-        pending_submissions=count(select(func.count()).select_from(Submission).where(Submission.status == "pending")),
+        pending_after_sales=count(select(func.count()).select_from(AppSetting).where(
+            AppSetting.key.startswith(PREFIX), AppSetting.value["status"].as_string().in_(OPEN))) or None,
+        pending_submissions=count(select(func.count()).select_from(Submission).where(Submission.status == "pending", Submission.id.not_in(select(WorkControl.work_id).where(WorkControl.recycled)))),
         pending_shipments=count(select(func.count()).select_from(Order).where(Order.status == "pending_shipment")),
         users_today=count(select(func.count()).select_from(User).where(User.created_at >= since)),
         flowers_today=count(
@@ -134,13 +138,13 @@ def admin_submissions(db: DB, pg: PG, status: str = "pending", q: str = "") -> P
 
 
 @router.post("/submissions/{submission_id}/review", response_model=SubmissionOut)
-def admin_review(submission_id: int, data: ReviewIn, db: DB) -> SubmissionOut:
-    return submission_out(review_submission(db, submission_id, data))
+def admin_review(submission_id: int, data: ReviewIn, db: DB, actor: CurrentAdmin) -> SubmissionOut:
+    return submission_out(review_submission(db, submission_id, data, actor))
 
 
 @router.patch("/submissions/{submission_id}", response_model=SubmissionOut)
-def admin_patch_submission(submission_id: int, data: FeedPatch, db: DB) -> SubmissionOut:
-    return submission_out(update_feed_info(db, submission_id, data))
+def admin_patch_submission(submission_id: int, data: FeedPatch, db: DB, actor: CurrentAdmin) -> SubmissionOut:
+    return submission_out(update_feed_info(db, submission_id, data, actor))
 
 
 # ---------- orders ----------
@@ -179,8 +183,13 @@ def admin_orders(db: DB, pg: PG, status: str = "pending_shipment") -> Page[Order
     if status in ORDER_STATUSES:
         stmt = stmt.where(Order.status == status)
     order = Order.id.asc() if status == "pending_shipment" else Order.id.desc()
-    orders, total = _page(db, stmt, pg, order)
-    return Page(items=[order_admin_out(o) for o in orders], total=total)
+    if status in ("after_sale", "after_history"):
+        stmt = stmt.join(AppSetting, AppSetting.key == PREFIX + cast(Order.id, String))
+        if status == "after_sale":
+            stmt = stmt.where(AppSetting.value["status"].as_string().in_(OPEN))
+        order = AppSetting.updated_at.desc()
+    orders, total = _page(db, stmt, pg, order, *([Order.id.desc()] if status.startswith("after_") else []))
+    return Page(items=attach_cases(db, [order_admin_out(o) for o in orders]), total=total)
 
 
 @router.post("/orders/{order_id}/ship", response_model=OrderAdminOut)
@@ -213,7 +222,7 @@ def admin_events(db: DB, pg: PG, q: str = "", category: str = "", featured: bool
     if q:
         stmt = stmt.where(Event.title.ilike(_like(q), escape="\\"))
     if category:
-        stmt = stmt.where(False)
+        stmt = stmt.where(Event.category == category)
     if featured:
         stmt = stmt.where(Event.featured.is_(True))
     events, total = _page(db, stmt, pg, Event.sort_order, Event.id)

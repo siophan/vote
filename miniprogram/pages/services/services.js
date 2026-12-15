@@ -1,50 +1,86 @@
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
-const { decorate, openRoom, addCalendar } = require('../../utils/services')
+
+// Only replace the original demo thumbnails. Edited catalogue images take precedence.
+const designCovers = {
+  academy: { 'category-food.webp': 'yu', 'wellness.webp': 'mao', 'category-culture.webp': 'chen', 'category-health.webp': 'li' },
+  diet: { 'reward-food-box.webp': 'yam', 'reward-herbal-tea.webp': 'tremella', 'v9-event-winter-feast.jpg': 'lamb', 'reward-grain-box.webp': 'porridge' },
+  retreat: { 'journey.webp': 'hotspring', 'category-travel.webp': 'watertown', 'warm-life.webp': 'seaside', 'category-family.webp': 'manor' }
+}
+
+function withCover(item) {
+  const covers = designCovers[item.kind]
+  const name = item.demo && covers && covers[item.image]
+  return { ...item, cover: name ? '/pages/services/assets/' + name + '.jpg' : item.image_url }
+}
 
 Page({
-  data: { kitchen: [], recipes: [], trips: [], feature: null, streams: [], upcoming: [], loading: true, error: '', booking: false },
-  onShow() { require('../../utils/content').showBrand(this); ui.syncTab(this, 3); this.load() },
-  onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()) },
+  data: {
+    leadCourse: null,
+    otherCourses: [],
+    academyCount: 0,
+    diet: [],
+    retreat: [],
+    activeVideo: null,
+    loading: true,
+    error: ''
+  },
+
+  onShow() {
+    ui.syncTab(this, 3)
+    this.load()
+  },
+
+  onPullDownRefresh() {
+    this.load().finally(() => wx.stopPullDownRefresh())
+  },
+
   async load() {
-    const seq = this.seq = (this.seq || 0) + 1
+    const seq = (this.seq = (this.seq || 0) + 1)
     try {
-      const rows = (await api.get('/services')).map(decorate)
+      const data = await api.get('/services/v3')
       if (seq !== this.seq) return
-      this.items = rows
-      const streams = rows.filter(x => x.kind === 'live' && x.state === 'live')
-      this.setData({ kitchen: rows.filter(x => x.kind === 'kit' || x.kind === 'course').slice(0,2),
-        recipes: rows.filter(x => x.kind === 'recipe').slice(0,2), trips: rows.filter(x => x.kind === 'trip').slice(0,2),
-        feature: streams[0] || null, streams: streams.slice(1,3), upcoming: rows.filter(x => x.kind === 'live' && x.state === 'upcoming').slice(0,1),
-        loading: false, error: '' }, () => {
-        const topic = getApp().globalData.homeLiveTopic
-        if (!topic) return
-        delete getApp().globalData.homeLiveTopic
-        const room = streams.slice(0,3).find(x => x.topic === topic)
-        this.scroll(room ? '#room-' + room.id : '#live')
+      const academy = (data.academy || []).map(withCover)
+      const diet = (data.diet || []).map(withCover)
+      const retreat = (data.retreat || []).map(withCover)
+      const leadCourse = academy.find((x) => x.featured) || academy[0] || null
+      const otherCourses = academy.filter((x) => !leadCourse || x.id !== leadCourse.id)
+      this.allMap = {}
+      ;[...academy, ...diet, ...retreat].forEach((item) => {
+        this.allMap[item.id] = item
       })
-    } catch (e) { if (seq === this.seq) this.setData({ error: e.message, loading: false }) }
+      this.setData({
+        leadCourse,
+        otherCourses,
+        academyCount: academy.length,
+        diet,
+        retreat,
+        loading: false,
+        error: ''
+      })
+    } catch (e) {
+      if (seq === this.seq) this.setData({ error: e.message, loading: false })
+    }
   },
-  scroll(selector) { wx.nextTick(() => wx.pageScrollTo({ selector, duration: 220 })) },
-  jump(e) { this.scroll('#' + e.currentTarget.dataset.section) },
-  foodEvent() { wx.switchTab({url:'/pages/events/events'}) },
-  all(e) { wx.navigateTo({ url: '/pages/service-info/index?section=' + e.currentTarget.dataset.section }) },
-  open(e) {
-    const id = Number(e.currentTarget.dataset.id)
-    const item = (this.items || []).find(x => x.id === id)
-    if (!item || !openRoom(item)) wx.navigateTo({ url: '/pages/service-info/index?id=' + id })
+
+  jump(e) {
+    const selector = e.currentTarget.dataset.target
+    if (selector) wx.pageScrollTo({ selector, duration: 240 })
   },
-  async reserve(e) {
-    const id = Number(e.currentTarget.dataset.id)
-    const item = this.data.upcoming.find(x => x.id === id)
-    if (!item || this.data.booking) return
-    if (item.party_size) return this.open(e)
-    this.setData({ booking: true })
-    try {
-      await api.request('/services/' + id + '/booking', { method: 'PUT', auth: true, data: { party_size: 1 } })
-      this.load()
-      if (await ui.confirm('已预约开播提醒', '添加到手机日历，在开播时提醒你。', '添加日历')) addCalendar(item)
-    } catch (e) { if (!e.cancelled) ui.errorToast(e) }
-    finally { this.setData({ booking: false }) }
-  }
+
+  openVideo(e) {
+    const item = this.allMap && this.allMap[Number(e.currentTarget.dataset.id)]
+    if (!item) return
+    this.setData({ activeVideo: item })
+  },
+
+  closeVideo() {
+    this.setData({ activeVideo: null })
+  },
+
+  openRetreat(e) {
+    wx.navigateTo({ url: '/pages/service-info/index?id=' + e.currentTarget.dataset.id })
+  },
+
+  noop() {}
 })

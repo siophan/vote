@@ -10,7 +10,8 @@ from fastapi import APIRouter, Depends, UploadFile
 from PIL import Image, ImageOps
 from sqlalchemy import select
 
-from app.deps import DB, get_current_admin
+from app.services import after_sales
+from app.deps import DB, CurrentAdmin, get_current_admin
 from app.config import UPLOADS_DIR
 from app.errors import bad_request
 from app.models import Product, RedemptionSelection, User
@@ -31,6 +32,11 @@ from app.services.pricing import get_flower_rate, set_flower_rate
 from app.services.products import create_product, update_product
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
+
+
+@router.post("/orders/{order_id}/after-sale")
+def handle_sale(order_id: int, data: after_sales.Decision, db: DB, admin: CurrentAdmin):
+    return after_sales.review(db, admin, order_id, data)
 
 
 @router.post("/orders/{order_id}/refund", response_model=OrderAdminOut)
@@ -105,7 +111,14 @@ def save_image(file, db, folder_name):
 
 
 def product_admin_out(p: Product) -> ProductAdminOut:
-    return ProductAdminOut(**product_out(p).model_dump(), active=p.active, sort_order=p.sort_order, image=p.image)
+    return ProductAdminOut(
+        **product_out(p).model_dump(),
+        active=p.active,
+        sort_order=p.sort_order,
+        image=p.image,
+        cost_cents=p.cost_cents,
+        shipping_cost_cents=p.shipping_cost_cents,
+    )
 
 
 @router.get("/products", response_model=Page[ProductAdminOut])

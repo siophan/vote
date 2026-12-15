@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -9,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -59,6 +61,11 @@ class User(TimestampMixin, Base):
     # Set when the user deletes the account (注销): personal fields are wiped,
     # the openid is released and old tokens stop working.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invite_code: Mapped[str | None] = mapped_column(String(24), unique=True, index=True)
+
+    @property
+    def is_demo(self):
+        return (self.openid or "").startswith("lhl-preview-")
 
 
 class Season(Base):
@@ -104,6 +111,7 @@ class Event(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     season_id: Mapped[int | None] = mapped_column(ForeignKey("seasons.id"), index=True)
+    season: Mapped[Season | None] = relationship()
     desc: Mapped[str] = mapped_column(Text, nullable=False, default="")
     geo: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     status_text: Mapped[str] = mapped_column(String(40), nullable=False, default="")
@@ -122,10 +130,19 @@ class Event(TimestampMixin, Base):
     reward_text: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     ai_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ai_label: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    subtitle: Mapped[str] = mapped_column(String(100), nullable=False, default="", server_default="")
+    category: Mapped[str] = mapped_column(String(60), nullable=False, default="", server_default="")
+    badge_image: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
     track: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     video_status: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     featured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
+    is_regular: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false"), index=True
+    )
+    topic_tag: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
+    interactive_tag: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
+    share_template: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
 
 
 
@@ -139,7 +156,7 @@ class Enrollment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
-LIVE_SUBMISSION = text("status <> 'rejected'")
+LIVE_SUBMISSION = text("status <> 'rejected' AND video_url IS NOT NULL")
 
 
 class Submission(TimestampMixin, Base):
@@ -160,7 +177,9 @@ class Submission(TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     entry_group: Mapped[str | None] = mapped_column(String(40))
     cover_url: Mapped[str | None] = mapped_column(String(500))
-    video_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    submit_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="link", server_default="link")
+    finder_nickname: Mapped[str | None] = mapped_column(String(80))
+    video_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     finder_user_name: Mapped[str | None] = mapped_column(String(100))
     feed_id: Mapped[str | None] = mapped_column(String(200))
     feed_token: Mapped[str | None] = mapped_column(String(1000))
@@ -251,6 +270,8 @@ class Product(TimestampMixin, Base):
     max_deduct_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     storefront: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     list_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    cost_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    shipping_cost_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class RedemptionSelection(Base):
@@ -308,6 +329,8 @@ class Order(TimestampMixin, Base):
     expire_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    net_profit_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     shipping_reported: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -435,3 +458,96 @@ class Invitation(Base):
     first_submission_id: Mapped[int | None] = mapped_column(ForeignKey("submissions.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Promoter(TimestampMixin, Base):
+    """OPC 主理人 / 渠道服务中心."""
+
+    __tablename__ = "promoters"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    # OPC_MANAGER | CHANNEL_CENTER
+    type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    # ACTIVE | INACTIVE
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ACTIVE", server_default="ACTIVE")
+    invite_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
+    channel_center_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
+
+    user: Mapped[User | None] = relationship(lazy="selectin")
+
+
+class UserAttribution(Base):
+    """用户归属关系：首单/专属码注册即锁定，12 个月一期，复购或服务记录自动顺延."""
+
+    __tablename__ = "user_attributions"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    owner_promoter_id: Mapped[int] = mapped_column(ForeignKey("promoters.id"), index=True, nullable=False)
+    first_order_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MonthlyTier(Base):
+    """月度档位快照：月末核定，次月生效."""
+
+    __tablename__ = "monthly_tiers"
+
+    promoter_id: Mapped[int] = mapped_column(ForeignKey("promoters.id"), primary_key=True)
+    stat_month: Mapped[str] = mapped_column(String(7), primary_key=True)  # YYYY-MM
+    attributed_gmv: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0.00"))
+    tier: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CommissionLedger(Base):
+    """分润流水：每笔订单唯一一条，严格满足净利润三分法与渠道端守恒."""
+
+    __tablename__ = "commission_ledgers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), unique=True, nullable=False, index=True)
+    net_profit: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    # MANAGER | CHANNEL_SELF
+    source_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    tier_snapshot: Mapped[int | None] = mapped_column(Integer)
+    manager_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
+    channel_account_label: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
+    platform_amt: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    risk_amt: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    manager_amt: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    channel_amt: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    # settled | pending_hold | reversed
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="settled", server_default="settled")
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class WorkControl(Base):
+    """Operational visibility and decisions. Missing rows preserve existing approvals."""
+    __tablename__ = "work_controls"
+    work_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), primary_key=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    recycled: Mapped[bool] = mapped_column(Boolean, default=False)
+    homepage: Mapped[bool] = mapped_column(Boolean, default=False)
+    popular: Mapped[bool] = mapped_column(Boolean, default=False)
+    broken: Mapped[bool] = mapped_column(Boolean, default=False)
+    tag: Mapped[str] = mapped_column(String(40), default="")
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class WorkPrize(Base):
+    """One current distinction per work. Fulfilment remains attached to the original work."""
+    __tablename__ = "work_prizes"
+    work_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    prize: Mapped[str] = mapped_column(String(120))
+    certificate: Mapped[str] = mapped_column(String(120))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    receipt: Mapped[str] = mapped_column(String(200), default="")

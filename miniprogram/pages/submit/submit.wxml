@@ -1,56 +1,120 @@
 <view class="ref-page">
+  <view class="entry-nav" style="padding-top:{{statusHeight}}px">
+    <view class="nav-row" style="height:{{navHeight}}px">
+      <view class="nav-back" bindtap="goBack" aria-role="button" aria-label="返回">‹</view>
+      报名投稿
+    </view>
+  </view>
   <view wx:if="{{loadError}}" class="r-form-tip" bindtap="loadEvents">{{loadError}} · 点击重试</view>
-  <picker wx:if="{{!eventLocked && seasons.length}}" range="{{seasons}}" range-key="title" bindchange="onPeriod"><view class="r-form-tip">参赛赛期　{{period.title}} ›</view></picker>
-  <view wx:if="{{period && !events.length}}" class="r-form-tip">本期暂无参赛项目</view>
-  <picker wx:if="{{events.length}}" disabled="{{eventLocked}}" mode="selector" range="{{events}}" range-key="title" bindchange="onPick">
-    <view class="r-form-tip">正在参加
-      <text class="r-b">{{selected ? '「' + selected.title + '」' : '请选择要参加的赛事'}}</text>{{eventLocked ? "" : " ›"}}</view>
+  <picker wx:if="{{!eventLocked && seasons.length}}" range="{{seasons}}" range-key="title" bindchange="onPeriod">
+    <view class="r-form-tip">参赛赛期　{{period.title}} ›</view>
   </picker>
-  <view class="r-howto">
-    <view class="r-h">只需三步（不下载、不剪辑也能参加）</view>
+  <view wx:if="{{period && !events.length}}" class="r-form-tip">本期暂无参赛项目</view>
+  <picker wx:if="{{events.length}}" disabled="{{eventLocked}}" range="{{events}}" range-key="title" bindchange="onPick">
+    <view class="entry-hero">
+      <image src="{{entryBackdrop}}" mode="aspectFill" data-src="{{entryBackdrop}}" binderror="onBackdropError"/>
+      <view class="entry-copy">
+        <text class="entry-badge">{{eventLocked ? '正在参加' : '选择赛事　›'}}</text>
+        <view wx:if="{{selected.subtitle}}" class="entry-heading">{{selected.subtitle}}</view>
+        <view class="entry-heading entry-title">{{entryTitle}}</view>
+        <view wx:if="{{honor}}" class="entry-blurb">{{selected.title === '冬日全家福' ? '拍一段全家福视频' : '提交参赛视频'}}，就有机会赢“{{honor}}”荣誉证书</view>
+        <view wx:else class="entry-blurb">{{selected.desc}}</view>
+      </view>
+    </view>
+  </picker>
+  <navigator class="help-card" url="/pages/support/support">
+    <view class="help-icon"><image src="/pages/mine/icons/support.svg" mode="aspectFit"/></view>
+    <view class="help-copy"><view>{{guide.help_title || '不会报名，请找客服帮忙'}}</view><text>{{guide.help_detail || '不会拍、不会传，工作人员一步步帮您'}}</text></view>
+    <text class="help-go">立即咨询 ›</text>
+  </navigator>
+  <view wx:if="{{submitMode === 'platform_find' && selected && (selected.topic_tag || selected.interactive_tag)}}" class="r-topic-box">
+    <view class="r-topic-h">发视频号可带话题（选填，方便平台聚合）</view>
+    <view class="r-topic-tags">
+      <text wx:if="{{selected.topic_tag}}" class="r-topic-pill" data-text="{{selected.topic_tag}}" bindtap="copyTopic">{{selected.topic_tag}}</text>
+      <text wx:if="{{selected.interactive_tag}}" class="r-topic-pill" data-text="{{selected.interactive_tag}}" bindtap="copyTopic">{{selected.interactive_tag}}</text>
+    </view>
+  </view>
+
+  <view class="r-howto" wx:if="{{submitMode === 'link'}}">
+    <view class="r-h">报名只需三步<text class="guide-hint">{{guide.hint || '不下载、不剪辑也能参加'}}</text></view>
     <view class="r-ul">
       <view class="r-li">
         <text class="r-n">1</text>
-        <text>在<text class="r-em">微信视频号</text>发布 30—60 秒参赛视频（手机直接拍即可）</text>
+        <view class="step-copy">
+          <view class="step-title">{{guide.shoot || '拍视频'}}</view>
+          <view>{{guide.shoot_detail ? shootStart : '用手机拍一段 30—60 秒'}}{{!guide.shoot_detail || hasTheme ? (selected.title === '冬日全家福' ? '的全家福' : '参赛') : ''}}{{guide.shoot_detail ? shootEnd : '视频，发到'}}<text class="r-em channel-name">微信视频号</text></view>
+        </view>
       </view>
       <view class="r-li">
         <text class="r-n">2</text>
-        <text>在视频右上角「<text class="r-em">··· → 转发</text>」里点「<text class="r-em">复制链接</text>」</text>
+        <view class="step-copy">
+          <view class="step-title">{{guide.copy_step || '复制链接'}}</view>
+          <view>{{guide.copy_detail || '在视频右上角「···」里点'}}「<text class="r-em">转发</text>」→「<text class="r-em">复制链接</text>」</view>
+        </view>
       </view>
       <view class="r-li">
         <text class="r-n">3</text>
-        <text>回到本页，把链接<text class="r-em">粘贴到下方</text>提交，就报名成功</text>
+        <view class="step-copy">
+          <view class="step-title">{{guide.send || '粘贴提交'}}</view>
+          <view>{{guide.send_detail || '回到本页，把链接'}}<text class="r-em">粘贴到下方</text>{{guide.send_end || '提交，等待审核'}}</view>
+        </view>
       </view>
     </view>
   </view>
-  <view class="r-fld">
+  <view class="r-howto" wx:else>
+    <view class="r-h">「平台去找」免粘贴链接（长辈省心版）</view>
+    <view class="r-ul">
+      <view class="r-li"><text class="r-n">1</text><text>在<text class="r-em">微信视频号</text>直接发布视频，建议带上上方赛事话题</text></view>
+      <view class="r-li"><text class="r-n">2</text><text>在下方填写您的<text class="r-em">视频号昵称</text>与<text class="r-em">作品标题</text>提交即可</text></view>
+      <view class="r-li"><text class="r-n">3</text><text>平台将按话题与昵称主动检索收录，找不到时由小助手一对一协助</text></view>
+    </view>
+  </view>
+
+  <view class="r-fld" wx:if="{{submitMode === 'link'}}">
     <view class="r-lb">粘贴视频号链接
       <text class="r-req">*</text>
       <text class="r-cpr" bindtap="paste">一键粘贴</text>
     </view>
-    <input class="r-inp r-link" value="{{videoUrl}}" bindinput="onUrl" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
+    <textarea class="r-inp r-link" maxlength="1000" value="{{videoUrl}}" bindinput="onUrl" placeholder-class="link-placeholder" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
     <view class="r-err" wx:if="{{linkError}}">{{linkError}}</view>
   </view>
+  <view class="r-fld" wx:else>
+    <view class="r-lb">您的视频号昵称
+      <text class="r-req">*</text>
+    </view>
+    <input class="r-inp" value="{{finderNickname}}" maxlength="40" bindinput="onFinderNickname" placeholder-class="entry-placeholder" placeholder="例：杭州王阿姨爱生活"/>
+  </view>
+
   <view class="r-fld">
     <view class="r-lb">给作品起个名字
       <text class="r-req">*</text>
     </view>
-    <input class="r-inp" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder="例：我和孙女的冬日全家福…"/>
+    <input class="r-inp" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder-class="entry-placeholder" placeholder="例：我和孙女的冬日全家福…"/>
   </view>
 
+  <view class="r-fld">
+    <view class="r-lb">参赛组别</view>
+    <picker range="{{groups}}" value="{{groupIndex}}" disabled="{{groups.length < 2}}" bindchange="onGroup">
+      <view class="r-inp">{{entryGroup || '请选择组别'}}{{groups.length > 1 ? '　›' : ''}}</view>
+    </picker>
+  </view>
   <view class="r-notice">
     <view class="r-h">提交之后</view>
     <view class="r-ul">
-      <view class="r-li">报名成功即可一键转发家庭群；作品审核通过后，亲友可以点赞拉票。</view>
-      <view class="r-li">按有效点赞排名，违规刷票将被清除。</view>
-      <view class="r-li">审核通过可得小红花，优秀作品有机会在《老年日报》展播。</view>
+      <view class="r-li">审核通过后作品进入展示，可<text class="voluntary">自愿分享</text>给亲友看看</view>
+      <view class="r-li">评选以作品质量与内容合规为主；点赞仅作人气参考，不按转发量计分</view>
+      <view class="r-li">审核通过后按每日奖励上限发放小红花，优秀作品有机会由《老年日报》展播</view>
     </view>
   </view>
+
   <block wx:if="{{submitted}}">
-    <view class="r-form-tip">已提交报名 · 作品待审核</view>
-    <button class="r-submit" open-type="share">转发到家庭群</button>
+    <view class="r-form-tip">已提交报名 · {{submitted.submit_mode === 'platform_find' ? '平台将为您检索作品并审核' : '作品待审核'}}</view>
+    <button class="r-submit" open-type="share">自愿分享给亲友看看</button>
     <navigator class="r-a11y" url="/pages/works/works">查看我的作品 ›</navigator>
   </block>
-  <button wx:else class="r-submit" disabled="{{!selected || !entryGroup}}" loading="{{submitting}}" bindtap="submit">提交报名</button>
-  <navigator class="r-a11y" url="/pages/support/support">字太小？可在微信设置中放大字体 · 客服帮报名 ›</navigator>
+  <block wx:else>
+    <button class="r-submit" disabled="{{!selected || !entryGroup}}" loading="{{submitting}}" bindtap="submit">提交报名</button>
+    <view class="mode-link" data-mode="{{submitMode === 'link' ? 'platform_find' : 'link'}}" bindtap="switchMode">{{submitMode === 'link' ? '不会复制链接？让平台帮找 ›' : '改用视频号链接 ›'}}</view>
+  </block>
+
 </view>

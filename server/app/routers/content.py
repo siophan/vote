@@ -9,14 +9,17 @@ from sqlalchemy import select
 
 from app.deps import CurrentAdmin, DB
 from app.errors import bad_request
-from app.models import AppSetting
+from app.models import AppSetting, Product
+from app.services.storefront import Storefront, Guide
+from app.services.opc import Distribution, DEFAULT_RULES
 from app.rules import LEVELS
 from app.services.common import insert_ignore
 
 router = APIRouter(tags=["content"])
 DEFAULTS = json.loads((Path(__file__).resolve().parents[1] / "content_defaults.json").read_text(encoding="utf8"))
 DEFAULTS["levels"] = {"items":[{"threshold":t,"name":n} for t,n in LEVELS]}
-Key = Literal["brand", "faq", "user", "privacy","levels"]
+DEFAULTS.update(storefront=Storefront().model_dump(), guide=Guide().model_dump(), distribution=DEFAULT_RULES)
+Key = Literal["storefront","guide","distribution","brand", "faq", "user", "privacy","levels","showcase","posters"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 Target = Literal["events", "mall", "submit", "home_events", "home_rewards", "services", "support"]
 
@@ -98,13 +101,52 @@ class Levels(BaseModel):
         return self
 
 
-MODELS = dict(levels=Levels,brand=Brand, faq=FAQ, user=Agreement, privacy=Agreement)
+Cover = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500,
+    pattern=r"^(?:upload:(?:events|content)/[0-9a-f]{64}\.webp|https://[^\s]+|[\w.-]+\.(?:png|jpe?g|webp))?$")]
+
+
+class ShowcaseItem(BaseModel):
+    title: Text
+    desc: Text
+    source: Text
+    cover: Cover
+    url: str = Field(default="", max_length=1000, pattern=r"^(?:https://[^\s]+)?$")
+
+
+class Showcase(BaseModel):
+    items: list[ShowcaseItem] = Field(max_length=40)
+
+
+class PosterItem(BaseModel):
+    label: str = Field(min_length=1, max_length=12)
+    sub: str = Field(min_length=1, max_length=12)
+    title: str = Field(min_length=1, max_length=50)
+    text: str = Field(min_length=1, max_length=160)
+    cover: Cover = ""
+
+
+class Posters(BaseModel):
+    items: list[PosterItem] = Field(min_length=3, max_length=3)
+
+
+MODELS = dict(storefront=Storefront, guide=Guide, distribution=Distribution, levels=Levels,brand=Brand, faq=FAQ, user=Agreement, privacy=Agreement,
+              showcase=Showcase, posters=Posters)
 
 
 @router.get("/content/{name}")
 def public_content(name: Key, db: DB):
     setting = db.get(AppSetting, "content:" + name)
     result = setting.value if setting else {"revision":0,"content":DEFAULTS[name]}
+    if name == "distribution":
+        raise bad_request("请在分润后台查看配置")
+    if name == "storefront":
+        cfg = result["content"]
+        ids = set(db.scalars(select(Product.id).where(Product.kind == "charity", Product.active.is_(True))))
+        return dict(result, content=dict(cfg, projects=[p for p in cfg["projects"]
+                    if cfg["charity_enabled"] and p["published"] and p["product_id"] in ids]))
+    if name == "showcase":
+        from app.rules import asset_url
+        return dict(result, content={"items":[dict(i, coverUrl=asset_url(i["cover"])) for i in result["content"]["items"]]})
     if name == "brand":
         from app.rules import asset_url
         content = dict(result["content"])
@@ -134,7 +176,14 @@ def save_content(name: Key, data: Update, db: DB, admin: CurrentAdmin):
     try:
         value = MODELS[name].model_validate(data.content).model_dump()
     except ValidationError as e:
+        if e.errors()[0]["type"] == "value_error":
+            raise bad_request(str(e.errors()[0]["ctx"]["error"])) from None
         raise bad_request("请检查 " + ".".join(map(str,e.errors()[0]["loc"])) + " 字段及内容数量") from None
+    if name == "storefront":
+        for project in value["projects"]:
+            product = db.get(Product, project["product_id"])
+            if not product or product.kind != "charity":
+                raise bad_request("请关联有效的公益商品 ID")
     key = "content:" + name
     db.execute(insert_ignore(db,AppSetting).values(key=key,value={"revision":0,"content":DEFAULTS[name]})
                .on_conflict_do_nothing(index_elements=["key"]))

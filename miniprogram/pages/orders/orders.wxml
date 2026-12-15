@@ -1,4 +1,9 @@
 <view class="page-wrap plain">
+  <!-- 订单状态筛选 Tab -->
+  <view class="ord-tabs" wx:if="{{!flowersOnly}}">
+    <view wx:for="{{statusTabs}}" wx:key="key" class="ot {{activeTab === item.key ? 'on' : ''}}" data-tab="{{item.key}}" bindtap="setTab">{{item.label}}</view>
+  </view>
+
   <view wx:if="{{selections.length}}" class="list-card order">
     <view class="list-title">兑换清单</view>
     <view wx:for="{{selections}}" wx:key="id" class="order-main">
@@ -13,13 +18,15 @@
       </view>
     </view>
   </view>
+
   <view wx:if="{{error}}" class="empty">{{error}}</view>
   <view wx:elif="{{loading}}" class="empty">正在加载…</view>
-  <view wx:elif="{{!orders.length && !selections.length}}" class="empty">
-    <view>还没有订单</view>
+  <view wx:elif="{{!filteredOrders.length && !selections.length}}" class="empty">
+    <view>暂无相关订单</view>
     <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="goMall">去商城看看</button>
   </view>
-  <view class="list-card order" wx:for="{{orders}}" wx:key="id">
+
+  <view class="list-card order" wx:for="{{filteredOrders}}" wx:key="id">
     <view class="list-row">
       <text class="list-sub no-top">{{item.created}}</text>
       <text class="tag {{item.tone}}">{{item.status_text}}</text>
@@ -39,8 +46,19 @@
       <button class="btn btn-outline btn-small" hover-class="btn-hover" loading="{{cancellingId === item.id}}" data-id="{{item.id}}" bindtap="cancel">取消订单</button>
       <button class="btn btn-primary btn-small pay" hover-class="btn-hover" loading="{{payingId === item.id}}" disabled="{{item.minutesLeft <= 0}}" data-id="{{item.id}}" bindtap="pay">去支付</button>
     </view>
-    <view wx:if="{{item.status === 'pending_shipment'}}" class="actions">
+    <view wx:if="{{item.after_sale}}" class="address">
+      <view>售后 · {{item.after_sale.label}}</view>
+      <view wx:for="{{item.history}}" wx:for-item="log" wx:key="index">{{log.time}} · {{log.label}} {{log.note}}</view>
+    </view>
+    <view wx:if="{{item.canApply}}" class="actions">
+      <button class="btn btn-outline btn-small" data-id="{{item.id}}" bindtap="applySale">{{item.after_sale ? '重新申请售后' : '申请售后'}}</button>
+    </view>
+    <view wx:if="{{item.status === 'pending_shipment' && !item.after_sale.active}}" class="actions">
       <button class="btn btn-outline btn-small" hover-class="btn-hover" loading="{{cancellingId === item.id}}" data-id="{{item.id}}" bindtap="cancel">取消订单</button>
+    </view>
+    <view wx:if="{{item.status === 'shipped' && !item.after_sale.active}}" class="actions">
+      <button wx:if="{{item.tracking_no}}" class="btn btn-outline btn-small" data-no="{{item.tracking_no}}" bindtap="copyTracking">查看物流</button>
+      <button class="btn btn-primary btn-small pay" loading="{{confirmingId === item.id}}" data-id="{{item.id}}" bindtap="confirmReceipt">确认收货</button>
     </view>
   </view>
 </view>

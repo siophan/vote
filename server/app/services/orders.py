@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
 from app.models import Order, Product, RedemptionSelection, User
 from app.schemas import Address, OrderIn
+from app.services.after_sales import check_clear
 from app.services.ledger import INSUFFICIENT_BALANCE, apply_delta, lock_user
 
 ORDER_NOT_FOUND = "订单不存在"
@@ -29,6 +30,8 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
     ).one_or_none()
     if product is None:
         raise not_found(PRODUCT_NOT_FOUND)
+    from app.services.storefront import require_enabled
+    require_enabled(db, product)
     if data.from_selection:
         selected = db.get(RedemptionSelection, (locked.id, product.id))
         if not selected or product.cash_price or not product.storefront or product.kind != "goods" or data.quantity != 1:
@@ -88,6 +91,7 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
     order = lock_order(db, order_id)
     if order.user_id != user.id:
         raise not_found(ORDER_NOT_FOUND)
+    check_clear(db, order)
     if order.status == "pending_payment":
         from app.services.payments import cancel_unpaid  # payments imports this module
 
@@ -98,16 +102,37 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
         from app.services.payments import start_refund
 
         return start_refund(db, order, restock=True)
-    locked = lock_user(db, user.id)
+    return return_redemption(db, order, cancelled=True)
+
+
+def return_redemption(db: Session, order: Order, *, cancelled: bool) -> Order:
+    from app.services.payments import _restock
+    locked = lock_user(db, order.user_id)
     apply_delta(db, locked, order.total_price, "refund", ref_type="order", ref_id=order.id)
-    db.execute(
-        update(Product).where(Product.id == order.product_id)
-        .values(stock=Product.stock + order.quantity)
-        .execution_options(synchronize_session=False)
-    )
-    order.status = "cancelled"
-    order.cancelled_at = datetime.now(UTC)
+    if order.status == "pending_shipment":
+        _restock(db, order)
+    if cancelled:
+        order.status = "cancelled"
+        order.cancelled_at = datetime.now(UTC)
+    else:
+        order.status = "refunded"
+        order.refunded_at = datetime.now(UTC)
     db.commit()
     db.refresh(order)
     db.refresh(order.product)
+    return order
+
+
+def confirm_receipt(db: Session, user: User, order_id: int) -> Order:
+    """用户确认收货：已发货订单转为已完成."""
+    order = lock_order(db, order_id)
+    if order.user_id != user.id:
+        raise not_found(ORDER_NOT_FOUND)
+    check_clear(db, order)
+    if order.status != "shipped":
+        raise bad_request("只有已发货的订单可以确认收货")
+    order.status = "completed"
+    order.completed_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(order)
     return order

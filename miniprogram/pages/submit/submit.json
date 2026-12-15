@@ -1,1 +1,5 @@
-{ "navigationBarTitleText": "报名投稿", "usingComponents": {} }
+{
+  "navigationBarTitleText": "报名投稿",
+  "navigationStyle": "custom",
+  "usingComponents": {}
+}

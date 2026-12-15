@@ -1,0 +1,266 @@
+"""End-to-end tests for v2 upgrades:
+- OPC commission model (all 7 invariants, PDF §9 numeric assertions, attribution, refund reversal, monthly tiers)
+- Standing regular events & 'platform_find' submissions
+- Service V3 (academy / diet / retreat, excluding live)
+- Invite poster API & QR PNG generation
+- Order confirm receipt
+"""
+
+from decimal import Decimal
+
+from app.models import CommissionLedger, Event, Order, Product, Promoter, ServiceItem, User
+from app.services.opc import calc_commission, resolve_tier, settle_monthly_tiers
+from tests.conftest import ADMIN, login
+
+
+def test_opc_tier_boundaries():
+    assert resolve_tier(0) == 1
+    assert resolve_tier(Decimal("49999.99")) == 1
+    assert resolve_tier(50000) == 2
+    assert resolve_tier(Decimal("149999.99")) == 2
+    assert resolve_tier(150000) == 3
+    assert resolve_tier(300000) == 4
+    assert resolve_tier(500000) == 5
+    assert resolve_tier(1200000) == 5
+
+
+def test_opc_pdf_section9_and_invariants():
+    # Exact PDF §9 table for N = 1000
+    expected = [
+        ("MANAGER", 1, Decimal("400.00"), Decimal("50.00"), Decimal("300.00"), Decimal("250.00")),
+        ("MANAGER", 2, Decimal("400.00"), Decimal("50.00"), Decimal("350.00"), Decimal("200.00")),
+        ("MANAGER", 3, Decimal("400.00"), Decimal("50.00"), Decimal("400.00"), Decimal("150.00")),
+        ("MANAGER", 4, Decimal("400.00"), Decimal("50.00"), Decimal("450.00"), Decimal("100.00")),
+        ("MANAGER", 5, Decimal("400.00"), Decimal("50.00"), Decimal("470.00"), Decimal("80.00")),
+        ("CHANNEL_SELF", None, Decimal("400.00"), Decimal("50.00"), Decimal("0.00"), Decimal("550.00")),
+    ]
+    for src, tier, plat, risk, mgr, ch in expected:
+        bd = calc_commission(Decimal("1000"), src, tier)
+        assert (bd.platform_amt, bd.risk_amt, bd.manager_amt, bd.channel_amt) == (plat, risk, mgr, ch)
+        assert bd.platform_amt + bd.risk_amt + bd.pool_amt == Decimal("1000.00")
+        assert bd.manager_amt + bd.channel_amt == bd.pool_amt
+
+    # Rounding edge cases: zero drift guaranteed
+    for val in (Decimal("0.01"), Decimal("0.03"), Decimal("33.33"), Decimal("99.99"), Decimal("1234.57")):
+        for tier in (1, 2, 3, 4, 5):
+            bd = calc_commission(val, "MANAGER", tier)
+            assert bd.platform_amt + bd.risk_amt + bd.pool_amt == val
+            assert bd.manager_amt + bd.channel_amt == bd.pool_amt
+            assert bd.manager_amt >= 0 and bd.channel_amt >= 0
+
+    # Non-positive N -> all zeros
+    z = calc_commission(Decimal("0"), "MANAGER", 1)
+    assert z.platform_amt == z.risk_amt == z.manager_amt == z.channel_amt == Decimal("0.00")
+
+
+def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
+    # 1. Admin creates channel center & OPC manager linked to a user
+    mgr_headers = login(client, "opc_mgr_u")
+    mgr_user = client.get("/api/v1/me", headers=mgr_headers).json()
+    ch = client.post("/api/v1/admin/opc/promoters", headers=ADMIN, json={
+        "name": "杭州渠道中心", "type": "CHANNEL_CENTER", "invite_code": "CHTEST01"
+    }).json()
+    mgr = client.post("/api/v1/admin/opc/promoters", headers=ADMIN, json={
+        "name": "王主理人", "type": "OPC_MANAGER", "user_id": mgr_user["id"],
+        "channel_center_id": ch["id"], "invite_code": "OPCTEST01"
+    }).json()
+
+    # 2. Cash product with cost & shipping so net profit = 100.00 yuan (10000 cents)
+    prod = Product(
+        name="OPC测试礼盒", category="节气礼盒", kind="goods", price=0,
+        cash_price=20000, max_deduct_cash=4000, storefront=True, stock=10,
+        cost_cents=9000, shipping_cost_cents=1000, active=True,
+    )
+    db.add(prod)
+    db.commit()
+    db.refresh(prod)
+
+    # 3. Consumer signs up via manager's invite_code -> locks 12-month attribution
+    r_login = client.post("/api/v1/auth/login", json={"dev_openid": "opc_buyer_1", "invite_code": "OPCTEST01"})
+    assert r_login.status_code == 200
+    buyer_headers = {"Authorization": f"Bearer {r_login.json()['token']}"}
+
+    # Place cash order & pay (mock pay immediately succeeds via sync)
+    ord_resp = client.post("/api/v1/orders", headers=buyer_headers, json={
+        "product_id": prod.id, "quantity": 1, "use_flowers": False,
+        "address": {"name": "张阿姨", "phone": "13800001111", "detail": "文三路1号"}
+    })
+    assert ord_resp.status_code == 200
+    order_id = ord_resp.json()["id"]
+    assert client.post(f"/api/v1/orders/{order_id}/pay", headers=buyer_headers).status_code == 200
+    assert client.post(f"/api/v1/pay/mock/{order_id}/succeed", headers=buyer_headers).json()["status"] == "pending_shipment"
+
+    # Verify ledger: N = 100.00, tier 1 => platform 40, risk 5, manager 30, channel 25
+    ledgers = client.get("/api/v1/admin/opc/ledgers", headers=ADMIN).json()["items"]
+    assert len(ledgers) == 1
+    led = ledgers[0]
+    assert led["order_id"] == order_id
+    assert led["source_type"] == "MANAGER"
+    assert led["tier_snapshot"] == 1
+    assert led["net_profit"] == "100.00"
+    assert led["platform_amt"] == "40.00"
+    assert led["risk_amt"] == "5.00"
+    assert led["manager_amt"] == "30.00"
+    assert led["channel_amt"] == "25.00"
+    assert led["status"] == "settled"
+
+    # Verify manager's mini-program OPC dashboard
+    dash = client.get("/api/v1/me/opc", headers=mgr_headers).json()
+    assert dash["is_manager"] is True
+    assert dash["manager"]["settled_commission"] == "30.00"
+    assert dash["manager"]["attributed_users"] == 1
+
+    # 4. Refund order -> commission ledger reversed
+    ref = client.post(f"/api/v1/admin/orders/{order_id}/refund", headers=ADMIN)
+    assert ref.status_code == 200
+    led_after = db.query(CommissionLedger).filter_by(order_id=order_id).one()
+    assert led_after.status == "reversed"
+    assert led_after.reversed_at is not None
+
+    # 5. Unattributed buyer -> CHANNEL_SELF with "平台待分配"
+    u2_headers = login(client, "opc_buyer_unattr")
+    o2 = client.post("/api/v1/orders", headers=u2_headers, json={
+        "product_id": prod.id, "quantity": 1, "use_flowers": False,
+        "address": {"name": "李伯伯", "phone": "13900002222", "detail": "西湖路2号"}
+    }).json()["id"]
+    client.post(f"/api/v1/orders/{o2}/pay", headers=u2_headers)
+    client.post(f"/api/v1/pay/mock/{o2}/succeed", headers=u2_headers)
+    led2 = db.query(CommissionLedger).filter_by(order_id=o2).one()
+    assert led2.source_type == "CHANNEL_SELF"
+    assert led2.manager_amt == Decimal("0.00")
+    assert led2.channel_amt == Decimal("55.00")
+    assert led2.channel_account_label == "平台待分配"
+
+    # 6. Monthly tier settlement endpoint works cleanly
+    st = client.post("/api/v1/admin/opc/settle-monthly-tiers", headers=ADMIN, json={"stat_month": "2026-12"})
+    assert st.status_code == 200
+    assert st.json()["count"] >= 1
+
+
+def test_regular_event_and_platform_find_submission(client, db):
+    reg = Event(
+        title="大秧歌扭起来", season_id=None, is_regular=True, geo="全国",
+        status_text="报名进行中", topic_tag="#龄花里大秧歌扭起来",
+    )
+    db.add(reg)
+    db.commit()
+    db.refresh(reg)
+
+    cal = client.get("/api/v1/seasons").json()
+    assert any(e["id"] == reg.id and e["is_regular"] for e in cal["regular_events"])
+
+    headers = login(client, "platform_find_user")
+    # Submit via platform_find without video_url
+    res = client.post("/api/v1/submissions", headers=headers, json={
+        "event_id": reg.id,
+        "title": "我们村的大秧歌",
+        "submit_mode": "platform_find",
+        "finder_nickname": "东北张大爷",
+    })
+    assert res.status_code == 200
+    sub = res.json()
+    assert sub["submit_mode"] == "platform_find"
+    assert sub["finder_nickname"] == "东北张大爷"
+    assert sub["video_url"] == ""
+
+    # Admin attaches video_url + feed_token and approves
+    rev = client.post(f"/api/v1/admin/submissions/{sub['id']}/review", headers=ADMIN, json={
+        "action": "approve",
+        "video_url": "https://channels.weixin.qq.com/video/regularYangge001",
+        "feed_token": "tok_yangge_001",
+    })
+    assert rev.status_code == 200
+    assert rev.json()["status"] == "approved"
+
+    # Another user can view & like the regular event's approved work
+    h2 = login(client, "liker_regular")
+    detail = client.get(f"/api/v1/submissions/{sub['id']}", headers=h2).json()
+    assert detail["event_available"] is True and detail["voting_enabled"] is True
+    like = client.post(f"/api/v1/submissions/{sub['id']}/like", headers=h2)
+    assert like.status_code == 200 and like.json()["like_count"] == 1
+
+
+def test_invite_code_image_uses_member_scene_and_refreshes_expired_token(client, monkeypatch):
+    import json
+    import httpx
+    from app.routers import me
+    from app.wechat import MiniApi
+
+    user = login(client, "inviter_test")
+    requests = []
+    def respond(request):
+        data = json.loads(request.content)
+        requests.append(data)
+        if "grant_type" in data:
+            return httpx.Response(200, json={"access_token": "stub", "expires_in": 7200})
+        if len(requests) == 2:
+            return httpx.Response(200, json={"errcode": 42001})
+        return httpx.Response(200, content=b"\xff\xd8\xffmock")
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        api = MiniApi("test", "test", http=http)
+        monkeypatch.setattr(me, "_invite_ready", lambda: True)
+        monkeypatch.setattr(me, "mini_api", lambda: api)
+        poster = client.get("/api/v1/me/invite-poster", headers=user).json()
+        assert client.get("/api/v1/me/invite-qr.png?code=unknown").status_code == 404
+        path = "/api/v1/me/invite-qr.png?code=" + poster["invite_code"]
+        assert poster["qr_url"].endswith(path)
+        assert client.get(path).headers["content-type"] == "image/jpeg"
+        assert client.get(path).is_success and len(requests) == 4
+        assert requests[2]["force_refresh"]
+        assert requests[3]["scene"] == "i=" + poster["invite_code"]
+        assert requests[3]["page"] == "pages/home/home"
+
+
+def test_gallery_and_poster_publication(client):
+    for key, count in (("showcase", 6), ("posters", 3)):
+        url = "/api/v1/admin/content/" + key
+        payload = client.get(url, headers=ADMIN).json()
+        assert len(payload["content"]["items"]) == count
+        payload["content"]["items"][0].update(cover="https://assets.test/chosen.jpg",title="已更新")
+        assert client.put(url, headers=ADMIN, json=payload).is_success
+    assert client.get("/api/v1/content/showcase").json()["content"]["items"][0]["coverUrl"].endswith("chosen.jpg")
+    poster = client.get("/api/v1/me/invite-poster", headers=login(client,"styled")).json()
+    assert poster["styles"][0]["custom_cover"].endswith("chosen.jpg")
+    assert poster["styles"][0]["title"] == "已更新"
+
+
+def test_service_v3_and_invite_poster_and_confirm_receipt(client, db):
+    # Service V3 returns 3 modules and omits live
+    db.add_all([
+        ServiceItem(kind="academy", title="于教授讲药膳食养", content={"instructor": "于教授", "duration": "12:36"}, active=True),
+        ServiceItem(kind="diet", title="山药枸杞排骨汤", content={"duration": "06:15"}, active=True),
+        ServiceItem(kind="retreat", title="山林温泉康养基地", content={"location": "浙江"}, active=True),
+        ServiceItem(kind="live", title="旧直播", content={"state": "live"}, active=True),
+    ])
+    db.commit()
+    v3 = client.get("/api/v1/services/v3").json()
+    assert len(v3["academy"]) == 1 and len(v3["diet"]) == 1 and len(v3["retreat"]) == 1
+    assert "live" not in v3
+
+    # Mock login must not generate a simulated scan code.
+    headers = login(client, "poster_user")
+    u = client.get("/api/v1/me", headers=headers).json()
+    p = client.get("/api/v1/me/invite-poster", headers=headers)
+    assert p.status_code == 200
+    body = p.json()
+    assert body["invite_code"] and len(body["styles"]) == 3
+    qr = client.get(f"/api/v1/me/invite-qr.png?code={body['invite_code']}")
+    assert not body["qr_url"] and qr.status_code == 503
+
+    # Confirm receipt on shipped order
+    prod = db.query(Product).filter_by(cash_price=0, kind="goods", active=True).first()
+    u_row = db.get(User, u["id"])
+    u_row.flower_balance = 5000
+    db.commit()
+    o = client.post("/api/v1/orders", headers=headers, json={
+        "product_id": prod.id, "quantity": 1,
+        "address": {"name": "王阿姨", "phone": "13800000000", "detail": "西湖区1号"}
+    }).json()
+    order_row = db.get(Order, o["id"])
+    order_row.status = "shipped"
+    db.commit()
+    conf = client.post(f"/api/v1/orders/{o['id']}/confirm", headers=headers)
+    assert conf.status_code == 200
+    assert conf.json()["status"] == "completed"
+    assert conf.json()["completed_at"] is not None

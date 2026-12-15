@@ -34,6 +34,7 @@ Page({
   },
 
   onLoad(query) {
+    require('../../utils/content').content('guide').then(cfg => { this.shareDefault = cfg.share_default }).catch(() => {})
     let env = 'develop'
     try {
       env = wx.getAccountInfoSync().miniProgram.envVersion || 'develop'
@@ -73,6 +74,7 @@ Page({
 
   // 小程序里打不开视频号网页链接，只能复制后到微信聊天里点开；分步说清楚
   copyLink() {
+    if (!this.data.work.video_url) return ui.toast("暂未提供视频链接")
     wx.setClipboardData({
       data: this.data.work.video_url,
       success: () => {
@@ -142,6 +144,8 @@ Page({
     if (work.status !== 'approved') {
       return { title: '龄花里｜用一条视频参加身边的比赛', path: share.withFrom('/pages/home/home') }
     }
-    return { title: `${work.title || '龄花里作品'}｜来给我点个赞吧`, path: share.withFrom(`/pages/work/work?id=${this.data.id}`) }
+    const template = work.share_template || this.shareDefault || '{作品}｜来看看我的参赛作品'
+    const title = template.replace(/\{(作品|赛事)\}/g, (_, key) => key === '作品' ? work.title || '龄花里作品' : work.event_title || '龄花里赛事')
+    return { title, path: share.withFrom(`/pages/work/work?id=${this.data.id}`) }
   }
 })

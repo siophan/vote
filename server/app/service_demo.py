@@ -50,4 +50,9 @@ if __name__ == "__main__":
     with SessionLocal() as db:
         if db.get_bind().url.host not in {"localhost", "127.0.0.1", "::1"}:
             raise SystemExit("Development fixtures require a local database")
-        seed_service_demo(db)
+        # Local fixtures only. Never bring the retired catalogue back into a current database.
+        from app.upgrade_v2_data import SERVICE_V3_ITEMS
+        for key, kind, title, order, content in SERVICE_V3_ITEMS:
+            if not db.scalar(select(ServiceItem.id).where(ServiceItem.demo_key == key)):
+                db.add(ServiceItem(demo_key=key, kind=kind, title=title, sort_order=order, content=content))
+        db.commit()

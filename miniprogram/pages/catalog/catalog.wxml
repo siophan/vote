@@ -1,16 +1,15 @@
 <view class="page-wrap plain">
   <view class="section-head page-head">
     <view>
-      <view class="section-title">{{zoneName ? zoneName + "专区" : (periodId ? periodTitle : "赛事中心")}}</view>
-      <view wx:if="{{zoneName}}" class="section-note">全年开放 · 随时参赛</view>
-      <view wx:elif="{{!periodId && !loading && !error}}" class="section-note">共 {{seasons.length}} 个赛期</view>
+      <view class="section-title">{{periodId ? periodTitle : "赛事中心"}}</view>
+      <view wx:if="{{!periodId && !loading && !error}}" class="section-note">共 {{seasons.length}} 个赛期</view>
     </view>
     <button class="btn btn-outline btn-small" hover-class="btn-hover" disabled="{{!canSubmit}}" bindtap="goSubmit">我要投稿</button>
   </view>
 
   <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
   <view wx:elif="{{loading && !seasons.length}}" class="empty">正在加载赛期…</view>
-  <block wx:elif="{{!periodId && !zoneName}}">
+  <block wx:elif="{{!periodId}}">
     <view id="periods" class="section-head sub-head"><view class="section-title">赛期分类</view></view>
     <view class="grid-2">
       <view class="category-card" wx:for="{{seasons}}" wx:key="id" data-id="{{item.id}}" bindtap="openPeriod" aria-role="button">
@@ -35,12 +34,12 @@
           <text class="text-link">查看赛事 ›</text>
         </view>
       </navigator>
-      <view wx:if="{{!events.length}}" class="empty">{{zoneName ? "专区暂无赛事" : "本期暂无参赛子分类"}}</view>
+      <view wx:if="{{!events.length}}" class="empty">本期暂无参赛子分类</view>
       <button wx:if="{{hasMore}}" class="btn btn-outline btn-small guide-more" bindtap="loadMore">查看更多</button>
     </view>
   </block>
 
-  <view wx:if="{{!periodId && !zoneName}}" class="section">
+  <view wx:if="{{!periodId && showcase.length}}" class="section">
     <view class="section-head">
       <view>
         <view class="section-title">视频号精选入口</view>

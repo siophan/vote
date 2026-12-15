@@ -9,6 +9,40 @@ from tests.conftest import ADMIN, approve, login, submit
 API = "/api/v1"
 
 
+def test_v3_metadata_survives_old_editor_and_can_be_cleared(client):
+    url = API + "/admin/services"
+    fields = dict(video_url="https://video.example.org/course.mp4", duration="12:34",
+                  instructor="王老师", instructor_badge="王", featured=True)
+    data = dict(kind="academy", title="测试学堂", content=fields)
+    key = client.post(url, json=data, headers=ADMIN).json()["id"]
+    data["content"] = {"summary": "仅修改简介"}
+    assert client.put(f"{url}/{key}", json=data, headers=ADMIN).is_success
+    row = client.get(f"{API}/services/{key}").json()
+    assert all(row[k] == v for k, v in fields.items())
+    data["content"].update(video_url="", featured=False)
+    assert client.put(f"{url}/{key}", json=data, headers=ADMIN).is_success
+    row = client.get(f"{API}/services/{key}").json()
+    assert not row["video_url"] and not row["featured"]
+
+
+def test_retreat_capacity_and_cancellation(client):
+    user, other = login(client), login(client, "retreat_guest")
+    data = dict(kind="retreat", title="测试基地", content={"location": "杭州", "capacity": 3})
+    url = API + "/admin/services"
+    key = client.post(url, json=data, headers=ADMIN).json()["id"]
+    detail = f"{API}/services/{key}"
+    book = detail + "/booking"
+    assert client.put(book, headers=user, json={"party_size": 2}).is_success
+    assert client.get(detail).json()["remaining"] == 1
+    assert client.put(book, headers=other, json={"party_size": 2}).status_code == 400
+    data["content"]["capacity"] = 1
+    assert client.put(f"{url}/{key}", json=data, headers=ADMIN).status_code == 400
+    assert client.put(book, headers=user, json={"party_size": 3}).is_success
+    assert client.get(detail).json()["remaining"] == 0
+    assert client.delete(book, headers=user).is_success
+    assert client.get(detail).json()["remaining"] == 3
+
+
 def test_catalogue_and_private_bookings(client, db):
     seed_service_demo(db)
     seed_service_demo(db)
@@ -60,3 +94,42 @@ def test_service_recipes_and_live_configuration(client, db):
     db.get(Submission, work["id"]).author.frozen = True
     db.commit()
     assert client.get(f"{API}/services/{rid}").status_code == 404
+
+
+def test_service_menu_permissions_and_retreat_roster(client):
+    user = login(client)
+    path = API + "/admin/services"
+    def staff(role):
+        credentials = dict(username="desk-"+role, password="service-test-123")
+        res = client.post(API+"/admin/accounts", headers=ADMIN, json=dict(**credentials, role=role)).json()
+        token = client.post(API+"/admin/auth/login", json=credentials).json()["token"]
+        return res["tabs"], {"Authorization": "Bearer "+token}
+
+    tabs, operator = staff("service")
+    assert tabs == ["services", "diet", "retreat", "bookings"]
+    tabs, editor = staff("editor")
+    assert "content" in tabs and not set(tabs).intersection({"services","diet","retreat","bookings"})
+    assert client.get(path+"/retreat-bookings", headers=editor).status_code == 403
+    assert client.get(API+"/admin/content/brand", headers=operator).status_code == 403
+    for kind in ("academy", "diet", "retreat"):
+        item = {"kind":kind, "title":kind, "content":{"capacity":5} if kind=="retreat" else {}}
+        key = client.post(path, json=item, headers=operator).json()["id"]
+        assert [r["id"] for r in client.get(path+"?kind="+kind, headers=operator).json()] == [key]
+        toggle = f"{path}/{key}/publication"
+        assert client.patch(toggle, json={"active":False}, headers=operator).is_success
+        assert not client.get(API+"/services/v3").json()[kind]
+        assert client.patch(toggle, json={"active":True}, headers=operator).is_success
+        assert client.get(API+"/services/v3").json()[kind][0]["id"] == key
+    detail = f"{API}/services/{key}"
+    assert client.put(detail+"/booking", headers=user, json={"party_size":3}).is_success
+    assert client.get(path+"?kind=retreat", headers=operator).json()[0]["booked"] == 3
+    row, = client.get(path+"/retreat-bookings", headers=operator).json()
+    assert row["party_size"] == 3 and row["item_id"] == key
+    url = f"{path}/{key}/bookings/{row['user_id']}"
+    assert client.delete(url, headers=editor).status_code == 403
+    assert client.delete(url, headers=operator).is_success
+    assert client.get(detail).json()["remaining"] == 5
+    assert client.delete(url, headers=operator).status_code == 404
+    assert not client.get(path+"/retreat-bookings", headers=operator).json()
+    assert client.post(path, headers=operator, json={"kind":"diet","title":"演示",
+        "content":{"video_url":"http://video.example.org/sample.mp4"}}).status_code == 400

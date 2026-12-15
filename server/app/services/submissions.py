@@ -15,6 +15,7 @@ from app.rules import (
 )
 from app.schemas import FeedPatch, ReviewIn, SubmissionIn
 from app.services.seasons import entry_groups
+from app.services.work_control import decision, record, withdraw_prize
 from app.services.events import enroll, get_event_or_404
 from app.services.review_rewards import on_approved, on_unapproved
 
@@ -23,10 +24,12 @@ FEED_INFO_REQUIRED = "请填写视频 token"
 FEED_FIELDS = ("finder_user_name", "feed_id", "feed_token", "cover_url")
 
 
-def ensure_video_unused(db: Session, video_url: str, user_id: int, exclude_id: int | None = None) -> None:
+def ensure_video_unused(db: Session, video_url: str | None, user_id: int, exclude_id: int | None = None) -> None:
     """A video may back only one live (pending/approved) submission, across all
     users: resubmitting it would earn the upload reward again, and someone else's
     video is not yours to enter. A rejected submission frees the link."""
+    if not video_url:
+        return
     stmt = select(Submission.user_id).where(Submission.video_url == video_url, Submission.status != "rejected")
     if exclude_id is not None:
         stmt = stmt.where(Submission.id != exclude_id)
@@ -92,10 +95,24 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
     title = data.title.strip()
     if not title:
         raise bad_request("请填写作品标题")
-    video_url = normalize_video_url(data.video_url)
-    if video_url is None:
-        raise bad_request(VIDEO_LINK_ERROR)
-    ensure_video_unused(db, video_url, user.id)
+    submit_mode = data.submit_mode or "link"
+    finder_nickname = (data.finder_nickname or "").strip() or None
+    video_url: str | None = None
+    if submit_mode == "platform_find":
+        if not finder_nickname:
+            raise bad_request("请填写您的视频号昵称，方便平台帮您找到作品")
+        if data.video_url and data.video_url.strip():
+            video_url = normalize_video_url(data.video_url)
+            if video_url is None:
+                raise bad_request(VIDEO_LINK_ERROR)
+            ensure_video_unused(db, video_url, user.id)
+    else:
+        if not data.video_url:
+            raise bad_request(VIDEO_LINK_ERROR)
+        video_url = normalize_video_url(data.video_url)
+        if video_url is None:
+            raise bad_request(VIDEO_LINK_ERROR)
+        ensure_video_unused(db, video_url, user.id)
     group = data.entry_group or entry_groups(event)[0]
     if group not in entry_groups(event):
         raise bad_request("请选择该赛事的参赛组别")
@@ -105,6 +122,8 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
         event_id=event.id,
         title=title,
         description=(data.description or "").strip(),
+        submit_mode=submit_mode,
+        finder_nickname=finder_nickname,
         video_url=video_url,
         entry_group=group,
         status="pending",
@@ -134,11 +153,23 @@ def lock_submission(db: Session, submission_id: int) -> Submission:
     return sub
 
 
-def review_submission(db: Session, submission_id: int, data: ReviewIn) -> Submission:
+def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) -> Submission:
     sub = lock_submission(db, submission_id)
+    control = decision(db, sub, data.revision)
+    if control.recycled:
+        raise bad_request("请先从回收站恢复作品")
+    if data.revision is not None and data.action == "reject" and not (data.reason or "").strip():
+        raise bad_request("请填写驳回原因")
+    if data.video_url is not None and data.video_url.strip():
+        norm = normalize_video_url(data.video_url)
+        if norm is None:
+            raise bad_request(VIDEO_LINK_ERROR)
+        ensure_video_unused(db, norm, sub.user_id, exclude_id=sub.id)
+        sub.video_url = norm
     _apply_feed_fields(sub, data.model_dump(include=set(FEED_FIELDS)))
     sub.reviewed_at = datetime.now(UTC)
     was_approved = sub.status == "approved"
+    note = ""
     if data.action == "approve":
         if sub.status == "rejected":  # re-approving would re-occupy the link
             ensure_video_unused(db, sub.video_url, sub.user_id, exclude_id=sub.id)
@@ -147,19 +178,45 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn) -> Submis
         sub.status = "approved"
         sub.reject_reason = None
         on_approved(db, sub)
+        from app.services.opc import touch_attribution
+        touch_attribution(db, sub.user_id)
     else:
         sub.status = "rejected"
         sub.reject_reason = (data.reason or "").strip() or "未通过审核"
         if was_approved:
             on_unapproved(db, sub)
+            control.homepage = control.popular = False
+            note = withdraw_prize(db, sub.id)
+        note = sub.reject_reason + note
+    record(control, actor, "审核通过" if data.action == "approve" else ("撤回审核" if was_approved else "驳回"), note)
     db.commit()
     db.refresh(sub)
     return sub
 
 
-def update_feed_info(db: Session, submission_id: int, data: FeedPatch) -> Submission:
+def update_feed_info(db: Session, submission_id: int, data: FeedPatch, actor) -> Submission:
     """Fix the 视频号 info of a submission without changing its status."""
     sub = lock_submission(db, submission_id)
+    if data.video_url is not None and data.video_url.strip():
+        norm = normalize_video_url(data.video_url)
+        if norm is None:
+            raise bad_request(VIDEO_LINK_ERROR)
+        ensure_video_unused(db, norm, sub.user_id, exclude_id=sub.id)
+        sub.video_url = norm
+    control = decision(db, sub, data.revision)
+    if control.recycled:
+        raise bad_request("请先从回收站恢复作品")
+    if data.title is not None:
+        if not data.title.strip():
+            raise bad_request("标题不能为空")
+        sub.title = data.title.strip()
+    if data.description is not None:
+        sub.description = data.description.strip()
+    if data.entry_group is not None and data.entry_group != sub.entry_group:
+        if data.entry_group not in entry_groups(sub.event):
+            raise bad_request("请选择本赛事的参赛组别")
+        sub.entry_group = data.entry_group
+    record(control, actor, "编辑作品")
     _apply_feed_fields(sub, data.model_dump(exclude_unset=True))
     if sub.status == "approved":
         ensure_feed_info(sub)

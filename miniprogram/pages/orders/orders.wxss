@@ -9,3 +9,6 @@
 .go { margin-top: 28rpx; }
 .left { color: var(--orange); font-weight: 800; }
 .actions .pay { margin-left: 16rpx; }
+.ord-tabs { display: flex; gap: 12rpx; margin-bottom: 20rpx; overflow-x: auto; }
+.ot { flex: 1; text-align: center; padding: 14rpx 8rpx; background: #fff; border: 2rpx solid #ECE3D6; border-radius: 999rpx; font-size: 24rpx; font-weight: 800; color: #7A6B5B; white-space: nowrap; }
+.ot.on { background: #E8632C; border-color: #E8632C; color: #fff; }

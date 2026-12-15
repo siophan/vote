@@ -59,6 +59,7 @@
     const headers = multipart ? {} : { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(url, { method, headers, body: multipart ? body : JSON.stringify(body) });
+    if (res.ok && res.headers.get("content-type")?.includes("spreadsheetml")) return res.blob();
     const data = await res.json().catch(() => null);
     if (res.status === 401 && !path.startsWith("/admin/auth/")) {
       const msg = (data && data.detail) || "登录已失效，请重新登录";
@@ -176,7 +177,11 @@
   $("#change-password").addEventListener("click", changeOwnPassword);
 
   const ops = operationViews({main,api,esc,busy,toast,beijingLocal,beijingIso, canEditProducts:()=>me?.tabs.includes('products')});
-  const TABS = { overview: renderOverview, submissions: renderSubmissions, orders: renderOrders, products: renderProducts, services: renderServices, support: renderSupport, events: ops.programme, content: ()=>homeEditor({main,api,busy,toast}), help: ()=>contentEditor({main,api,busy,toast},['faq','user','privacy']), audit: ops.audit, rankings: ops.rankings, selections: ops.selections, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
+  const renderOpc = opcPanel({main,api,esc,busy,toast});
+  const desk = createWorkDesk({main,api,esc,busy,toast,copy,pager,fmtTime,safeUrl,showLikes,refreshCounts,
+    reasons:REJECT_REASONS, allowed:key=>me.tabs.includes(key), pageSize:PAGE_SIZE});
+  const services = serviceEditor({main, api, esc, busy, toast, beijingIso, beijingLocal});
+  const TABS = { overview: renderOverview, submissions: ()=>desk("review"), works: ()=>desk("works"), awards: ()=>desk("awards"), eventstats: ()=>desk("stats"), orders: renderOrders, products: renderProducts, opc: renderOpc, services: ()=>services("academy"), diet: ()=>services("diet"), retreat: ()=>services("retreat"), bookings: ()=>services("bookings"), support: renderSupport, events: ops.programme, content: ()=>homeEditor({main,api,busy,toast}), help: ()=>contentEditor({main,api,busy,toast},['faq','user','privacy']), audit: ops.audit, rankings: ()=>desk("ranking"), selections: ops.selections, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
 
   const nav = $("#nav");
   const navToggle = $("#nav-toggle");
@@ -199,7 +204,8 @@
   });
 
   function route() {
-    const requested = location.hash.slice(1);
+    const policy = location.hash === "#opc-policy";
+    const requested = policy ? "opc" : location.hash.slice(1);
     const tab = me.tabs.includes(requested) && Object.hasOwn(TABS,requested) ? requested : me.tabs[0];
     nav.querySelectorAll("a[data-tab]").forEach(link => {
       link.hidden = !me.tabs.includes(link.dataset.tab);
@@ -218,7 +224,11 @@
     const dlg = $("#dialog");
     if (dlg.open) dlg.close();
     main.innerHTML = "";
-    busy(null,null,()=>TABS[tab]());
+    if (policy && tab === "opc") {
+      busy(null,null,()=>opcPolicy({main,api,esc,busy,toast,back:()=>{location.hash="opc";}}));
+    } else {
+      busy(null,null,()=>TABS[tab]());
+    }
     refreshCounts();
   }
 
@@ -262,7 +272,8 @@
       if (!s) return;
       box.innerHTML = [
         ["pending_submissions", "待审核投稿", "submissions", s.pending_submissions > 0],
-        ["pending_shipments", "待发货订单", "orders", s.pending_shipments > 0],
+        ["pending_shipments", "待发货订单", "orders", s.pending_shipments > 0, "pending_shipment"],
+        ...(s.pending_after_sales ? [["pending_after_sales", "待处理售后", "orders", true, "after_sale"]] : []),
         ["users_today", "今日新用户", "users", false],
         ["flowers_today", "今日发放小红花", "", false],
         ["likes_today", "今日点赞", "", false],
@@ -280,170 +291,13 @@
     load();
   }
 
-  // ---------- submissions ----------
-
-  const subState = { status: "pending", q: "", page: 1 };
-
-  function renderSubmissions() {
-    main.innerHTML = `<div class="page-head"><div><h1>投稿审核</h1>
-      <p class="hint">通过前必须填「视频 token」，作品页用它直接播放视频。</p></div></div>
-      <div class="toolbar" id="sub-bar"></div><div class="list" id="sub-list"></div><div id="sub-pager"></div>`;
-    const bar = $("#sub-bar");
-    bar.append(seg([["pending", "待审核"], ["approved", "已通过"], ["rejected", "已驳回"], ["all", "全部"]], subState.status, (v) => {
-      subState.status = v; subState.page = 1; renderSubmissions();
-    }));
-    const form = document.createElement("form");
-    form.className = "toolbar";
-    form.style.margin = "0";
-    form.innerHTML = `<input type="search" name="q" placeholder="搜索标题或作者昵称" value="${esc(subState.q)}"><button class="btn small">搜索</button>`;
-    form.addEventListener("submit", (e) => { e.preventDefault(); subState.q = form.q.value.trim(); subState.page = 1; loadSubmissions(); });
-    bar.append(form);
-    loadSubmissions();
-  }
-
-  async function loadSubmissions() {
-    const list = $("#sub-list");
-    const pagerEl = $("#sub-pager");
-    if (!list) return;
-    list.innerHTML = `<p class="empty">加载中…</p>`;
-    const data = await busy(null, null, () => api("/admin/submissions", {
-      params: { status: subState.status, q: subState.q, page: subState.page, page_size: PAGE_SIZE },
-    }));
-    if (!live(list)) return;
-    if (!data) { list.innerHTML = `<p class="empty">加载失败</p>`; return; }
-    if (!data.items.length && subState.page > 1) { subState.page -= 1; loadSubmissions(); return; }
-    list.innerHTML = data.items.length ? "" : `<p class="empty">${subState.status === "pending" ? "没有待审核的投稿 🎉" : "没有记录"}</p>`;
-    data.items.forEach((s) => list.append(submissionCard(s)));
-    pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(subState.page, data.total, (p) => { subState.page = p; loadSubmissions(); }) : "");
-  }
-
-  const STATUS_TEXT = { pending: "待审核", approved: "已通过", rejected: "已驳回" };
-
-  function feedSummary(s) {
-    const parts = [];
-    if (s.feed_token) parts.push(`视频 token：<b>${esc(s.feed_token)}</b>`);
-    return parts.length ? parts.join("<br>") : "尚未填写视频号信息";
-  }
-
-  function feedFields(s) {
-    return `<label>作品独立封面<input name="cover_url" maxlength="500" value="${esc(s.cover_url || "")}" placeholder="图片链接或素材文件名"></label><label>视频 token <span class="hint">（必填，作品页内播放）</span>
-        <input name="feed_token" value="${esc(s.feed_token || "")}" placeholder="手机打开该视频 →「在小程序中引用该视频」复制，带不带 token/ 前缀都行"></label>
-`;
-  }
-
-  /** Client-side mirror of the server rule, so operators get told before the round trip. */
-  function readFeed(form) {
-    const v = (n) => form.elements[n].value.trim();
-    const body = { feed_token: v("feed_token"), cover_url: v("cover_url") };
-    return { body, ok: !!body.feed_token, missing: "feed_token" };
-  }
-
-  function submissionCard(s) {
-    const card = document.createElement("article");
-    card.className = "card";
-    const link = safeUrl(s.video_url);
-    card.innerHTML = `<div class="card-head"><div>
-        <h2>#${s.id} ${esc(s.title)}</h2>
-        <div class="meta"><span>赛事：${esc(s.event_title)}</span><span>作者：${esc(s.author.nickname)}（ID ${s.author.id}${s.author.city ? " · " + esc(s.author.city) : ""}）</span>
-          <span>投稿于 ${fmtTime(s.created_at)}</span>${s.status === "approved" ? `<span>有效点赞 ${s.like_count}</span>` : ""}</div>
-      </div><span class="badge ${s.status}">${STATUS_TEXT[s.status] || s.status}</span></div>
-      ${s.description ? `<p class="desc">${esc(s.description)}</p>` : ""}
-      <div class="link-row">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(s.video_url)}</a>` : `<span>${esc(s.video_url)}</span>`}
-        <button class="btn small" type="button" data-copy>复制链接</button></div>
-      ${s.status === "approved" ? `<div class="actions" style="margin-top:8px"><button class="btn small" type="button" data-likes>查看点赞明细</button></div>` : ""}
-      ${s.status === "rejected" ? `<p class="feed-info">驳回原因：<b>${esc(s.reject_reason || "")}</b></p>` : ""}
-      ${s.status !== "pending" ? `<p class="feed-info">${feedSummary(s)}</p>` : ""}
-      <div class="review-slot"></div>`;
-    card.querySelector("[data-copy]").addEventListener("click", () => copy(s.video_url));
-    card.querySelector("[data-likes]")?.addEventListener("click", () => showLikes(s, loadSubmissions));
-    const slot = card.querySelector(".review-slot");
-
-    if (s.status === "pending") {
-      slot.append(reviewForm(s));
-    } else {
-      const acts = document.createElement("div");
-      acts.className = "actions";
-      acts.style.marginTop = "10px";
-      if (s.status === "approved") {
-        acts.innerHTML = `<button class="btn small" data-act="edit">修改视频号信息</button><button class="btn small danger" data-act="reject">撤回为驳回</button>`;
-      } else {
-        acts.innerHTML = `<button class="btn small" data-act="reopen">重新审核</button>`;
-      }
-      acts.addEventListener("click", (e) => {
-        const act = e.target.closest("[data-act]")?.dataset.act;
-        if (!act) return;
-        acts.remove();
-        slot.append(act === "edit" ? feedEditForm(s) : reviewForm(s, act === "reject" ? "reject" : null));
-      });
-      slot.append(acts);
-    }
-    return card;
-  }
-
-  function reviewForm(s, only) {
-    const form = document.createElement("form");
-    form.className = "review";
-    form.innerHTML = `${only === "reject" ? "" : `${feedFields(s)}
-      <div class="actions"><button class="btn primary" data-do="approve">通过</button></div>`}
-      <div class="actions"><input class="grow" name="reason" placeholder="驳回原因（必填，作者可见）" maxlength="200">
-        <button class="btn danger" data-do="reject">驳回</button></div>
-      <div class="chips">${REJECT_REASONS.map((r) => `<button type="button" class="chip">${esc(r)}</button>`).join("")}</div>
-      <p class="error" hidden></p>`;
-    const err = form.querySelector(".error");
-    if (form.elements.cover_url) imagePicker(form.elements.cover_url, "submissions", api);
-    form.querySelector(".chips").addEventListener("click", (e) => {
-      if (e.target.classList.contains("chip")) form.reason.value = e.target.textContent;
-    });
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const btn = e.submitter;
-      const action = btn?.dataset.do;
-      if (!action) return;
-      let body;
-      if (action === "approve") {
-        const feed = readFeed(form);
-        if (!feed.ok) { err.textContent = "请填写视频 token"; err.hidden = false; form.elements[feed.missing].focus(); return; }
-        body = { action, ...feed.body };
-      } else {
-        const reason = form.reason.value.trim();
-        if (!reason) { err.textContent = "请填写驳回原因"; err.hidden = false; form.reason.focus(); return; }
-        if (s.status === "approved" && !confirm("撤回后作品从榜单下架。确定驳回？")) return;
-        body = { action, reason };
-      }
-      const res = await busy(btn, err, () => api(`/admin/submissions/${s.id}/review`, { method: "POST", body }));
-      if (res) {
-        toast(action === "approve" ? `#${s.id} 已通过` : `#${s.id} 已驳回`);
-        loadSubmissions();
-        refreshCounts();
-      }
-    });
-    return form;
-  }
-
-  function feedEditForm(s) {
-    const form = document.createElement("form");
-    form.className = "review";
-    form.innerHTML = `${feedFields(s)}<div class="actions"><button class="btn primary">保存</button><button class="btn ghost" type="button" data-cancel>取消</button></div><p class="error" hidden></p>`;
-    const err = form.querySelector(".error");
-    imagePicker(form.elements.cover_url, "submissions", api);
-    form.querySelector("[data-cancel]").addEventListener("click", () => loadSubmissions());
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const feed = readFeed(form);
-      if (!feed.ok) { err.textContent = "请填写视频 token"; err.hidden = false; form.elements[feed.missing].focus(); return; }
-      const res = await busy(e.submitter, err, () => api(`/admin/submissions/${s.id}`, { method: "PATCH", body: feed.body }));
-      if (res) { toast("已保存"); loadSubmissions(); }
-    });
-    return form;
-  }
-
   // ---------- orders ----------
 
   const orderState = { status: "pending_shipment", page: 1 };
 
   function renderOrders() {
-    main.innerHTML = `<div class="page-head"><h1>订单发货</h1></div><div class="toolbar" id="ord-bar"></div><div class="list" id="ord-list"></div><div id="ord-pager"></div>`;
-    $("#ord-bar").append(seg([["pending_payment", "待付款"], ["pending_shipment", "待发货"], ["shipped", "已发货"], ["completed", "已完成"], ["closed", "已关闭"], ["refunding", "退款中"], ["refunded", "已退款"], ["cancelled", "已取消"], ["all", "全部"]], orderState.status, (v) => {
+    main.innerHTML = `<div class="page-head"><h1>订单与售后</h1></div><div class="toolbar" id="ord-bar"></div><div class="list" id="ord-list"></div><div id="ord-pager"></div>`;
+    $("#ord-bar").append(seg([["pending_payment", "待付款"], ["pending_shipment", "待发货"], ["shipped", "已发货"], ["completed", "已完成"], ["closed", "已关闭"], ["after_sale", "待处理售后"], ["after_history", "售后记录"], ["refunding", "退款中"], ["refunded", "已退款"], ["cancelled", "已取消"], ["all", "全部"]], orderState.status, (v) => {
       orderState.status = v; orderState.page = 1; renderOrders();
     }));
     loadOrders();
@@ -511,11 +365,33 @@
       </div><span class="badge ${o.status}">${esc(o.status_text)}</span></div>
       ${addr ? `<div class="link-row"><span style="flex:1">${esc(addr)}</span><button class="btn small" type="button" data-copy>复制地址</button></div>` : `<p class="feed-info">公益项目，无需发货</p>`}${cash ? cashOrderInfo(o) + shippingInfo(o) : ""}`;
     card.querySelector("[data-copy]")?.addEventListener("click", () => copy(addr));
+    const sale = o.after_sale;
+    if (sale) {
+      const box = document.createElement("section");
+      box.className = "panel";
+      box.innerHTML = `<h3>售后 · ${esc(sale.label)}</h3>` + sale.history.map(h =>
+        `<p class="feed-info">${fmtTime(h.at)} · ${esc(h.label)} ${h.operator ? "管理员 #" + esc(h.operator) : ""}　${esc(h.note)}</p>`).join("");
+      const actions = sale.status === "pending" ? [["accept","受理申请"]] :
+        sale.status === "accepted" ? [["reject","驳回"], ["approve",cash ? "同意并全额退款" : "同意并返还小红花"]] : [];
+      for (const [action,label] of actions) {
+        const button = document.createElement("button");
+        button.className = "btn small"; button.textContent = label;
+        button.onclick = async () => {
+          const note = action === "reject" ? prompt("请填写给用户的驳回原因") : "";
+          if (action === "reject" && !note?.trim()) return;
+          if (action === "approve" && !confirm(`确认退回 ${cash ? yuan(o.pay_amount) + " 和 " + o.deduct_flowers : o.total_price} 朵小红花？${o.status === "pending_shipment" ? "将恢复库存。" : "发货后不自动回补库存。"}`)) return;
+          const res = await busy(button,null,()=>api(`/admin/orders/${o.id}/after-sale`,{method:"POST",body:{case_id:sale.id,action,note}}));
+          if (res) { toast(res.label, res.status === "failed"); loadOrders(); refreshCounts(); }
+        };
+        box.append(button);
+      }
+      card.append(box);
+    }
     if (cash) {
       const acts = document.createElement("div");
       acts.className = "actions";
       acts.style.marginTop = "10px";
-      if (REFUNDABLE.includes(o.status)) {
+      if (!sale?.active && REFUNDABLE.includes(o.status)) {
         acts.innerHTML = `<button class="btn small danger" type="button" data-act="refund">全额退款</button>`;
       } else {
         // The server decides (failed / abnormal / stuck); offline only when WeChat cannot still pay out.
@@ -547,7 +423,7 @@
       });
       if (acts.children.length) card.append(acts);
     }
-    if (o.status === "pending_shipment") {
+    if (!sale?.active && o.status === "pending_shipment") {
       const form = document.createElement("form");
       form.className = "review";
       const goods = o.product.kind === "goods";
@@ -629,8 +505,6 @@
     return p.cash_price > 0 ? "现金" : p.kind === "charity" ? "公益" : "花兑";
   }
 
-  const SERVICE_KINDS = { kit: "料包", course: "课程", recipe: "署名菜谱", trip: "旅游线路", live: "直播" };
-
   async function renderSupport() {
     main.innerHTML = '<div class="page-head"><h1>客服与社群</h1><a class="btn" href="#help">管理常见问答</a></div><form id="support-config" class="panel"></form>';
     const f = $("#support-config");
@@ -677,96 +551,25 @@
     } catch (err) { if (live(f)) f.textContent = err.message; }
   }
 
-  async function renderServices() {
-    main.innerHTML = '<div class="page-head"><h1>线上服务</h1><button class="btn primary" id="service-new" disabled>新增服务</button></div><label>服务类型<select id="service-filter"><option value="">全部</option></select></label><div id="services-list"></div>';
-    const list = $("#services-list");
-    try {
-      const [rows,links] = await Promise.all([api('/admin/services'),api('/admin/service-options')]);
-      if (!live(list)) return;
-      $("#service-new").disabled=false;
-      $("#service-new").onclick=()=>editService(null,links);
-      list.innerHTML = '<table><thead><tr><th>类型</th><th>名称</th><th>展示</th><th>操作</th></tr></thead><tbody>' +
-        rows.map((r,i) => `<tr data-kind="${esc(r.kind)}"><td>${esc(SERVICE_KINDS[r.kind])}</td><td>${esc(r.title)}</td><td>${r.active ? "已发布" : "已下架"}${r.kind==="live" && !r.content.room_appid?" · 未配置直播间":""}</td><td><button class="btn small" data-edit="${i}">编辑</button> ${["course","trip","live"].includes(r.kind) ? '<button class="btn small" data-book="'+i+'">报名记录</button>' : ''}</td></tr>`).join("") + '</tbody></table>';
-      const category=$("#service-filter");
-      for(const [id,n] of Object.entries(SERVICE_KINDS)) category.add(new Option(n,id));
-      category.onchange=()=>list.querySelectorAll("tr[data-kind]").forEach(tr=>tr.hidden=Boolean(category.value && tr.dataset.kind!==category.value));
-      list.onclick = async e => {
-        if (e.target.dataset.edit !== undefined) return editService(rows[Number(e.target.dataset.edit)],links);
-        if (e.target.dataset.book === undefined) return;
-        const item = rows[Number(e.target.dataset.book)];
-        try {
-          const bookings = await api("/admin/services/" + item.id + "/bookings");
-          if (!live(list)) return;
-          const dlg = $("#dialog");
-          dlg.innerHTML = `<form method="dialog"><h2>${esc(item.title)} · 报名记录</h2>${bookings.map(b => '<p>' + esc(b.nickname) + '（ID ' + b.user_id + '） · ' + b.party_size + ' 人 · ' + esc(fmtTime(b.created_at)) + '</p>').join("") || '<p>暂无报名记录</p>'}<button class="btn">关闭</button></form>`;
-          dlg.showModal();
-        } catch (err) { toast(err.message,true); }
-      };
-    } catch (err) { if (live(list)) list.textContent = err.message; }
-  }
-
-  function editService(item,links) {
-    const dlg = $("#dialog"), c = item?.content || {};
-    const fields = [
-      ["image","服务封面"],["summary","简介或菜谱署名说明"],["badge","卡片标签"],
-      ["body","课程内容、行程或菜谱步骤"],["tags","线路标签（用 / 分隔）","trip"],
-      ["capacity","团期人数上限（留空不限）","trip"],["home_order","首页直播卡排序（可选）","live"],["price_cents","线路单价（分）","trip"],["offer","线路优惠说明","trip"],
-      ["topic","直播主题","live"],["viewers","平台提供的观看人数","live"],
-      ["room_appid","直播小程序 AppID","live"],["room_path","直播间页面路径","live"],
-      ["starts_at","开始时间（含时区，如 2026-12-12T14:00:00+08:00）"],
-      ["ends_at","结束时间（含时区）"]
-    ];
-    dlg.innerHTML = `<form><h2>${item ? "编辑" : "新增"}线上服务</h2>
-      <label>类型<select name="kind" ${item ? "disabled" : ""}>${Object.entries(SERVICE_KINDS).map(([k,v])=>'<option value="'+k+'" '+(item?.kind === k ? "selected" : "")+'>'+v+'</option>').join("")}</select></label>
-      <label>名称<input name="title" required maxlength="100" value="${esc(item?.title)}"></label>
-      ${fields.map(([k,label,kind]) => `<label ${kind ? 'data-kind="'+kind+'"' : ""}>${label}${k === "body" ? '<textarea name="body">'+esc(c.body)+'</textarea>' : '<input name="'+k+'" value="'+esc(k === "tags" ? (c.tags || []).join(" / ") : c[k])+'">'}</label>`).join("")}
-      <label data-kind="kit">关联商城规格<select name="product_id"><option value="">请选择</option>${links.products.map(p=>`<option value="${p.id}" ${item?.product_id===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
-      <label data-kind="recipe">菜谱原作<select name="submission_id"><option value="">独立菜谱</option>${links.works.map(w=>`<option value="${w.id}" ${item?.submission_id===w.id?"selected":""}>${esc(w.title)} · ${esc(w.nickname)}</option>`).join("")}</select></label>
-      <label>状态<select name="state"></select></label>
-      <label>排序<input name="sort_order" type="number" required value="${item?.sort_order || 0}"></label>
-      <label><input type="checkbox" name="active" ${!item || item.active ? "checked" : ""}> 发布</label>
-      <p class="error" hidden></p><div class="foot"><button type="button" class="btn">取消</button><button class="btn primary">保存</button></div></form>`;
-    const f = dlg.querySelector("form");
-    function sync() {
-      f.querySelectorAll("[data-kind]").forEach(el => el.hidden = el.dataset.kind !== f.kind.value);
-      const states = f.kind.value === "live" ? [["upcoming","预告"],["live","直播中"],["ended","已结束"]] : [["open","开放"],["ended","已结束"]];
-      f.state.replaceChildren(...states.map(([k,v]) => new Option(v,k,false,k === c.state)));
-    }
-    imagePicker(f.elements.image, "services", api);
-    sync(); f.kind.onchange = sync;
-    f.querySelector('.foot [type="button"]').onclick = () => dlg.close();
-    f.onsubmit = async e => {
-      e.preventDefault();
-      const content = { state: f.state.value };
-      for (const [k,,kind] of fields) {
-        if (kind && kind !== f.kind.value) continue;
-        const val = f.elements[k].value.trim();
-        if (val) content[k] = k === "tags" ? val.split("/").map(s => s.trim()).filter(Boolean) : val;
-      }
-      const payload = { kind: f.kind.value, title: f.elements.title.value.trim(), content, sort_order: Number(f.sort_order.value),
-        active: f.active.checked, product_id: f.kind.value === "kit" ? Number(f.product_id.value) || null : null,
-        submission_id: f.kind.value === "recipe" ? Number(f.submission_id.value) || null : null };
-      await busy(e.submitter, f.querySelector(".error"), async () => {
-        await api("/admin/services" + (item ? "/" + item.id : ""), { method: item ? "PUT" : "POST", body: payload });
-        dlg.close(); renderServices();
-      });
-    };
-    dlg.showModal();
-  }
-
   function prodPrice(p) {
     return p.cash_price > 0 ? `${yuan(p.cash_price)} · 最多抵 ${yuan(p.max_deduct_cash)}` : `${p.price} 朵`;
   }
 
   function renderProducts() {
     main.innerHTML = `<div class="page-head"><div><h1>商品管理</h1><p class="hint">现金商品用现金标价，小红花只能抵扣一部分；花兑商品纯用小红花兑换。</p></div>
-      <button class="btn primary small" id="prod-new" type="button">新建商品</button></div>
+      <button class="btn" id="store-config">商城设置与公益</button><button class="btn primary small" id="prod-new" type="button">新建商品</button></div>
       <form class="toolbar" id="rate-bar">抵扣汇率：每 1 元 <input name="rate" type="number" min="1" max="10000" step="1" style="width:100px" required> 朵
         <button class="btn small">保存</button></form>
       <form class="toolbar" id="prod-bar"><input type="search" name="q" placeholder="搜索商品名称" value="${esc(prodState.q)}">
         <select name="mode" aria-label="计价方式"><option value="">全部商品</option><option value="flower">积分兑换</option><option value="cash">现金商品</option></select><button class="btn small">筛选</button></form>
       <div class="table-wrap"><table><thead><tr><th>ID</th><th>图片</th><th>名称</th><th>分类</th><th>类型</th><th>价格</th><th class="num">库存</th><th>上架</th><th>精选</th><th></th></tr></thead>
       <tbody id="prod-body"></tbody></table></div><div id="prod-pager"></div>`;
+    $("#store-config").onclick=()=>busy(null,null,()=>contentEditor({main,api,busy,toast,back:renderProducts},["storefront"]));
+    busy(null,null,()=>api("/admin/content/storefront")).then(row=>{
+      if (!row || !live(rateForm)) return;
+      PRODUCT_CATEGORIES.flower = [...row.content.flower_categories, "公益专区"];
+      PRODUCT_CATEGORIES.cash = row.content.cash_categories;
+    });
     $("#prod-new").addEventListener("click", () => editProduct(null));
     const bar = $("#prod-bar");
     bar.mode.value = prodState.mode;
@@ -844,6 +647,10 @@
       <div class="grid2" data-mode="cash">
         <label>现金价（元）<input name="cash_price" inputmode="decimal" placeholder="如 39.90" value="${p && p.cash_price > 0 ? fenText(p.cash_price) : ""}"></label>
         <label>最多抵扣（元）<input name="max_deduct_cash" inputmode="decimal" placeholder="如 15.00，须小于现金价" value="${p && p.cash_price > 0 ? fenText(p.max_deduct_cash) : ""}"></label></div>
+      <div class="grid2" data-mode="cash">
+        <label>单件成本（元）<input name="cost_cents" inputmode="decimal" value="${fenText(p?.cost_cents ?? 0)}"></label>
+        <label>每单运费成本（元）<input name="shipping_cost_cents" inputmode="decimal" value="${fenText(p?.shipping_cost_cents ?? 0)}"></label>
+      </div>
       <label>参考价 / 划线价（元，可选）<input name="list_price" inputmode="decimal" value="${p?.list_price ? fenText(p.list_price) : ""}"></label>
       <div class="grid2"><label>库存<input name="stock" type="number" min="0" step="1" required value="${p ? p.stock : 999}"></label>
         <label>排序（小的在前）<input name="sort_order" type="number" step="1" required value="${p ? p.sort_order : 0}"></label></div>
@@ -876,6 +683,12 @@
     form.image.addEventListener("input", () => { form.photo.value = ""; updatePreview(); });
     dlg.addEventListener("close", () => { if (objectURL) URL.revokeObjectURL(objectURL); }, { once: true });
     updatePreview();
+    form.kind.onchange = () => {
+      if (form.kind.value === "charity") {
+        form.category.value = "公益专区";
+        form.storefront.checked = false;
+      }
+    };
     const remembered = p ? { [mode0]: p.category } : {};
     let previousMode;
     const sync = () => {
@@ -904,6 +717,11 @@
       if (!Number.isInteger(body.stock) || body.stock < 0) return fail("库存需为不小于 0 的整数");
       if (!Number.isInteger(body.sort_order)) return fail("排序需为整数");
       if (form.mode.value === "cash") {
+        for (const key of ["cost_cents","shipping_cost_cents"]) {
+          const amount = toFen(form.elements[key].value);
+          if (!Number.isSafeInteger(amount) || amount > 2147483647) return fail("请填写有效的单件成本和运费成本（元，非负，最多两位小数）");
+          body[key] = amount;
+        }
         const cash = toFen(form.cash_price.value);
         const cap = form.max_deduct_cash.value.trim() === "" ? 0 : toFen(form.max_deduct_cash.value);
         if (!(cash > 0)) return fail("请填写大于 0 的现金价（元，最多两位小数）");
@@ -916,6 +734,7 @@
       } else {
         const price = Number(form.price.value);
         if (!Number.isInteger(price) || price < 1) return fail("请填写大于 0 的整数价格（朵）");
+        if (form.kind.value === "charity") body.storefront = false;
         Object.assign(body, { kind: form.kind.value, price, cash_price: 0, max_deduct_cash: 0, list_price: form.list_price.value.trim() ? toFen(form.list_price.value) : 0 });
       }
       const file = form.photo.files[0];
@@ -1374,7 +1193,7 @@
     });
   }
 
-  const roles = {editor:"赛事与内容",reviewer:"审核与风控",commerce:"商品与订单",service:"线上服务",members:"会员与积分",support:"客服与帮助",admin:"管理员"};
+  const roles = {editor:"赛事与内容",reviewer:"审核与风控",commerce:"商品与订单",service:"服务管理",members:"会员与积分",support:"客服与帮助",admin:"管理员"};
   function roleForm(a) {
     ops.edit("调整岗位",[ops.word("role","岗位","text",Object.entries(roles))],a,async data=>{
       await api("/admin/accounts/"+a.id,{method:"PATCH",body:data}); await loadAccounts();

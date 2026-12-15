@@ -8,7 +8,8 @@ from app.rules import asset_url, china_day
 from app.services.common import insert_ignore
 from app.services.events import enrolled_event_ids, get_event_or_404
 from app.services.presenters import event_out, product_out
-from app.services.seasons import configured_event, entry_groups, season_covers, season_status
+from app.services.storefront import config
+from app.services.seasons import default_honor, entry_groups, season_covers, season_status, visible_event
 
 router = APIRouter(tags=["seasons"])
 PERIOD_NUMERALS = {1: "一", 2: "二", 3: "三", 4: "四", 5: "五"}
@@ -28,12 +29,10 @@ def season_info(season,number):
 @router.get("/seasons")
 def calendar(db: DB, user: OptionalUser):
     seasons = db.scalars(select(Season).where(Season.publication.in_(("published","archived"))).order_by(Season.sort_order,Season.id)).all()
-    if not seasons:
-        return {"seasons": [], "current": None, "events": [], "participants": 0}
     today = china_day()
     upcoming = [s for s in seasons if s.publication == "published" and s.ends_on >= today]
-    current = min(upcoming, key=lambda s: s.starts_on) if upcoming else max(seasons,key=lambda s:s.ends_on)
-    events = db.scalars(select(Event).where(configured_event()).order_by(Event.season_id, Event.sort_order, Event.id)).unique().all()
+    current = min(upcoming, key=lambda s: s.starts_on) if upcoming else max(seasons,key=lambda s:s.ends_on,default=None)
+    events = db.scalars(select(Event).where(visible_event()).order_by(Event.season_id, Event.sort_order, Event.id)).unique().all()
     per_period = {s.id: [] for s in seasons}
     enrollment_ids = enrolled_event_ids(db,user,[e.id for e in events])
     counts = dict(db.execute(select(Event.season_id,func.count(distinct(Enrollment.user_id))).join(Enrollment)
@@ -42,13 +41,26 @@ def calendar(db: DB, user: OptionalUser):
         SeasonReservation.user_id == user.id))) if user else set()
     covers = season_covers(db)
     periods = {s.id: dict(**season_info(s,i),cover_url=asset_url(covers.get(s.id)),saved=s.id in saved,participants=counts.get(s.id,0),entries=per_period[s.id]) for i,s in enumerate(seasons,1)}
+    flowers = config(db)["flower_enabled"]
+    regular_events = []
     for event in events:
+        if event.is_regular:
+            card = event_out(event, event.id in enrollment_ids, flower_enabled=flowers).model_dump()
+            card.update(season_id=None, label="常规赛事", dates="每半月一期 · 长期开放", deadline="半月出榜",
+                        registration_open=card["status_text"] != "报名已截止")
+            regular_events.append(card)
+            continue
+        if event.season_id not in periods:
+            continue
         period = periods[event.season_id]
-        card = event_out(event, event.id in enrollment_ids).model_dump()
+        card = event_out(event, event.id in enrollment_ids, flower_enabled=flowers).model_dump()
         card.update(season_id=event.season_id,label=period["label"],dates=period["dates"],deadline=period["deadline"])
         if period["status"] != "进行中":
             card["status_text"] = period["status"]
+        card["registration_open"] = period["status"] == "进行中" and card["status_text"] != "报名已截止"
         period["entries"].append(card)
+    if not current:
+        return {"seasons": [], "current": None, "events": [], "participants": 0, "regular_events": regular_events}
     rows = list(periods.values())
     active = periods[current.id]
     cards = active["entries"]
@@ -60,7 +72,9 @@ def calendar(db: DB, user: OptionalUser):
         available = {p.id:p for p in db.scalars(select(Product).where(Product.id.in_(saved_gifts.value), Product.active,
                                                   Product.storefront, Product.cash_price == 0, Product.kind == "goods"))}
         home_gifts = [available[i] for i in saved_gifts.value if i in available]
-    return {"home_gifts":[product_out(p) for p in home_gifts], "rewards": [product_out(p) for p in rewards.values()], "seasons": rows, "current": active, "events": cards, "participants": participants}
+    if not flowers:
+        home_gifts, rewards = [], {}
+    return {"home_gifts":[product_out(p) for p in home_gifts], "rewards": [product_out(p) for p in rewards.values()], "seasons": rows, "current": active, "events": cards, "regular_events": regular_events, "participants": participants}
 
 
 @router.get("/season-events/{event_id}")
@@ -68,10 +82,13 @@ def event_programme(event_id: int, db: DB):
     event = get_event_or_404(db, event_id)
     season = db.get(Season, event.season_id) if event.season_id else None
     ordered = db.scalars(select(Season.id).where(Season.publication.in_(("published","archived"))).order_by(Season.sort_order,Season.id)).all()
+    honor = db.get(AppSetting, f"event-honor:{event.id}")
+    background = db.get(AppSetting, f"entry-background:{event.id}")
     from app.models import ZoneEntry
     zone = db.get(ZoneEntry, event.id) if season is None else None
     return {"season": season_info(season,ordered.index(season.id)+1) if season else None, "groups": entry_groups(event),
-            "honor": None, "zone": zone.zone if zone else None}
+            "entry_background_url": asset_url(background.value) if background else None,
+            "honor": (honor.value if honor else default_honor(event)) or None, "zone": zone.zone if zone else None}
 
 
 @router.put("/seasons/{season_id}/reservation")
@@ -98,7 +115,8 @@ def cancel(season_id: int, db: DB, user: CurrentUser):
 @router.post("/submissions/{work_id}/referral")
 def record_referral(work_id: int, sender_id: int, db: DB, user: CurrentUser):
     work = db.get(Submission, work_id)
-    if not work or work.status != "approved" or work.author.frozen:
+    from app.services.work_control import is_public
+    if not work or not is_public(db, work.id):
         raise not_found("作品不存在")
     sender = db.get(User, sender_id)
     if sender and not sender.frozen and not sender.deleted_at and sender.id != user.id:
@@ -116,9 +134,10 @@ def zones(db: DB, user: OptionalUser):
     rows = db.execute(select(Event, ZoneEntry.zone).join(ZoneEntry, ZoneEntry.event_id == Event.id)
                       .where(zone_event()).order_by(Event.sort_order, Event.id)).all()
     mine = enrolled_event_ids(db, user, [e.id for e, _ in rows])
+    flowers = config(db)["flower_enabled"]
     out = []
     for name, meta in ZONES.items():
-        entries = [event_out(e, e.id in mine).model_dump() for e, zone in rows if zone == name]
+        entries = [event_out(e, e.id in mine, flower_enabled=flowers).model_dump() for e, zone in rows if zone == name]
         if entries:
             out.append(dict(name=name, desc=meta["desc"], cover_url=asset_url(meta["cover"]),
                             reward_text=meta["reward_text"], count=len(entries), entries=entries))

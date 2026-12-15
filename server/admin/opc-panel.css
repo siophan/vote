@@ -1,0 +1,64 @@
+.opc-overview {font-variant-numeric:tabular-nums}
+.opc-overview .page-head {gap:14px;margin-bottom:20px}
+.opc-overview h1 {font-size:26px;margin:0}
+.opc-overview .hint {margin:2px 0 0}
+.opc-overview .actions,.opc-filter,.opc-sheet header,.opc-metric div,.opc-overview .btn {display:flex;align-items:center;gap:9px}
+.opc-overview .btn {justify-content:center;font-size:14px;text-decoration:none;min-height:39px}
+.opc-overview svg {width:18px;height:18px;flex:none}
+#opc-summary {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.opc-sheet,.opc-metric {border:1px solid #dce6e0;background:white;border-radius:14px;box-shadow:0 3px 9px rgba(29,69,48,.035)}
+.opc-metric {padding:19px 21px;--tone:#237959;--tint:#e7f5ee}
+.opc-metric div {color:#51655c;font-size:14px;line-height:1.3}
+.opc-metric svg {color:var(--tone);background:var(--tint);width:30px;height:30px;padding:6px;border-radius:9px}
+.opc-metric strong {font-size:clamp(21px,1.7vw,28px);line-height:1.25;display:block;margin-top:13px;overflow-wrap:anywhere;letter-spacing:-.025em}
+.opc-metric:first-child {background:linear-gradient(115deg,#174e3d,#256e57);border-color:#205d49;color:white;--tone:white;--tint:#ffffff20}
+.opc-metric:first-child div {color:#f4fcf9}
+.opc-metric:nth-child(3) {--tone:#b47418;--tint:#fff3dc}
+.opc-metric:nth-child(4) {--tone:#4677b5;--tint:#ebf2ff}
+.opc-metric:nth-child(5) {--tone:#7f60aa;--tint:#f3edfc}
+.opc-sheet {margin-top:18px;overflow:hidden}
+.opc-sheet header {padding:16px 21px;justify-content:space-between;flex-wrap:wrap}
+.opc-sheet small {color:var(--muted);display:block;font-weight:400;font-size:12px;margin-top:3px}
+.opc-sheet h2 small {display:inline-block;font-size:13px;margin:0 0 0 6px}
+.opc-sheet input,.opc-sheet select {font:inherit;font-size:13px;border-radius:8px;padding:7px 10px;width:auto;max-width:100%}
+.opc-sheet input {width:220px;min-width:90px}
+.opc-scroll {overflow-x:auto}
+.opc-sheet table {white-space:nowrap;border:0;border-radius:0}
+.opc-sheet th,.opc-sheet td {padding:13px 15px;border-color:#e7ede9}
+.opc-sheet th {background:#f4f8f6;padding-block:11px;border-top:1px solid #e7ede9}
+.opc-sheet :is(th,td):first-child {padding-left:21px}
+.opc-sheet :is(th,td):last-child {padding-right:21px;text-align:right}
+.opc-sheet td .btn {display:inline-flex;min-height:29px;font-size:13px;padding:4px 11px}
+.opc-sheet tbody tr:hover {background:#fafcfb}
+.opc-tag {display:inline-block;padding:3px 9px;font-size:12px;border-radius:6px}
+.opc-tag.mgr {background:#eaf2ff;color:#365f98}
+.opc-tag.ch {background:#f3effc;color:#73529d}
+.opc-state {display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#72797a}
+.opc-state:before {content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.opc-state.settled {color:#197356}
+.opc-state.pending_hold {color:#ae6916}
+.opc-empty {border-top:1px solid #e7ede9;text-align:center;padding:24px 18px 30px;color:var(--muted);font-size:13px}
+.opc-empty svg {display:block;margin:auto;width:42px;height:42px;padding:9px;background:#edf5f1;color:#53836f;border-radius:13px}
+.opc-empty strong {display:block;color:var(--ink);font-size:15px;margin:8px 0 3px}
+@media(max-width:1300px){
+  #opc-summary {gap:10px}
+  .opc-metric {padding:15px 13px}
+  .opc-metric div {font-size:13px;gap:6px}
+  .opc-metric svg {width:26px;height:26px;padding:5px}
+  .opc-sheet th,.opc-sheet td {padding:12px 9px}
+}
+@media(max-width:1070px){
+  #opc-summary {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .opc-metric:first-child {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .opc-metric:first-child strong {margin:0}
+}
+@media(max-width:640px){
+  #opc-summary {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .opc-overview h1 {font-size:22px}
+  .opc-overview .btn {padding:6px 10px;font-size:13px}
+  .opc-sheet header {padding:14px;gap:10px}
+  .opc-filter {width:100%}
+  .opc-filter input {flex:1}
+  .opc-metric:first-child div {flex-shrink:0}
+  .opc-metric:first-child strong {text-align:right}
+}

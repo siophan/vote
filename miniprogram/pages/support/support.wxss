@@ -1,4 +1,27 @@
 @import "../mine/member.wxss";
-.timebar .contact-label,.timebar .contact-action{min-width:0;flex:0 1 auto}
-.timebar .contact-value{flex:none;max-width:48%;min-width:0;overflow-wrap:anywhere;word-break:break-word;font-weight:700;color:#B84A0E}
-.questions{padding:2px 12px}.timebar{margin-bottom:14px}.qimg image,.qr-empty{width:100%;height:100%}.qr-empty{display:flex;align-items:center;justify-content:center;background:#f6f1e7;color:#8a7a62;font-size:11px;border-radius:6px}.qrc button.cp{line-height:normal;width:auto}.qrc .cp{border:0}.qrc{min-width:0}.answer{line-height:1.65;font-size:13px;color:#786951;padding:7px 6px 12px}.large .faq,.large .t,.large .answer{font-size:17px}.large .d,.large .cp,.large .timebar,.large .note{font-size:15px}
+
+.community {
+  padding: 4px 15px calc(84px + env(safe-area-inset-bottom));
+  color: #33291f;
+}
+.svc-hero { padding: 17px 15px; background: linear-gradient(115deg, #f6a459, #e96730); }
+.svc-hero .d { font-size: 12px; line-height: 1.55; }
+.qrrow { align-items: stretch; }
+.qrc { min-width: 0; padding: 14px 6px; display: flex; flex-direction: column; align-items: center; }
+.qimg { display: block; flex: none; width: 90px; height: 90px; margin-bottom: 8px; }
+.qr-empty { display: flex; align-items: center; justify-content: center; padding: 10px; font-size: 12px; color: #7a6b5b; }
+.qrc .d { flex: 1; font-size: 11px; line-height: 1.5; }
+.qrc .cp { padding: 5px 13px; }
+.timebar { min-height: 50px; font-size: 11.5px; line-height: 1.6; border-radius: 7px; }
+.em { color: #b84a0e; font-weight: 800; }
+.faq-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; margin: 17px 2px 10px; }
+.faq-title::before { content: ""; width: 4px; height: 16px; background: #e8632c; border-radius: 3px; }
+.questions { background: #fffdf8; border: 1px solid #e9e1d5; border-radius: 16px; padding: 0 12px; }
+.question + .question { border-top: 1px solid #e9e1d5; }
+.question .faq { min-height: 41px; border: 0; }
+.faq .q { border-radius: 6px; }
+.answer, .retry { font-size: 12.5px; color: #68594a; line-height: 1.65; padding: 0 6px 12px 30px; }
+.retry { padding: 12px; }
+.note { margin-top: 23px; }
+.large .faq, .large .qrc .t { font-size: 16px; }
+.large .qrc .d, .large .svc-hero .d, .large .answer, .large .timebar, .large .note { font-size: 14px; }

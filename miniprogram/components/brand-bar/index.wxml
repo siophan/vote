@@ -1,4 +1,4 @@
-<view class="brand-bar" style="padding-top:{{statusBar}}px;">
+<view class="brand-bar {{home ? 'brand-home' : ''}}" style="padding-top:{{statusBar}}px;">
   <view class="brand-inner" style="height:{{navHeight}}px;padding-right:{{rightGap}}px;">
     <view class="brand-lockup">
       <view class="brand-mark"><image src="{{logo}}" mode="aspectFill" webp /></view>

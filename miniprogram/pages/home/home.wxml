@@ -1,35 +1,36 @@
-<brand-bar/>
+<brand-bar home/>
 <view class="ref-home">
   <view class="r-endorse">
     <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}</view>
+
+  <!-- ① Banner 三张轮播 -->
   <view class="banner-frame" bindtouchstart="startSwipe" bindtouchend="endSwipe">
-    <view wx:for="{{banners}}" wx:key="id" wx:for-item="banner" class="banner banner-{{banner.id}} {{index === bannerIndex ? 'active' : ''}}" aria-hidden="{{index !== bannerIndex}}">
+    <view
+      wx:for="{{banners}}"
+      wx:key="id"
+      wx:for-item="banner"
+      class="banner banner-{{banner.id}} {{index === bannerIndex ? 'active' : ''}}"
+      aria-hidden="{{index !== bannerIndex}}"
+    >
       <image wx:if="{{banner.image}}" src="{{banner.image}}" mode="aspectFill" class="banner-art"/>
+      <view class="banner-scrim"></view>
       <view class="banner-brand">
         <view class="media-row">
           <text class="media-seal">★ 媒体共建</text>
           <text>{{brand.partners || '《老年日报》× 元集源'}}</text>
-        </view>
-        <view wx:if="{{banner.id === 'sponsor'}}" class="sponsor-strip">
-          <text class="sponsor-star">★</text>
-          <view>{{brand.sponsor || '中粮集团 总冠名'}}
-            <view class="sponsor-caption">{{brand.sponsor_caption || '2026 龄花里银发健康生活赛事'}}</view>
-          </view>
         </view>
       </view>
       <text wx:if="{{banner.id === 'shop'}}" class="market-stamp">源头直供 · 平价</text>
       <view class="banner-copy">
         <view class="banner-kicker">{{banner.kicker}}</view>
         <view class="banner-heading">{{banner.line}}
-          <view>{{banner.prefix}}
-            <text>{{banner.highlight}}</text>
-          </view>
+          <view>{{banner.prefix}}<text>{{banner.highlight}}</text></view>
         </view>
         <text class="banner-description">{{banner.description}}</text>
-      </view>
-      <view class="banner-actions">
-        <button class="banner-action primary-action" data-slide="{{banner.id}}" bindtap="onBannerPrimary">{{banner.primary}}</button>
-        <button class="banner-action secondary-action" data-slide="{{banner.id}}" bindtap="onBannerSecondary">{{banner.secondary}}</button>
+        <view class="banner-actions">
+          <button class="banner-action primary-action" data-slide="{{banner.id}}" bindtap="onBannerPrimary">{{banner.primary}}</button>
+          <button class="banner-action secondary-action" data-slide="{{banner.id}}" bindtap="onBannerSecondary">{{banner.secondary}}</button>
+        </view>
       </view>
       <view class="banner-features">
         <view class="feature-tile" wx:for="{{banner.features}}" wx:key="title">
@@ -41,117 +42,126 @@
   </view>
   <view class="banner-dots">
     <button wx:for="{{banners}}" wx:key="id" class="dot-target {{bannerIndex === index ? 'current' : ''}}" aria-label="切换至{{item.name}}" data-index="{{index}}" bindtap="selectBanner">
-      <view class="dot-mark">
-      </view>
+      <view class="dot-mark"></view>
     </button>
   </view>
+
+  <!-- ② 最新上传，按后台设置分批展示 -->
   <view id="fresh-section" class="r-sec">
     <view class="r-lft">
       <view class="r-h3">最新上传</view>
       <text class="r-sub">伙伴们的最新投稿</text>
     </view>
-    <text class="r-more" wx:if="{{canChange}}" bindtap="nextFresh">换一批 ›</text>
+    <text class="r-more" bindtap="goEvents">查看更多 ›</text>
   </view>
-  <scroll-view class="r-fresh-scroll" scroll-x enhanced show-scrollbar="{{false}}" scroll-left="{{freshScroll}}" bindscroll="trackScroll">
-    <view class="r-vlist">
-      <navigator wx:for="{{fresh}}" wx:key="id" class="r-vc" url="/pages/work/work?id={{item.id}}">
-        <view class="r-im">
-          <image src="{{item.cover}}" mode="aspectFill"/>
-          <text wx:if="{{item.id === newestId}}" class="r-new">NEW</text>
-          <text class="r-play">▶</text>
-        </view>
-        <view class="r-bd">
-          <view class="r-t">{{item.title}}</view>
-          <view class="r-d">
-            <text class="r-author">{{item.nickname}}{{item.when ? ' · ' + item.when : ''}}</text>
-            <text>♡ {{item.likes}}</text>
+  <view class="r-vlist-grid" wx:if="{{fresh.length}}">
+    <navigator wx:for="{{fresh}}" wx:key="id" class="r-vc" url="/pages/work/work?id={{item.id}}">
+      <view class="r-im">
+        <image src="{{item.cover}}" mode="aspectFill"/>
+        <text wx:if="{{item.id === newestId}}" class="r-new">NEW</text>
+        <text class="r-play">▶</text>
+      </view>
+      <view class="r-bd">
+        <view class="r-t">{{item.title}}</view>
+        <view class="r-d">
+          <view class="r-meta-l">
+            <text class="r-name">{{item.nickname}}</text>
+            <text wx:if="{{item.when}}" class="r-tm"> · {{item.when}}</text>
           </view>
+          <text class="r-heart">♡ {{item.likes}}</text>
         </view>
-      </navigator>
-    </view>
-  </scroll-view>
+      </view>
+    </navigator>
+  </view>
   <view wx:if="{{!fresh.length}}" class="r-empty">{{feedError ? '作品暂时无法加载，下拉重试' : '暂无已审核作品'}}</view>
+  <view wx:if="{{hasNextBatch}}" class="r-next" bindtap="nextBatch" role="button">换一批 ›</view>
+
+  <!-- ③ 正在发生（对称双列 6 场，统一「参加赛事」按钮） -->
   <view id="featured-events">
     <view class="r-sec">
       <view class="r-lft">
         <view class="r-h3">正在发生</view>
-        <text class="r-sub">{{featuredSeason ? featuredSeason.label + " · " + featuredSeason.title : ""}}</text>
+        <text class="r-sub">{{featuredSeason ? featuredSeason.label + ' · ' + featuredSeason.title : ''}}</text>
       </view>
       <text class="r-more" bindtap="goCatalog">查看全部 ›</text>
     </view>
   </view>
   <view wx:if="{{featuredSeason}}" class="r-qibar">
-    <image class="calendar-icon" src="/components/icon-badge/calendar.svg" mode="aspectFit" aria-hidden="true"/>{{featuredSeason.dates}} · {{picks.length}} 个参赛项目 · {{featuredSeason.deadline}} 截止出榜</view>
+    <image class="calendar-icon" src="/components/icon-badge/calendar.svg" mode="aspectFit" aria-hidden="true"/>
+    <text>{{featuredSeason.dates}} · {{picks.length === 6 ? '六' : picks.length}}场同赛 · {{featuredSeason.deadline}} 统一出榜</text>
+  </view>
   <view wx:if="{{error || loading || !picks.length}}" class="r-empty">{{error || (loading ? '正在加载赛事…' : '暂无开放的参赛项目')}}</view>
-  <view class="r-wf">
-    <view wx:for="{{eventColumns}}" wx:for-item="column" wx:key="key" class="r-wcol">
-      <view class="r-wc" wx:for="{{column.items}}" wx:key="id" data-id="{{item.id}}" bindtap="openEvent" aria-role="button">
-        <view class="r-im">
-          <image src="{{item.cover_url}}" mode="aspectFill"/>
-          <text class="r-badge">{{item.badge}}</text>
-          <view class="r-ov">
-            <view class="r-k">{{item.dates}}</view>
-            <view class="r-t">{{item.title}}</view>
-          </view>
+  <view class="race-grid" wx:if="{{picks.length}}">
+    <view class="r-wc" wx:for="{{picks}}" wx:key="id" data-id="{{item.id}}" bindtap="openEvent" aria-role="button">
+      <view class="r-im">
+        <image wx:if="{{item.cover_url}}" class="race-cover" src="{{item.cover_url}}" mode="aspectFill"/>
+        <image wx:if="{{item.badge_url}}" class="race-badge" src="{{item.badge_url}}" mode="aspectFit"/>
+        <view class="race-caption">
+          <view wx:if="{{item.subtitle || item.category}}" class="race-meta">{{item.subtitle}}{{item.subtitle && item.category ? ' · ' : ''}}{{item.category}}</view>
+          <view class="r-ctitle">{{item.title}}</view>
         </view>
-        <view class="r-bd">
-          <view class="r-row">
-            <text class="r-st">{{item.status_text}}</text>
-            <text>·</text>
-            <text>{{item.deadline}} 截止</text>
-          </view>
-          <view class="r-stats">
-            <text>热度 {{item.heat}}</text>
-            <text class="r-g">参与 {{item.participant_count}} 人</text>
-          </view>
-          <view class="r-desc">{{item.desc}}</view>
-          <view wx:if="{{item.reward_text}}" class="r-ex"><image src="{{icons.gift}}" class="reward-icon"/><text class="reward-label">可兑换</text>
-            <text class="r-b">{{item.reward_text}}</text>
-          </view>
-          <view class="r-lk">❄
-            <text class="r-b">{{item.like_count}}</text>个赞</view>
-          <view wx:if="{{item.enrolled}}" class="r-btn" data-id="{{item.id}}" catchtap="submitEnrolled">已报名 · 去投稿</view>
-          <view wx:else class="r-btn">参加赛事</view>
+      </view>
+      <view class="r-bd">
+        <view class="r-row">
+          <text class="r-st">{{item.status_text}}</text>
+          <text>·</text>
+          <text>{{item.deadline}}截止</text>
         </view>
+        <view class="r-stats">
+          <text>热度 {{item.heat}}</text>
+          <text class="r-g">{{item.participant_count}}人参与</text>
+        </view>
+        <view wx:if="{{item.ai_label}}" class="r-tag">{{item.ai_label}}</view>
+        <view class="r-desc">{{item.desc}}</view>
+        <view wx:if="{{item.reward_text}}" class="r-ex">
+          <text>可兑换 </text><text class="r-b">{{item.reward_text}}</text>
+        </view>
+        <view class="r-lk">♡ <text class="r-b">{{item.likeCountText}}</text> 个赞</view>
+        <view class="r-btn">{{item.registration_open ? "参加赛事" : "查看赛事"}}</view>
       </view>
     </view>
   </view>
-  <view id="featured-rewards">
-    <view class="r-sec">
+
+  <!-- ④ 你可以从这里开始（V9 新增双入口） -->
+  <view class="start-head">
+    <view class="start-title">你可以从这里开始</view>
+    <view class="start-sub">每个入口都会回到同一个小红花账本</view>
+  </view>
+  <view class="start-grid">
+    <view class="start-card" bindtap="goSubmit">
+      <view class="start-ic"><image src="./upload.svg" mode="aspectFit" aria-hidden="true"/></view>
+      <view class="start-t">投稿参赛</view>
+      <view class="start-d">粘贴视频号作品链接，审核通过后生成作品页。</view>
+    </view>
+    <view class="start-card" bindtap="goEvents">
+      <view class="start-ic"><image src="./start-flower.svg" mode="aspectFit" aria-hidden="true"/></view>
+      <view class="start-t">点赞与小红花</view>
+      <view class="start-d">为喜欢的作品点赞，攒下的小红花可用于商城与公益。</view>
+    </view>
+  </view>
+
+  <!-- ⑤ 参加赛事，赢取好礼（去价格显示，直达小红花商城） -->
+  <view id="featured-rewards" wx:if="{{rewards.length}}">
+    <view class="r-sec rewards-heading">
       <view class="r-lft">
         <view class="r-h3">参加赛事，赢取好礼</view>
         <text class="r-sub">小红花可回商城兑换</text>
       </view>
-      <text class="r-more" bindtap="goMall">查看商城 ›</text>
+      <text class="r-more nowrap" bindtap="goMall">查看商城 ›</text>
     </view>
     <view class="r-gifts">
       <view wx:for="{{rewards}}" wx:key="id" class="r-gt" data-id="{{item.id}}" bindtap="goMall">
         <view class="r-im">
-          <image src="{{item.cover}}" mode="aspectFill"/>
+          <image src="{{item.cover}}" mode="widthFix"/>
         </view>
         <view class="r-bd">
           <view class="r-t">{{item.name}}</view>
           <view class="r-d">{{item.description}}</view>
-          <view wx:if="{{item.value}}" class="r-pr">¥{{item.value}}</view>
-          <view class="r-fl"><image class="r-svg" src="/components/icon-badge/reward-flower.svg" mode="aspectFit" aria-hidden="true"/> {{item.flowers}} 朵小红花</view>
+          <view class="r-fl">
+            <image class="r-svg" src="/components/icon-badge/reward-flower.svg" mode="aspectFit" aria-hidden="true"/>
+            <text>{{item.flowers}} 朵小红花</text>
+          </view>
         </view>
-      </view>
-    </view>
-  </view>
-  <view id="home-live">
-    <view class="r-sec">
-      <view class="r-lft"><view class="r-h3">正在直播</view><text class="r-sub">养生讲座 · 才艺 · 好货</text></view>
-      <text class="r-more" bindtap="goLive">直播广场 ›</text>
-    </view>
-    <view class="r-live-entry" bindtap="goLive">
-      <view class="r-li">直播</view>
-      <view class="r-lt"><view class="r-t">直播广场</view><view class="r-d">养生讲座 · 才艺直播 · 直播带货</view></view>
-      <text class="r-red">{{streamCount ? streamCount + ' 场直播中' : (upcomingCount ? upcomingCount + ' 场预告' : '暂无直播')}}</text>
-    </view>
-    <view class="r-live2">
-      <view class="r-lc" wx:for="{{liveCards}}" wx:key="id" data-topic="{{item.topic}}" data-id="{{item.id}}" bindtap="goLive">
-        <view class="r-im"><image src="{{item.photo}}" mode="aspectFill"/><text class="r-on">● {{item.badge}}</text></view>
-        <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-h">{{item.caption}}</view></view>
       </view>
     </view>
   </view>

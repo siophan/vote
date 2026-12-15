@@ -58,7 +58,7 @@ def test_submit_auto_enrolls_and_is_pending(client):
     assert set(sub) == {
         "id", "event_id", "event_title", "title", "description", "video_url", "finder_user_name",
         "feed_id", "feed_token", "status", "reject_reason", "like_count", "flower_count", "liked", "rank",
-        "author", "created_at", "entry_group", "share_count", "cover_url",
+        "author", "created_at", "entry_group", "share_count", "cover_url", "submit_mode", "finder_nickname", "is_demo",
     }
     me = client.get("/api/v1/me", headers=h).json()
     assert me["enrolled_count"] == 1 and me["submission_count"] == 1

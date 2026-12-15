@@ -1,0 +1,81 @@
+<view class="opc-page">
+  <view class="opc-hero">
+    <view class="opc-tag">净利润三分法 · 平台{{data.rules_summary.platform_rate}} · 风险池{{data.rules_summary.risk_pool_rate}} · 渠道{{data.rules_summary.channel_pool_rate}}</view>
+    <view class="opc-ht">{{tab === 'channel' ? '渠道服务商合作中心' : 'OPC 社区主理人中心'}}</view>
+    <view class="opc-hs">当前规则 V{{data.rules_summary.revision}} · 按订单净利润计提，仅「主理人—归属用户」单层归属。</view>
+  </view>
+
+  <view class="opc-tabs">
+    <view class="ot {{tab === 'manager' ? 'on' : ''}}" data-tab="manager" bindtap="setTab">OPC 主理人</view>
+    <view class="ot {{tab === 'channel' ? 'on' : ''}}" data-tab="channel" bindtap="setTab">渠道服务商</view>
+  </view>
+
+  <!-- 身份卡片 -->
+  <view class="opc-card" wx:if="{{activeRole}}">
+    <view class="oc-top">
+      <view>
+        <view class="oc-nm">{{activeRole.name}}</view>
+        <view class="oc-st">{{activeRole.status === 'ACTIVE' ? '已签约 · 正常计酬' : '状态暂停 · 暂挂计酬'}}</view>
+      </view>
+      <text class="oc-tier" wx:if="{{activeRole.effective_tier_label}}">{{activeRole.effective_tier_label}}</text>
+      <text class="oc-tier" wx:else>渠道 {{data.rules_summary.channel_pool_rate}}</text>
+    </view>
+    <view class="oc-code-bar" bindtap="copyCode">
+      <text>专属服务码：<text class="oc-b">{{activeRole.invite_code}}</text></text>
+      <text class="oc-copy">复制码</text>
+    </view>
+    <view class="oc-stats">
+      <view class="os-i">
+        <view class="os-v">¥{{activeRole.settled_commission}}</view>
+        <view class="os-l">累计已结算分润</view>
+      </view>
+      <view class="os-i">
+        <view class="os-v">{{activeRole.attributed_users}}</view>
+        <view class="os-l">名下归属用户</view>
+      </view>
+      <view class="os-i" wx:if="{{tab === 'manager'}}">
+        <view class="os-v">¥{{activeRole.current_month_gmv}}</view>
+        <view class="os-l">本月归属成交额</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="opc-card" wx:else>
+    <view class="oc-nm">当前账号尚未开通{{tab === 'channel' ? '渠道服务中心' : 'OPC 社区主理人'}}身份</view>
+    <view class="oc-empty-d">如需申请成为龄花里社区主理人或渠道服务商，请联系人工客服审核开通；如果您持有主理人专属服务码，可在下方绑定服务归属：</view>
+    <view class="bind-row">
+      <input class="bind-inp" value="{{bindCode}}" bindinput="onBindInput" placeholder="输入主理人专属码（如 OPCHZ001）"/>
+      <button class="bind-btn" loading="{{binding}}" bindtap="submitBind">绑定</button>
+    </view>
+  </view>
+
+  <!-- 五档分润规则表 -->
+  <view class="opc-card">
+    <view class="oc-h">五档分润表（按名下归属用户月成交额 G 核定）</view>
+    <view class="tier-hd">
+      <text>档位</text><text>月成交额起点</text><text>主理人</text><text>渠道中心</text>
+    </view>
+    <view class="tier-row" wx:for="{{data.tier_table}}" wx:key="tier">
+      <text class="tr-b">{{item.label}}</text>
+      <text>¥{{item.min_gmv}}+</text>
+      <text class="tr-o">{{item.manager_rate}}</text>
+      <text class="tr-g">{{item.channel_rate}}</text>
+    </view>
+    <view class="oc-tip">· 归属用户首单注册锁定 12 个月，复购或服务记录自动顺延 12 个月。计酬仅看归属成交额与订单净利润，无上下线层级。</view>
+  </view>
+
+  <!-- 最近分润流水 -->
+  <view class="opc-card" wx:if="{{data.ledgers && data.ledgers.length}}">
+    <view class="oc-h">最近分润流水</view>
+    <view class="led-row" wx:for="{{data.ledgers}}" wx:key="id">
+      <view>
+        <view class="lr-t">订单 #{{item.order_id}} · 净利 ¥{{item.net_profit}}</view>
+        <view class="lr-s">V{{item.revision}} · {{item.source_type === 'MANAGER' ? '主理人促成（' + item.tier_snapshot + '档）' : '渠道自营'}} · {{item.status === 'settled' ? '已结算' : (item.status === 'reversed' ? '已冲正' : '暂挂')}}</view>
+      </view>
+      <view class="lr-v">
+        <view class="tr-o">主理人 ¥{{item.manager_amt}}</view>
+        <view class="tr-g">渠道 ¥{{item.channel_amt}}</view>
+      </view>
+    </view>
+  </view>
+</view>

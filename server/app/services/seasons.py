@@ -1,9 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from sqlalchemy import select
 from app.errors import bad_request
 from app.models import AppSetting, Season, Event, SeasonEntry
 from app.season_programme import PROGRAMME
-from app.rules import china_day
+from app.rules import CHINA_TZ, china_day
 
 
 
@@ -12,6 +12,12 @@ def season_covers(db):
     for key, value in db.execute(select(AppSetting.key, AppSetting.value).where(AppSetting.key.startswith("season-cover:"))):
         covers[int(key.split(":")[1])] = value
     return covers
+
+
+def default_honor(event):
+    if event.season and event.season.title == "冬季暖心季" and event.topic_tag == "#龄花里晒晒我的小幸福":
+        return "幸福之家"
+    return ""
 
 
 def entry_groups(event):
@@ -33,12 +39,23 @@ def configured_event(*, published=True):
     periods = select(Season.id).where(Season.publication != "retired")
     if published:
         periods = periods.where(Season.publication != "draft")
-    return Event.season_id.in_(periods) & Event.id.in_(select(SeasonEntry.event_id))
+    return (Event.season_id.in_(periods) & Event.id.in_(select(SeasonEntry.event_id))) | Event.is_regular.is_(True)
 
 
 def visible_event():
     from app.zones import zone_event
     return configured_event() | zone_event()
+
+
+def season_cutoff(season):
+    return datetime.combine(season.ends_on + timedelta(days=1), time.min, CHINA_TZ)
+
+
+def voting_cutoff(event):
+    if event.voting_ends_at:
+        end = event.voting_ends_at
+        return end.replace(tzinfo=end.tzinfo or UTC)
+    return season_cutoff(event.season) if event.season else None
 
 
 def check_registration(db, event):

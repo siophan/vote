@@ -22,6 +22,7 @@ const tabs = [
 ]
 Component({
   properties: {
+    compact: Boolean,
     sectionPage: { type: Boolean, value: false, observer(value) { if (value) this.setData({ selected: 4 }) } }
   },
   data: {
@@ -31,7 +32,7 @@ Component({
   methods: {
     onTap(e) {
       const index = e.currentTarget.dataset.index
-      if (this.data.sectionPage || this.data.selected !== index) wx.switchTab({ url: '/' + this.data.tabs[index].pagePath })
+      if (this.data.compact || this.data.sectionPage || this.data.selected !== index) wx.switchTab({ url: '/' + this.data.tabs[index].pagePath })
     }
   }
 })

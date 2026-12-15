@@ -2,15 +2,19 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, UploadFile
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from sqlalchemy import func, select
 
-from app.config import UPLOADS_DIR
+from app.config import UPLOADS_DIR, get_settings
 from app.deps import DB, CurrentUser
 from app.errors import bad_request
 from app.models import Enrollment, Event, Invitation, Order, Submission, User
 from app.routers.common import Pagination
-from app.rules import upload_url
+from app.rules import asset_url, upload_url
+from app.routers.content import public_content
+from app.wechat import MiniApiError, mini_api
 from app.schemas import (
     AvatarOut,
     CheckinOut,
@@ -115,7 +119,8 @@ def my_orders(user: CurrentUser, db: DB) -> list[OrderOut]:
         db.rollback()
         log.exception("closing expired orders for user %s failed", uid)
     orders = db.scalars(select(Order).where(Order.user_id == uid).order_by(Order.id.desc())).unique().all()
-    return [order_out(o) for o in orders]
+    from app.services.after_sales import attach_cases
+    return attach_cases(db, [order_out(o) for o in orders])
 
 
 @router.post("/checkin", response_model=CheckinOut)
@@ -148,3 +153,67 @@ def my_invitations(user: CurrentUser, db: DB, pg: Annotated[Pagination, Depends(
         for inv, u in rows
     ]
     return Page(items=items, total=total)
+
+
+def _invite_ready() -> bool:
+    settings = get_settings()
+    return bool(settings.WECHAT_APPID and settings.WECHAT_SECRET and not settings.WECHAT_MOCK_LOGIN)
+
+
+@router.get("/invite-qr.png")
+def invite_qr_png(db: DB, code: str = Query(pattern=r"^[A-Za-z0-9_-]{1,24}$")) -> Response:
+    if not _invite_ready():
+        raise HTTPException(503, "小程序码暂未开通，请使用好友转发")
+    if not db.scalar(select(User.id).where(User.invite_code == code, ~User.frozen, User.deleted_at.is_(None))):
+        raise HTTPException(404, "邀请码不可用")
+    try:
+        data, media_type = mini_api().invite_image(code)
+    except (httpx.HTTPError, MiniApiError, ValueError, AttributeError):
+        raise HTTPException(502, "暂时无法生成小程序码，请使用好友转发") from None
+    return Response(content=data, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/invite-poster")
+def my_invite_poster(user: CurrentUser, db: DB) -> dict:
+    """邀请参赛海报生成页 V1 数据（专属邀请码、统计与 3 种风格模板）."""
+    from app.services.opc import ensure_user_invite_code
+
+    code = ensure_user_invite_code(db, user)
+    db.commit()
+    total = db.scalar(select(func.count()).select_from(Invitation).where(Invitation.inviter_id == user.id)) or 0
+    rewarded = db.scalar(
+        select(func.count()).select_from(Invitation).where(
+            Invitation.inviter_id == user.id, Invitation.status == "rewarded"
+        )
+    ) or 0
+    pending = db.scalar(
+        select(func.count()).select_from(Invitation).where(
+            Invitation.inviter_id == user.id, Invitation.status == "pending"
+        )
+    ) or 0
+
+    base = get_settings().ASSET_BASE_URL.split("/static/")[0].rstrip("/")
+    qr_url = f"{base}/api/v1/me/invite-qr.png?code={code}" if _invite_ready() else ""
+
+    palette = [
+        ("warm", "#E8632C", "#C44E1E", "#FFF0E8", "v9-event-family-photo.jpg"),
+        ("happy", "#D98B3A", "#A8661F", "#FFF3E4", "v9-event-joyful-baby.jpg"),
+        ("gather", "#2F9E74", "#227A59", "#E9F6F0", "v9-event-talent-show.jpg"),
+    ]
+    styles = []
+    items = public_content("posters", db)["content"]["items"]
+    for item, (key, color, dark, light, fallback) in zip(items, palette):
+        custom = asset_url(item.get("cover"))
+        styles.append(dict(item, key=key, color=color, color_dark=dark, color_light=light,
+                           custom_cover=custom, image_url=custom or asset_url(fallback)))
+    return {
+        "user_id": user.id,
+        "nickname": user.nickname,
+        "avatar_url": user.avatar_url,
+        "invite_code": code,
+        "invited_count": int(total),
+        "rewarded_count": int(rewarded),
+        "pending_count": int(pending),
+        "qr_url": qr_url,
+        "styles": styles,
+    }

@@ -14,6 +14,7 @@ App({
   onLaunch(options) {
     // 先暂存分享来源，登录时要带给后端
     share.captureLaunch(options)
+    this.captureInviteCode(options)
     // 不在启动时登录：游客可以直接浏览，用户在登录页主动点登录才登录。
     // 老用户已有登录凭证但没缓存用户 id 时，补取一次，分享路径才带得上 from
     if (auth.isLoggedIn() && !share.getCachedUserId()) {
@@ -27,7 +28,20 @@ App({
   onShow(options) {
     // 热启动时从新的分享卡片进来，query 里也会带 from（点赞时使用）
     share.captureLaunch(options)
+    this.captureInviteCode(options)
     this.dailyCheckin()
+  },
+
+  captureInviteCode(options) {
+    const query = options && options.query || {}
+    let code = query.invite_code
+    if (!code && query.scene) {
+      try {
+        const match = /^i=([A-Za-z0-9_-]{1,24})$/.exec(decodeURIComponent(query.scene))
+        if (match) code = match[1]
+      } catch (_) { return }
+    }
+    if (code) this.globalData.launchInviteCode = String(code).trim()
   },
 
   // 已登录用户每天第一次打开时打卡一次（游客不打卡；登录成功后登录页会再调一次）。

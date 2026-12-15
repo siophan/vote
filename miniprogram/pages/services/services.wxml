@@ -1,44 +1,148 @@
-<view class="ref-page">
-  <view class="r-endorse"><text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}</view>
-  <view class="r-quick">
-    <view class="r-qk" data-section="kitchen" bindtap="jump"><view class="r-ic kitchen-ic">膳</view><view class="r-t">药膳厨房</view><view class="r-d">节气食养 · 时令进补</view></view>
-    <view class="r-qk" data-section="travel" bindtap="jump"><view class="r-ic travel-ic">游</view><view class="r-t">康养旅游</view><view class="r-d">慢旅行 · 结伴同行</view></view>
-    <view class="r-qk" data-section="live" bindtap="jump"><view class="r-ic live-ic">播</view><view class="r-t">直播广场</view><view class="r-d">养生科普 · 才艺展播</view></view>
+<view class="svc-page">
+  <!-- 顶部暖橙 Hero 卡 -->
+  <view class="svc-hero">
+    <view class="svc-hero-t">花样银龄，学养结合</view>
+    <view class="svc-hero-d">名师讲课、药膳调理、康养游学——把健康和好日子，都送到您身边。</view>
   </view>
-  <view wx:if="{{error}}" class="r-empty" bindtap="load">{{error}} · 点击重试</view>
-  <view wx:elif="{{loading}}" class="r-empty">正在加载服务…</view>
-  <block wx:else>
-  <view class="r-sec" id="kitchen"><view class="r-lft"><view class="r-h3">药膳厨房</view><text class="r-sub">冬至进补 · 节气食养</text></view><text class="r-more" data-section="kitchen" bindtap="all">全部 ›</text></view>
-  <view class="r-intro"><view class="clock-icon"></view>节气换菜、药膳师带教，跟着课程在家就能做</view>
-  <view class="r-kcards">
-    <view class="r-kc" wx:for="{{kitchen}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-      <view class="r-im"><image src="{{item.image_url}}" mode="aspectFill"/><text class="r-tag">{{item.badge}}</text></view>
-      <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-d">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</view>
-        <view class="r-pr"><block wx:if="{{item.kind === 'kit'}}"><text class="r-small">¥</text>{{item.price}} <text class="r-small">商城同款</text></block>
-          <text wx:else class="r-cls">免费 · {{item.party_size ? '已报名' : (item.state === 'open' ? '报名中' : '报名结束')}}</text></view></view>
+
+  <!-- 三模块快速锚点导航 -->
+  <view class="svc-nav">
+    <view class="svc-pill orange" data-target="#sec-academy" bindtap="jump">
+      <view class="sp-ic"><image src="./assets/academy.svg"/></view>
+      <view class="sp-t">杏林学堂</view>
+      <view class="sp-s">{{academyCount}} 堂名师课</view>
+    </view>
+    <view class="svc-pill green" data-target="#sec-diet" bindtap="jump">
+      <view class="sp-ic"><image src="./assets/diet.svg"/></view>
+      <view class="sp-t">药膳食养</view>
+      <view class="sp-s">{{diet.length}} 道调理膳</view>
+    </view>
+    <view class="svc-pill blue" data-target="#sec-retreat" bindtap="jump">
+      <view class="sp-ic"><image src="./assets/retreat.svg"/></view>
+      <view class="sp-t">康养游学</view>
+      <view class="sp-s">{{retreat.length}} 处好基地</view>
     </view>
   </view>
-  <view class="r-recipes">
-    <view class="r-rrow" wx:for="{{recipes}}" wx:key="id" data-id="{{item.id}}" bindtap="open"><view class="r-medal {{index === 0 ? 'r-top' : ''}}">{{index + 1}}</view><view class="r-tt"><view class="r-n">{{item.name}}</view><view class="r-c">{{item.summary}}</view></view><text class="r-go">看菜谱 ›</text></view>
-    <view wx:if="{{!recipes.length}}" class="r-empty">暂无收录菜谱</view>
-    <view class="recipe-note" bindtap="foodEvent">赛事优秀菜谱署名收录「龄花里家常菜谱」，查看本期赛事并投稿</view>
+
+  <view wx:if="{{error}}" class="svc-empty" bindtap="load">{{error}} · 点击重试</view>
+
+  <!-- 01 · 杏林学堂 -->
+  <view id="sec-academy" class="mod-head orange">
+    <text class="mh-no">01</text>
+    <view class="mh-tx">
+      <view class="mh-t">杏林学堂</view>
+      <view class="mh-s">名师开课 · 点开就能跟着学</view>
+    </view>
+    <view class="mh-icon"><image src="./assets/academy.svg"/></view>
   </view>
-  <view class="r-sec" id="travel"><view class="r-lft"><view class="r-h3">康养旅游</view><text class="r-sub">慢旅行 · 结伴游</text></view><text class="r-more" data-section="travel" bindtap="all">全部线路 ›</text></view>
-  <view class="r-tours"><view class="r-tc" wx:for="{{trips}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-    <view class="r-im"><image src="{{item.image_url}}" mode="aspectFill"/><text class="r-tag">{{item.badge}}</text></view>
-    <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-d">{{item.summary}}</view><view class="r-meta"><text wx:for="{{item.tags}}" wx:key="*this" wx:for-item="tag">{{tag}}</text></view>
-    <view class="r-pr"><text class="r-now">¥{{item.price}} <text class="r-small">/人{{item.offer ? ' · ' + item.offer : ''}}</text></text><text class="r-book">{{item.party_size ? '已登记' : (item.state === 'open' ? '报名' : '已结束')}}</text></view></view>
-  </view></view>
-  <view wx:if="{{!trips.length}}" class="r-empty">暂无线路</view>
-  <view class="r-sec" id="live"><view class="r-lft"><view class="r-h3">直播广场</view><text class="r-sub">养生科普 · 才艺展播 · 源头好货</text></view><text class="r-more" data-section="live" bindtap="all">进入广场 ›</text></view>
-  <view wx:if="{{feature}}" class="r-livemain" id="room-{{feature.id}}" data-id="{{feature.id}}" bindtap="open">
-    <view class="r-vim"><image src="{{feature.image_url}}" mode="aspectFill"/><view class="r-live"><text class="r-i"></text>直播中</view><text class="r-cnt">{{feature.audience}}</text></view>
-    <view class="r-bd"><view class="r-t">{{feature.title}}</view><view class="r-d">{{feature.summary}}</view><view class="r-btn">进入直播间 · 有好货</view></view>
+
+  <view wx:if="{{leadCourse}}" class="lead-card" data-kind="academy" data-id="{{leadCourse.id}}" bindtap="openVideo">
+    <view class="lead-img">
+      <image src="{{leadCourse.cover}}" mode="aspectFill"/>
+      <text class="lead-badge">{{leadCourse.badge || '领衔名师课'}}</text>
+      <view class="play-btn"></view>
+    </view>
+    <view class="lead-bd">
+      <view class="lead-t">{{leadCourse.title}}</view>
+      <view class="lead-d">{{leadCourse.summary}}</view>
+      <view class="lead-inst">
+        <text class="inst-dot">{{leadCourse.instructor_badge || '师'}}</text>
+        <text>{{leadCourse.instructor}}</text>
+      </view>
+      <text wx:if="{{leadCourse.duration}}" class="dur-tag">时长 {{leadCourse.duration}}</text>
+    </view>
   </view>
-  <view class="r-lives"><view wx:for="{{streams}}" wx:key="id" class="r-lc" id="room-{{item.id}}" data-id="{{item.id}}" bindtap="open">
-    <view class="r-im"><image src="{{item.image_url}}" mode="aspectFill"/><text class="r-live">直播中</text></view>
-    <view class="r-bd"><view class="r-t">{{item.title}}</view><view class="r-d">{{item.audience}}</view></view></view></view>
-  <view wx:for="{{upcoming}}" wx:key="id" class="r-livenext"><view class="r-pre">预告</view><view class="r-tt" data-id="{{item.id}}" bindtap="open"><view class="r-n">{{item.when}} · {{item.title}}</view><view class="r-c">点击预约，开播提醒您</view></view><text class="r-book" data-id="{{item.id}}" bindtap="reserve">{{item.party_size ? '已预约' : '预约'}}</text></view>
-  <view wx:if="{{!feature && !upcoming.length}}" class="r-empty">暂无直播安排</view>
-  </block>
+
+  <view class="mini-grid" wx:if="{{otherCourses.length}}">
+    <view class="svc-course-card" wx:for="{{otherCourses}}" wx:key="id" data-kind="academy" data-id="{{item.id}}" bindtap="openVideo">
+      <view class="mini-img">
+        <image src="{{item.cover}}" mode="aspectFill"/>
+        <view class="play-sm"></view>
+        <text wx:if="{{item.duration}}" class="mini-dur">{{item.duration}}</text>
+      </view>
+      <view class="mini-bd">
+        <view class="mini-t">{{item.title}}</view>
+        <view class="mini-s">{{item.instructor}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 02 · 药膳食养 -->
+  <view id="sec-diet" class="mod-head green">
+    <text class="mh-no">02</text>
+    <view class="mh-tx">
+      <view class="mh-t">药膳食养</view>
+      <view class="mh-s">同样的食材 · 不同的搭配与做法</view>
+    </view>
+    <view class="mh-icon"><image src="./assets/diet.svg"/></view>
+  </view>
+
+  <view class="diet-tip">教您<text class="dt-b">辨体质、选食材、懂搭配</text>，做出对身体真正好的药膳。</view>
+
+  <view class="diet-list">
+    <view class="diet-row" wx:for="{{diet}}" wx:key="id" data-kind="diet" data-id="{{item.id}}" bindtap="openVideo">
+      <view class="diet-img">
+        <image src="{{item.cover}}" mode="aspectFill"/>
+        <view class="play-sm"></view>
+      </view>
+      <view class="diet-bd">
+        <view class="diet-t">{{item.title}}</view>
+        <view class="diet-d">{{item.summary}}</view>
+        <view class="diet-meta">
+          <text class="diet-tag" wx:for="{{item.tags}}" wx:key="*this" wx:for-item="tg">{{tg}}</text>
+          <text wx:if="{{item.duration}}" class="diet-dur">{{item.duration}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 03 · 康养游学 -->
+  <view id="sec-retreat" class="mod-head blue">
+    <text class="mh-no">03</text>
+    <view class="mh-tx">
+      <view class="mh-t">康养游学</view>
+      <view class="mh-s">风景秀美 · 配套完善的好基地</view>
+    </view>
+    <view class="mh-icon"><image src="./assets/retreat.svg"/></view>
+  </view>
+
+  <view class="retreat-grid">
+    <view class="retreat-card" wx:for="{{retreat}}" wx:key="id" data-id="{{item.id}}" bindtap="openRetreat">
+      <view class="ret-img">
+        <image src="{{item.cover}}" mode="aspectFill"/>
+        <text wx:if="{{item.category_label}}" class="ret-cat">{{item.category_label}}</text>
+      </view>
+      <view class="ret-bd">
+        <view class="ret-t">{{item.title}}</view>
+        <view class="ret-loc" wx:if="{{item.location}}"><image src="./assets/pin.svg"/>{{item.location}}</view>
+        <view class="ret-tags">
+          <text class="ret-tag" wx:for="{{item.tags}}" wx:key="*this" wx:for-item="tg">{{tg}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="svc-foot">花样银龄，乐在龄里 · 龄花里</view>
+
+  <!-- 课程/药膳视频播放弹层 -->
+  <view class="vmask" wx:if="{{activeVideo}}" bindtap="closeVideo">
+    <view class="vplayer" catchtap="noop">
+      <view class="vp-head">
+        <text class="vp-ht">{{activeVideo.kind === 'diet' ? '药膳视频' : '名师课程'}}</text>
+        <text class="vp-x" bindtap="closeVideo">×</text>
+      </view>
+      <view class="vp-stage">
+        <video wx:if="{{activeVideo.video_url}}" class="vp-video" src="{{activeVideo.video_url}}" poster="{{activeVideo.image_url}}" controls autoplay/>
+        <block wx:else>
+          <image class="vp-cover" src="{{activeVideo.cover}}" mode="aspectFill"/>
+          <text class="vp-demo-pill">视频暂未上线</text>
+        </block>
+      </view>
+      <view class="vp-bd">
+        <view class="vp-name">{{activeVideo.title}}</view>
+        <view class="vp-sub" wx:if="{{activeVideo.instructor}}">{{activeVideo.instructor}} · 时长 {{activeVideo.duration}}</view>
+        <view class="vp-desc">{{activeVideo.body || activeVideo.summary}}</view>
+      </view>
+    </view>
+  </view>
 </view>
