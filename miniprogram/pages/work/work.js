@@ -64,12 +64,19 @@ Page({
           votingClosed: !work.voting_enabled || (!!work.voting_ends_at && Date.parse(work.voting_ends_at) <= Date.now()),
           error: ''
         })
-        if (work.status === 'approved' && me && this.directFrom && this.directFrom !== me.id) {
-          api.post('/submissions/' + work.id + '/referral?sender_id=' + this.directFrom, null, { auth: false }).catch(() => {})
-        }
+        if (me) this.postReferral(work, me.id)
         this.syncShareMenu(work)
       })
       .catch((err) => this.setData({ error: err.message }))
+  },
+
+  // 记一次分享来源（从分享卡片直接打开、看的人已登录才记）。游客打开后在本页登录（比如点赞时），
+  // 登录后再补记；每次打开页面只记一次
+  postReferral(work, meId) {
+    if (this.referralPosted || !work || work.status !== 'approved') return
+    if (!meId || !this.directFrom || this.directFrom === meId) return
+    this.referralPosted = true
+    api.post('/submissions/' + work.id + '/referral?sender_id=' + this.directFrom, null, { auth: false }).catch(() => {})
   },
 
   // 小程序里打不开视频号网页链接，只能复制后到微信聊天里点开；分步说清楚
@@ -109,8 +116,16 @@ Page({
     this.setData({ liking: true })
     // 只在有合法来源时才带 from_user_id（不能传空串或 null）
     const body = this.from ? { from_user_id: this.from } : {}
-    api
-      .post(`/submissions/${work.id}/like`, body)
+    const wasGuest = !auth.isLoggedIn()
+    auth
+      .ensureLogin()
+      .then(() => {
+        if (wasGuest) {
+          const user = getApp().globalData.user
+          this.postReferral(work, user && user.id)
+        }
+        return api.post(`/submissions/${work.id}/like`, body)
+      })
       .then((res) => {
         this.setData({
           liking: false,
