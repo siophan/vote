@@ -44,6 +44,13 @@ function cancelToast(o) {
   return '订单状态已更新'
 }
 
+// Completed orders take after-sale requests for AFTER_SALE_DAYS after completion (server rule).
+const AFTER_SALE_DAYS = 7
+function afterSaleExpired(o, now) {
+  if (o.status !== 'completed' || !o.completed_at) return false
+  return now - parseTime(o.completed_at) > AFTER_SALE_DAYS * 86400000
+}
+
 Page({
   data: {
     statusTabs: STATUS_TABS,
@@ -139,7 +146,7 @@ Page({
           .filter((o) => !this.flowersOnly || !o.cash_total)
           .map((o) =>
             Object.assign({}, o, {
-              canApply: o.product.kind === 'goods' && ['pending_shipment','shipped','completed'].includes(o.status) && (!o.after_sale || o.after_sale.status === 'rejected'),
+              canApply: o.product.kind === 'goods' && ['pending_shipment','shipped','completed'].includes(o.status) && (!o.after_sale || o.after_sale.status === 'rejected') && !afterSaleExpired(o, Date.now()),
               history: o.after_sale ? o.after_sale.history.map(h => ({ ...h, time: format.datetime(h.at) })) : [],
               tone: TONES[o.status] || '',
               created: format.datetime(o.created_at),
