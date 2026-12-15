@@ -21,7 +21,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -441,13 +441,26 @@ def reverse_order_commission(
 
 
 def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decimal:
-    """统计主理人名下归属用户在指定自然月的有效消费成交总额（元）."""
+    """统计主理人名下归属用户在指定自然月的有效消费成交总额（元）.
+
+    只算下单时归属该主理人的订单：有分润流水的按流水上的 manager_id（下单时的归属，
+    之后改绑不搬走）；净利润为 0 没有流水的，按当前归属的有效期
+    [first_order_at, valid_until] 判断。绑定之前的订单不算。"""
     start_utc, end_utc = _month_range_utc(stat_month)
     total_cents = db.scalar(
         select(func.coalesce(func.sum(Order.pay_amount), 0))
-        .join(UserAttribution, UserAttribution.user_id == Order.user_id)
+        .outerjoin(CommissionLedger, CommissionLedger.order_id == Order.id)
+        .outerjoin(UserAttribution, UserAttribution.user_id == Order.user_id)
         .where(
-            UserAttribution.owner_promoter_id == promoter_id,
+            or_(
+                CommissionLedger.manager_id == promoter_id,
+                and_(
+                    CommissionLedger.id.is_(None),
+                    UserAttribution.owner_promoter_id == promoter_id,
+                    Order.created_at >= UserAttribution.first_order_at,
+                    Order.created_at <= UserAttribution.valid_until,
+                ),
+            ),
             Order.cash_total > 0,
             Order.status.in_(("pending_shipment", "shipped", "completed")),
             Order.created_at >= start_utc,

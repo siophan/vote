@@ -168,3 +168,26 @@ def test_frozen_author_gets_no_reward_on_approval(client, db):
     assert balance(client, h) == 0
     db.expire_all()
     assert db.get(Submission, sid).upload_rewarded is False
+
+
+def test_approving_an_approved_work_again_pays_nothing_withheld_while_frozen(client, db):
+    # Spec: rewards withheld while frozen are not paid after unfreezing. A
+    # second approve of an already approved work is not a new approval.
+    h = login(client)
+    uid = client.get("/api/v1/me", headers=h).json()["id"]
+    sid = submit(client, h).json()["id"]
+    client.post(f"/api/v1/admin/users/{uid}/freeze", json={"frozen": True, "reason": "x"}, headers=ADMIN)
+    approve(client, sid)
+    client.post(f"/api/v1/admin/users/{uid}/freeze", json={"frozen": False}, headers=ADMIN)
+    approve(client, sid, feed_token="tok-new")
+    assert balance(client, h) == 0
+    assert _entries(db, "upload_reward") == []
+    assert db.get(Submission, sid).feed_token == "token/tok-new"  # the fields still update
+
+
+def test_approving_an_approved_work_again_does_not_reward_twice(client, db):
+    h = login(client)
+    sid = submit(client, h).json()["id"]
+    approve(client, sid)
+    approve(client, sid)
+    assert balance(client, h) == 10 and len(_entries(db, "upload_reward")) == 1

@@ -363,3 +363,61 @@ def test_rollout_v2_regular_events(client, db):
     zone = {z["name"]: z["count"] for z in client.get("/api/v1/zones").json()["zones"]}
     events = client.get("/api/v1/events?limit=100").json()
     assert zone and events["total"] >= 2
+
+
+def _opc_buyer(db, openid):
+    u = User(openid=openid, nickname="b", city="", district="", community="", flower_balance=0, growth_value=0)
+    db.add(u)
+    db.flush()
+    return u
+
+
+def _paid_order(db, user, when, yuan):
+    from app.services.opc import record_order_commission
+
+    prod = db.query(Product).first()
+    order = Order(user_id=user.id, product_id=prod.id, quantity=1, unit_price=0, total_price=0,
+                  status="completed", cash_total=yuan * 100, pay_amount=yuan * 100, created_at=when)
+    db.add(order)
+    db.flush()
+    record_order_commission(db, order)
+    db.flush()
+    return order
+
+
+def test_opc_month_gmv_skips_orders_before_binding(db):
+    from datetime import UTC, datetime
+
+    from app.services.opc import bind_user_attribution, promoter_month_gmv
+
+    p = Promoter(name="主理人", type="OPC_MANAGER", status="ACTIVE", invite_code="OPCGMV01")
+    db.add(p)
+    u = _opc_buyer(db, "gmv_buyer")
+    _paid_order(db, u, datetime(2026, 12, 3, 4, tzinfo=UTC), 60_000)  # not attributed yet
+    bind_user_attribution(db, u.id, "OPCGMV01", now=datetime(2026, 12, 20, tzinfo=UTC))
+    _paid_order(db, u, datetime(2026, 12, 21, 4, tzinfo=UTC), 300)
+    db.flush()
+    assert promoter_month_gmv(db, p.id, "2026-12") == Decimal("300.00")
+    [tier] = [t for t in settle_monthly_tiers(db, "2026-12") if t.promoter_id == p.id]
+    assert tier.attributed_gmv == Decimal("300.00") and tier.tier == 1
+
+
+def test_opc_month_gmv_stays_with_the_promoter_of_the_order(db):
+    from datetime import UTC, datetime
+
+    from app.services.opc import bind_user_attribution, promoter_month_gmv
+
+    old = Promoter(name="老主理人", type="OPC_MANAGER", status="ACTIVE", invite_code="OPCGMV02")
+    new = Promoter(name="新主理人", type="OPC_MANAGER", status="ACTIVE", invite_code="OPCGMV03")
+    db.add_all([old, new])
+    u = _opc_buyer(db, "gmv_rebinder")
+    bind_user_attribution(db, u.id, "OPCGMV02", now=datetime(2025, 11, 1, tzinfo=UTC))
+    _paid_order(db, u, datetime(2025, 11, 10, 4, tzinfo=UTC), 500)
+    # the attribution lapses (no activity for 12 months), then the user binds another promoter
+    bind_user_attribution(db, u.id, "OPCGMV03", now=datetime(2026, 12, 1, tzinfo=UTC))
+    _paid_order(db, u, datetime(2026, 12, 2, 4, tzinfo=UTC), 200)
+    db.flush()
+    assert promoter_month_gmv(db, old.id, "2025-11") == Decimal("500.00")
+    assert promoter_month_gmv(db, new.id, "2025-11") == Decimal("0.00")
+    assert promoter_month_gmv(db, new.id, "2026-12") == Decimal("200.00")
+    assert promoter_month_gmv(db, old.id, "2026-12") == Decimal("0.00")

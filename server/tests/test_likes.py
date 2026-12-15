@@ -316,3 +316,67 @@ def test_concurrent_likes_do_not_deadlock(client, db, session_factory, monkeypat
     db.expire_all()
     assert db.get(Submission, sid).like_count == 2
     assert len(_entries(db, "like_received")) == 2
+
+
+def _review(client, sid, action, **extra):
+    r = client.post(f"/api/v1/admin/submissions/{sid}/review", json={"action": action, **extra}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+
+
+def _balance(db, uid):
+    db.expire_all()
+    user = db.get(User, uid)
+    return user.flower_balance, user.flower_debt
+
+
+def test_reject_after_approve_claws_back_like_rewards_and_resubmission_pays_one_round(client, db):
+    # Rejecting an approved work takes back what its likes paid the author and
+    # sharers (as with the upload reward); the likers' own rewards stay. Since
+    # rejection frees the link, the same video can come back as a new work, but
+    # its likes then pay only the one round that is live.
+    url = "https://weixin.qq.com/sph/SameVideo999"
+    author = login(client, "author")
+    author_id = _uid(client, author)
+    sharer = login(client, "sharer")
+    sharer_id = _uid(client, sharer)
+    fans = [login(client, f"fan{i}") for i in range(3)]
+    s1 = submit(client, author, url=url).json()["id"]
+    approve(client, s1, feed_token="tok-same")
+    for fan in fans:
+        assert _like(client, fan, s1, from_user_id=sharer_id).status_code == 200
+    assert _balance(db, author_id) == (13, 0) and _balance(db, sharer_id) == (3, 0)
+    # the author spent 5 of it, so part of the clawback becomes debt
+    client.post(f"/api/v1/admin/users/{author_id}/flowers", json={"delta": -5, "note": "spent"}, headers=ADMIN)
+    _review(client, s1, "reject", reason="x")
+    assert _balance(db, author_id) == (0, 5)
+    assert _balance(db, sharer_id) == (0, 0)
+    assert db.get(Submission, s1).interaction_flowers == 0
+    assert len(_entries(db, "clawback")) == 7  # upload + 3 owner + 3 share
+    s2 = submit(client, author, url=url).json()["id"]
+    approve(client, s2, feed_token="tok-same")
+    for fan in fans:
+        assert _like(client, fan, s2, from_user_id=sharer_id).status_code == 200
+    # 10 upload + 3 likes earned again, minus the 5 still owed
+    assert _balance(db, author_id) == (8, 0) and _balance(db, sharer_id) == (3, 0)
+
+
+def test_reapprove_after_reject_pays_like_rewards_again(client, db):
+    author, sid = _approved(client)
+    author_id = _uid(client, author)
+    sharer = login(client, "sharer")
+    sharer_id = _uid(client, sharer)
+    for i in range(2):
+        assert _like(client, login(client, f"fan{i}"), sid, from_user_id=sharer_id).status_code == 200
+    _review(client, sid, "reject", reason="x")
+    assert _balance(db, author_id) == (0, 0) and _balance(db, sharer_id) == (0, 0)
+    _review(client, sid, "reject", reason="again")  # nothing more to take back
+    assert len(_entries(db, "clawback")) == 5  # upload + 2 owner + 2 share
+    approve(client, sid)
+    assert _balance(db, author_id) == (12, 0) and _balance(db, sharer_id) == (2, 0)
+    likes = _likes(db, sid)
+    assert [lk.generation for lk in likes] == [2, 2]
+    assert db.get(Submission, sid).interaction_flowers == 4
+    # the re-paid rewards are the live generation: voiding a like takes them back
+    r = client.post("/api/v1/admin/likes/invalidate", json={"like_ids": [likes[0].id], "reason": "fake"}, headers=ADMIN)
+    assert r.json() == {"invalidated": 1, "clawed_back": 2}
+    assert _balance(db, author_id) == (11, 0) and _balance(db, sharer_id) == (1, 0)

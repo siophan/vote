@@ -177,7 +177,8 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) ->
         ensure_feed_unused(db, sub)
         sub.status = "approved"
         sub.reject_reason = None
-        on_approved(db, sub)
+        if not was_approved:  # approving it again only updates the fields above
+            on_approved(db, sub)
         from app.services.opc import touch_attribution
         touch_attribution(db, sub.user_id)
     else:

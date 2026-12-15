@@ -339,3 +339,67 @@ def restore_likes(db: Session, like_ids: list[int], reason: str) -> int:
             )
     db.flush()
     return len(likes)
+
+
+# ---------- a work's review outcome changes: take back and re-pay its likes ----------
+
+
+def _valid_likes(db: Session, sub: Submission) -> list[Like]:
+    return db.scalars(
+        select(Like).where(Like.submission_id == sub.id, Like.status == "valid").order_by(Like.id)
+    ).all()
+
+
+def _held(db: Session, key: str) -> bool:
+    """Whether the reward booked under `key` was paid and not clawed back."""
+    entry = find_award(db, key)
+    return entry is not None and find_award(db, f"claw:{entry.id}") is None
+
+
+def _unpaid_likes(db: Session, sub: Submission) -> list[Like]:
+    """Valid likes of the work whose current generation holds no reward, i.e.
+    whose rewards were taken back when the work was rejected."""
+    return [
+        lk for lk in _valid_likes(db, sub)
+        if not _held(db, owner_key(lk.id, lk.generation)) and not _held(db, share_key(lk.id, lk.generation))
+    ]
+
+
+def like_payees(db: Session, sub: Submission) -> set[int]:
+    """Sharers that `claw_back_work_likes` / `repay_work_likes` may touch
+    (the author always is), so the caller can lock them up front."""
+    return {lk.sharer_id for lk in _valid_likes(db, sub) if lk.sharer_id is not None}
+
+
+def claw_back_work_likes(db: Session, sub: Submission, note: str) -> None:
+    """An approved work was rejected: take back the owner and share rewards of
+    its valid likes (current generation), as `invalidate_likes` does, with
+    debt for what the balance does not cover. The likes stay valid and
+    counted; the likers' own rewards stay. Without this, the freed link could
+    be submitted again and the same people's likes would pay a second round.
+    Caller holds the submission lock and the author's and sharers' locks."""
+    for lk in _valid_likes(db, sub):
+        for key in (owner_key(lk.id, lk.generation), share_key(lk.id, lk.generation)):
+            entry = find_award(db, key)
+            if entry is None:
+                continue
+            amount = claw_back(db, entry, note)
+            sub.interaction_flowers = max(0, sub.interaction_flowers - amount)
+
+
+def repay_work_likes(db: Session, sub: Submission) -> None:
+    """A rejected work is approved again: pay its likes' owner and share
+    rewards anew (new generation, current rules, remaining `work_cap`), as
+    `restore_likes` does. Only likes whose rewards were taken back qualify,
+    so nothing pays twice; frozen users get nothing (no back-pay). Caller
+    holds the submission lock and the author's and sharers' locks."""
+    likes = _unpaid_likes(db, sub)
+    if not likes:
+        return
+    version_id, rules = current_rules(db)
+    author = db.get(User, sub.user_id)
+    for lk in likes:
+        lk.generation += 1
+        sharer = db.get(User, lk.sharer_id) if lk.sharer_id is not None else None
+        _pay_owner_and_share(db, sub, lk.id, lk.generation, author, sharer, version_id, rules)
+    db.flush()
