@@ -9,6 +9,7 @@ API = "/api/v1"
 
 def test_uploads_publish_to_their_configured_surfaces(client, tmp_path, monkeypatch):
     monkeypatch.setattr("app.routers.admin_shop.UPLOADS_DIR", tmp_path)
+    monkeypatch.setattr("app.routers.programme.UPLOADS_DIR", tmp_path)
     buf = BytesIO()
     Image.new("RGB", (24, 24), "white").save(buf, "PNG")
     files = {"file": ("素材.png", buf.getvalue(), "image/png")}
@@ -38,8 +39,14 @@ def test_uploads_publish_to_their_configured_surfaces(client, tmp_path, monkeypa
     assert invalid.status_code == 400 and "email" in invalid.json()["detail"]
     cfg = client.get(API+"/support").json()
     assert cfg["contact_qr"] == cfg["group_qr"] and cfg["contact_qr"].endswith(refs["support"][7:])
-    entry = {"title":"新封面","cover":refs["events"]}
+    entry = {"title":"新封面","cover":refs["events"],"entry_background":refs["events"]}
     assert client.put(API+"/admin/programme/events/1",headers=ADMIN,json=entry).is_success
+    assert client.get(API+"/events/1").json()["cover_url"].endswith(refs["events"][7:])
+    event_path = API + "/admin/programme/events/1"
+    assert client.put(event_path, headers=ADMIN, json={"title":"改名"}).is_success
+    assert client.get(API+"/season-events/1").json()["entry_background_url"].endswith(refs["events"][7:])
+    assert client.put(event_path, headers=ADMIN, json={"title":"改名","entry_background":""}).is_success
+    assert client.get(API+"/season-events/1").json()["entry_background_url"] is None
     assert client.get(API+"/events/1").json()["cover_url"].endswith(refs["events"][7:])
     work = submit(client,login(client)).json()["id"]
     approve(client, work, cover_url=refs["submissions"])

@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "邀请参赛",
+  "usingComponents": {
+    "custom-tab-bar": "/custom-tab-bar/index"
+  }
+}

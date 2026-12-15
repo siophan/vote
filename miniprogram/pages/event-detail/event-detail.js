@@ -17,11 +17,15 @@ Page({
     event: null,
     stats: {},
     works: [],
+    winners: [],
+    certificate: null,
+    expanded: false,
+    visibleWorks: [],
     worksTotal: 0,
     worksPage: 1,
     worksLoading: false,
     error: '',
-    icons: { gift: icons.gift.orange, user: icons.user.olive, flower: icons.flower.orange }
+    icons: { gift: icons.gift.orange, medal: icons.medal.olive, film: icons.film.olive, flower: icons.flower.orange }
   },
 
   onLoad(query) {
@@ -42,12 +46,21 @@ Page({
     this._shown = true
   },
 
+  viewCertificate(e) {
+    const winner = this.data.winners[e.currentTarget.dataset.index]
+    if (winner && winner.certificate) this.setData({ certificate: winner })
+  },
+
+  closeCertificate() {
+    this.setData({ certificate: null })
+  },
+
   onPullDownRefresh() {
     this.load().then(() => wx.stopPullDownRefresh())
   },
 
   onReachBottom() {
-    this.loadMoreWorks()
+    if (this.data.expanded) this.loadMoreWorks()
   },
 
   load() {
@@ -55,17 +68,24 @@ Page({
     return Promise.all([
       api.get(`/events/${id}`),
       api.get(`/season-events/${id}`),
+      api.get(`/events/${id}/winners`).catch(() => []),
       api.get(`/events/${id}/submissions`, { page: 1, page_size: WORKS_PAGE })
     ])
-      .then(([event, programme, works]) => {
+      .then(([event, programme, winners, works]) => {
+        const list = works.items.map(w => workRow(w, event.cover_url))
+        const reward = (event.reward_text || '').match(/^(.*) · ([\d,]+ 朵)$/)
+        const groupLabel = (programme.groups || []).join(' / ') || event.geo
         this.setData({
-          event, season: programme.season, zone: programme.zone || '', honor: programme.honor,
+          groupLabel, heroLabel: [event.category, programme.season ? programme.season.label + programme.season.title : programme.zone ? programme.zone + '专区 · 全年开放' : '常规赛事'].filter(Boolean).join(' · '),
+          rewardCost: reward ? reward[2] : '', rewardName: reward ? reward[1] : event.reward_text,
+          event, season: programme.season, honor: programme.honor,
+          registrationClosed: event.status_text === '报名已截止' || Boolean(programme.season && programme.season.status !== '进行中'),
           error: '',
           stats: {
             participants: format.number(event.participant_count),
             likes: format.number(event.like_count)
           },
-          works: works.items.map(w => workRow(w, event.cover_url)),
+          winners, certificate: null, works: list, visibleWorks: this.data.expanded ? list : list.slice(0, 4),
           worksTotal: works.total,
           worksPage: 1
         })
@@ -76,6 +96,10 @@ Page({
       })
   },
 
+  toggleGallery() {
+    const expanded = !this.data.expanded
+    this.setData({expanded, visibleWorks: expanded ? this.data.works : this.data.works.slice(0, 4)})
+  },
   loadMoreWorks() {
     const { works, worksTotal, worksPage, worksLoading, id } = this.data
     if (worksLoading || works.length >= worksTotal) return
@@ -85,8 +109,9 @@ Page({
       .then((res) => {
         const seen = {}
         works.forEach((w) => (seen[w.id] = true))
+        const list = works.concat(res.items.filter(w => !seen[w.id]).map(w => workRow(w, this.data.event.cover_url)))
         this.setData({
-          works: works.concat(res.items.filter((w) => !seen[w.id]).map(w => workRow(w, this.data.event.cover_url))),
+          works: list, visibleWorks: this.data.expanded ? list : list.slice(0, 4),
           worksTotal: res.total,
           worksPage: worksPage + 1,
           worksLoading: false
@@ -114,7 +139,7 @@ Page({
   onShareAppMessage() {
     const event = this.data.event || {}
     return {
-      title: `${event.title || '龄花里赛事'}｜${event.desc || '用一条视频参加身边的比赛'}`,
+      title: event.share_template || `${event.title || '龄花里赛事'}｜${event.desc || '用一条视频参加身边的比赛'}`,
       path: share.withFrom(`/pages/event-detail/event-detail?id=${this.data.id}`),
       imageUrl: event.cover_url
     }

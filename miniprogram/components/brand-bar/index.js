@@ -2,6 +2,7 @@ const {content, imageUrl} = require('../../utils/content')
 const assets = require('../../utils/assets')
 
 Component({
+  properties: { home: Boolean },
   options: { addGlobalClass: true },
   data: {
     logo: assets.logo,

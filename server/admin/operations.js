@@ -31,7 +31,9 @@ function operationViews({main, api, esc, busy, toast, beijingLocal, beijingIso, 
     const f=dialog.querySelector("form");
     f.querySelector("h2").textContent=title;
     fields.forEach(field=>f.querySelector(".fields").append(input(field,row[field.k])));
-    if (f.elements.cover) imagePicker(f.elements.cover, "events", api);
+    for (const key of ["cover", "badge_image", "entry_background"]) {
+      if (f.elements[key]) imagePicker(f.elements[key], "events", api);
+    }
     f.querySelector("[data-close]").onclick=()=>dialog.close();
     f.onsubmit=e=>{
       e.preventDefault();
@@ -46,12 +48,27 @@ function operationViews({main, api, esc, busy, toast, beijingLocal, beijingIso, 
   async function programme(openId) {
     main.innerHTML = '<header class="page-head"><h1>赛期管理</h1><button class="btn primary" data-new>新增赛期</button></header><section class="period-list" data-list></section>';
     const list = main.querySelector("[data-list]");
+    const showcase = document.createElement("button");
+    showcase.className = "btn";
+    showcase.textContent = "视频号精选";
+    showcase.onclick = () => busy(showcase,null,()=>contentEditor({main,api,busy,toast,back:()=>programme(openId)},["showcase"]));
+    const guide = document.createElement("button");
+    guide.className = "btn";
+    guide.textContent = "报名与分享";
+    guide.onclick = () => busy(guide,null,()=>contentEditor({main,api,busy,toast,back:()=>programme(openId)},["guide"]));
+    main.querySelector("[data-new]").before(showcase, guide);
     const data = await api("/admin/programme");
     if (!list.isConnected) return;
     const state = {draft:"草稿", published:"已发布", archived:"已归档"};
     const periods = [word("title","赛期名称"), word("cover","赛期封面"), word("sort_order","显示顺序","number"), word("starts_on","开始日期","date"), word("ends_on","结束日期","date"), word("publication","发布状态","text",Object.entries(state))];
-    const fields = [word("title","子分类名称"), word("sort_order","显示顺序","number"), word("cover","赛事封面"), word("desc","参赛说明","textarea"),
-      word("reward_product_id","关联奖品","id",[["","无"],...options(data.products)]), word("registration_ends_at","报名截止（北京时间）","datetime-local"),word("voting_ends_at","点赞截止（北京时间）","datetime-local")];
+    const fields = [word("title","赛事标题"), word("subtitle","副标题"), word("category","分类（文本）"),
+      word("cover","赛事封面"), word("entry_background","报名投稿背景图（建议 2:1，留空使用默认图）"),
+      word("badge_image","右上角图标"), word("ai_label","展示标签"),
+      word("topic_tag","视频号话题"), word("interactive_tag","互动话题"),
+      word("share_template","分享文案","textarea"), word("entry_groups","参赛组别（每行一项）","lines"),
+      word("honor","荣誉证书名称（留空不显示）"),
+      word("desc","参赛说明","textarea"), word("heat","热度","number"), word("sort_order","期内排序","number"),
+      word("reward_product_id","关联奖品","id",[["","无"],...data.products.map(p=>[p.id, p.name+" · "+p.price+" 朵"])]), word("registration_ends_at","报名截止（北京时间）","datetime-local"),word("voting_ends_at","点赞截止（北京时间）","datetime-local")];
     async function write(path, method, body, period) {
       const result = await api("/admin/programme/" + path, {method, body});
       await programme(period || result.id);
@@ -64,10 +81,10 @@ function operationViews({main, api, esc, busy, toast, beijingLocal, beijingIso, 
       const card = document.createElement("details");
       card.className = "period-card";
       card.open = season.id === (openId || data.seasons[0].id);
-      card.innerHTML = '<summary><span class="period-title">'+esc(season.title)+'</span><span class="badge '+(season.publication==="published"?"active":"")+'">'+state[season.publication]+'</span><span class="period-meta">'+esc(season.starts_on)+' — '+esc(season.ends_on)+'　·　'+entries.length+' 个子分类</span></summary>'+
+      card.innerHTML = '<summary><span class="period-title">'+esc(season.title)+'</span><span class="badge '+(season.publication==="published"?"active":"")+'">'+state[season.publication]+'</span><span class="period-meta">'+esc(season.starts_on)+' — '+esc(season.ends_on)+'　·　'+entries.length+' 场主题赛</span></summary>'+
         '<div class="period-body"><div class="period-actions">'+button("period","编辑赛期",season.id)+button("gifts","首页好礼",season.id)+button("reservations","预约名单",season.id)+button("retire","移除赛期",season.id)+'</div>'+
-        '<div class="entry-head"><h2>参赛子分类</h2>'+button("add","新增子分类",season.id)+'</div>'+
-        (entries.map(e=>'<div class="entry-row"><strong>'+esc(e.title)+'</strong><span>'+button("edit","编辑",e.id)+' '+button("remove","移除",e.id)+'</span></div>').join("") || '<p class="hint">本期暂无子分类</p>')+'</div>';
+        '<div class="entry-head"><h2>主题赛</h2>'+button("add","新增主题赛",season.id)+'</div>'+
+        (entries.map(e=>'<div class="entry-row"><strong>'+esc(e.title)+'</strong><span>'+button("edit","编辑",e.id)+' '+button("remove","移除",e.id)+'</span></div>').join("") || '<p class="hint">本期暂无主题赛</p>')+'</div>';
       list.append(card);
       card.onclick = e => {
         const btn = e.target.closest("[data-act]");
@@ -75,7 +92,17 @@ function operationViews({main, api, esc, busy, toast, beijingLocal, beijingIso, 
         const {act,id} = btn.dataset;
         const entry = entries.find(r=>r.id===Number(id));
         if (act==="period") edit("编辑赛期",periods,season,body=>write(base,"PUT",body,season.id));
-        if (act==="add" || act==="edit") edit(act==="add"?"新增子分类":"编辑子分类",fields,entry || {sort_order:Math.max(0,...entries.map(x=>x.sort_order))+1},body=>write(entry?"events/"+entry.id:base+"/events",entry?"PUT":"POST",body,season.id));
+        if (act==="add" || act==="edit") {
+          const form = edit(season.title+" · "+(entry?"编辑主题赛":"新增主题赛"), fields,
+            entry || {heat:0, sort_order:Math.max(0,...entries.map(x=>x.sort_order))+1},
+            body=>write(entry?"events/"+entry.id:base+"/events",entry?"PUT":"POST",body,season.id));
+          form.elements.title.required = true;
+          const note = document.createElement("p");
+          note.className = "hint";
+          note.textContent = "截止时间留空沿用赛期结束日（北京时间）。"+
+            (entry?"　"+entry.participant_count+" 人参与 · "+entry.like_count+" 个赞":"");
+          form.querySelector(".fields").append(note);
+        }
         if (act==="remove" || act==="retire") {
           if (confirm("确定移除「"+(entry?.title || season.title)+"」？已有报名和投稿记录将保留。")) busy(btn,null,()=>write(entry?"events/"+entry.id:base,"DELETE",undefined,season.id));
         }
@@ -138,7 +165,27 @@ function operationViews({main, api, esc, busy, toast, beijingLocal, beijingIso, 
         });
       };
     }
-    if (!data.seasons.length) list.textContent="暂无赛期";
+    const regular = data.events.filter(e => e.regular);
+    const panel = document.createElement("details");
+    panel.className = "period-card";
+    panel.open = openId === "regular" || !data.seasons.length;
+    panel.innerHTML = '<summary><span class="period-title">常规赛事</span><span class="period-meta">独立于赛期 · 已上架 '+regular.filter(e=>e.published).length+' 场</span></summary>'+
+      '<div class="period-body"><div class="entry-head"><h2>常规赛事</h2>'+button("add","新增常规赛事",0)+'</div>'+
+      regular.map(e=>'<div class="entry-row"><strong>'+esc(e.title)+'</strong><span>'+button("edit","编辑",e.id)+' '+button("publish",e.published?"下架":"上架",e.id)+'</span></div>').join("")+'</div>';
+    list.append(panel);
+    panel.onclick = e => {
+      const btn = e.target.closest("[data-act]");
+      if (!btn) return;
+      const entry = regular.find(r => r.id === Number(btn.dataset.id));
+      if (btn.dataset.act === "publish") {
+        if (entry.published && !confirm("下架后停止报名和点赞，保留历史投稿。确认下架？")) return;
+        return busy(btn,null,()=>write("regular/"+entry.id+"/publication?published="+!entry.published,"PUT",undefined,"regular"));
+      }
+      const form = edit(entry ? "编辑常规赛事" : "新增常规赛事（保存即上架）", fields,
+        entry || {heat:0, sort_order:regular.length+1},
+        body=>write(entry?"events/"+entry.id:"regular",entry?"PUT":"POST",body,"regular"));
+      form.elements.title.required = true;
+    };
   }
   function report(title,path,columns,filters=[],kind="page"){
     main.innerHTML='<div class="page-head"><h1></h1></div><form class="toolbar"></form><div class="table-wrap"><table><thead></thead><tbody></tbody></table></div><button class="btn small" data-more hidden>查看更多</button>';
@@ -166,7 +213,6 @@ function operationViews({main, api, esc, busy, toast, beijingLocal, beijingIso, 
     more.onclick=()=>busy(more,null,()=>read(false));return read(true);
   }
   const audit=()=>report("操作记录","/admin/audit",[["created_at","操作时间",v=>new Date(v).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})],["actor","账号"],["method","方法"],["resource","操作对象"]],[],"audit");
-  const rankings=()=>report("全国与同城榜","/admin/rankings",[["rank","排名"],["title","作品"],["event","赛事"],["nickname","作者"],["city","城市"],["like_count","有效点赞"],["visits","分享归因访问"]],[word("season_id","赛期编号","number"),word("city","城市（留空看全国）")],"rank");
   const selections=()=>report("会员兑换清单","/admin/selections",[["user_id","会员编号"],["nickname","会员"],["product","待兑换规格"],["stock","当前库存"],["active","商品状态",active=>active?"上架":"下架"]]);
-  return {programme,edit,word,audit,rankings,selections};
+  return {programme,edit,word,audit,selections};
 }

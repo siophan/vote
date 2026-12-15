@@ -3,10 +3,14 @@
 <view wx:if="{{work}}" class="page-wrap plain">
   <!-- 用运营审核时填的 feed_token 在页内播放视频号视频；没有 token 或播放器报错时退回复制链接 -->
   <channel-video wx:if="{{work.feed_token}}" class="video" feed-token="{{work.feed_token}}" binderror="onVideoError" />
+  <view wx:elif="{{work.is_demo && work.cover_url && !work.video_url}}" class="demo-cover">
+    <image mode="aspectFill" src="{{work.cover_url}}" />
+    <text>测试作品 · 封面预览</text>
+  </view>
   <view wx:else class="player" bindtap="copyLink">
     <image class="play-ico" src="{{icons.play}}" />
-    <view class="player-title">复制视频链接</view>
-    <view class="player-sub">复制后到微信聊天里打开</view>
+    <view class="player-title">{{work.video_url ? '复制视频链接' : '视频暂时无法播放'}}</view>
+    <view class="player-sub">{{work.video_url ? '复制后到微信聊天里打开' : '请稍后重试或联系平台客服'}}</view>
     <view wx:if="{{showDebug && videoError}}" class="player-err">视频加载失败：{{videoError}}</view>
   </view>
 
@@ -31,7 +35,7 @@
     <view class="event-link" bindtap="goEvent">
       <text>参赛赛事：{{work.event_title}}</text><text class="go">{{archivedEvent ? '赛事中心' : '查看赛事'}} ›</text>
     </view>
-    <view class="link-row" bindtap="copyLink">
+    <view wx:if="{{work.video_url}}" class="link-row" bindtap="copyLink">
       <image class="ico" src="{{icons.link}}" />
       <text class="link-text ellipsis">{{work.video_url}}</text>
       <text class="go">复制</text>

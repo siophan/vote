@@ -1,0 +1,135 @@
+<page-meta page-style="{{sheetOpen ? 'overflow:hidden' : ''}}"/>
+<view class="os-page {{prefs.large_text ? 'large' : ''}}">
+  <!-- 顶部暖橙 Hero -->
+  <view class="os-hero">
+    <view class="hero-icon"><image class="glyph" src="../mine/icons/order-slip.svg"/></view>
+    <view><view class="os-ht">订单与客服</view>
+    <view class="os-hs">查订单、办售后、找客服<view>都在这一个页面里</view></view></view>
+  </view>
+
+  <!-- 订单中心 4 状态入口 + 最近订单 -->
+  <view class="os-card">
+    <view class="os-ch">
+      <view class="section-label">
+        <view class="os-ct">订单中心</view>
+        <view class="os-cs">看订单到哪一步</view>
+      </view>
+      <text class="os-more" bindtap="openOrders" data-status="all">全部订单 ›</text>
+    </view>
+    <view class="status-grid">
+      <view class="st-item" bindtap="openOrders" data-status="pending_payment">
+        <view class="st-ic payment"><image src="./icons/payment.svg" class="glyph"/><text wx:if="{{counts.pending_payment > 0}}" class="st-badge">{{counts.pending_payment}}</text></view>
+        <view class="st-lb">待付款</view>
+      </view>
+      <view class="st-item" bindtap="openOrders" data-status="pending_shipment">
+        <view class="st-ic bag"><image src="./icons/bag.svg" class="glyph"/><text wx:if="{{counts.pending_shipment > 0}}" class="st-badge">{{counts.pending_shipment}}</text></view>
+        <view class="st-lb">待发货</view>
+      </view>
+      <view class="st-item" bindtap="openOrders" data-status="shipped">
+        <view class="st-ic truck"><image src="./icons/truck.svg" class="glyph"/><text wx:if="{{counts.shipped > 0}}" class="st-badge">{{counts.shipped}}</text></view>
+        <view class="st-lb">待收货</view>
+      </view>
+      <view class="st-item" bindtap="openOrders" data-status="refund">
+        <view class="st-ic refund"><image src="./icons/refund.svg" class="glyph"/><text wx:if="{{counts.refund > 0}}" class="st-badge">{{counts.refund}}</text></view>
+        <view class="st-lb">售后/退款</view>
+      </view>
+    </view>
+
+    <!-- 最近一条活跃订单卡片 -->
+    <view wx:if="{{recentOrder}}" class="recent-box">
+      <view class="rb-head">
+        <text class="rb-tag">最近订单 · {{recentOrder.status_text}}</text>
+        <text class="rb-go" bindtap="openOrders" data-status="all">{{recentOrder.status === 'shipped' ? '运输中' : '查看详情'}} ›</text>
+      </view>
+      <view class="rb-main">
+        <image wx:if="{{recentOrder.product.image_url}}" class="rb-img" src="{{recentOrder.product.image_url}}" mode="aspectFill"/>
+        <view wx:else class="rb-img fallback"><image src="./icons/bag.svg" class="glyph"/></view>
+        <view class="rb-info">
+          <view class="rb-name">{{recentOrder.product.name}}</view>
+          <view class="rb-meta">{{recentOrder.product.category}} · {{recentOrder.quantity}} 件</view>
+          <view class="rb-price">{{recentOrder.isCash ? '¥ ' + recentOrder.payText : recentOrder.totalText + ' 朵小红花'}}</view>
+        </view>
+      </view>
+      <view class="rb-acts">
+        <button wx:if="{{recentOrder.tracking_no}}" class="rb-btn ghost" data-no="{{recentOrder.tracking_no}}" bindtap="viewTracking">查看物流</button>
+        <button wx:if="{{recentOrder.status === 'shipped' && !recentOrder.after_sale.active}}" class="rb-btn primary" data-id="{{recentOrder.id}}" bindtap="confirmOrder">确认收货</button>
+        <button wx:if="{{recentOrder.status !== 'shipped' || recentOrder.after_sale.active}}" class="rb-btn ghost" bindtap="openOrders" data-status="all">查看全部订单</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 我的服务 4×2 网格（含 邀请参赛、OPC主理人、渠道服务商） -->
+  <view class="os-card">
+    <view class="os-ch">
+      <view class="section-label">
+        <view class="os-ct">我的服务</view>
+        <view class="os-cs">常用功能都在这里</view>
+      </view>
+    </view>
+    <view class="srv-grid">
+      <view class="sg-item" data-url="/pages/profile/profile" bindtap="goAuth">
+        <view class="sg-ic person"><image src="./icons/person.svg" class="glyph"/></view><view class="sg-t">个人资料</view><view class="sg-s">昵称头像</view>
+      </view>
+      <view class="sg-item" bindtap="manageAddress">
+        <view class="sg-ic pin"><image src="./icons/pin.svg" class="glyph"/></view><view class="sg-t">地址管理</view><view class="sg-s">收货地址</view>
+      </view>
+      <view class="sg-item" data-url="/pages/invite-poster/index" bindtap="goAuth">
+        <view class="sg-ic invite"><image src="./icons/invite.svg" class="glyph"/></view><view class="sg-t">邀请参赛</view><view class="sg-s">邀好友</view>
+      </view>
+      <view class="sg-item" data-url="/pages/ledger/ledger" bindtap="goAuth">
+        <view class="sg-ic medal"><image src="./icons/medal.svg" class="glyph"/></view><view class="sg-t">小红花账本</view><view class="sg-s">收支可追溯</view>
+      </view>
+      <view class="sg-item" data-url="/pages/opc/index?tab=manager" bindtap="goAuth">
+        <view class="sg-ic opc"><image src="./icons/opc.svg" class="glyph"/></view><view class="sg-t">OPC主理人</view><view class="sg-s">身份权益</view>
+      </view>
+      <view class="sg-item" data-url="/pages/opc/index?tab=channel" bindtap="goAuth">
+        <view class="sg-ic case"><image src="./icons/case.svg" class="glyph"/></view><view class="sg-t">渠道服务商</view><view class="sg-s">合作后台</view>
+      </view>
+      <navigator class="sg-item" url="/pages/accessibility/index">
+        <view class="sg-ic sun"><image src="./icons/sun.svg" class="glyph"/></view><view class="sg-t">设置与适老化</view><view class="sg-s">字号语音</view>
+      </navigator>
+      <view class="sg-item" bindtap="logout">
+        <view class="sg-ic exit"><image src="./icons/exit.svg" class="glyph"/></view><view class="sg-t">退出登录</view><view class="sg-s">切换账号</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="help-title">客服帮助</view>
+  <view class="help-hero">
+    <view class="os-ht">别着急，我们都在</view>
+    <view class="os-hs">不会操作、报名卡住、兑换有问题，可以找人工客服。<view>{{contact.hours}}{{contact.hours && contact.response ? '，' : ''}}{{contact.response}}</view></view>
+  </view>
+  <view wx:if="{{contact.contact_qr || contact.wechat}}" class="contact-card" bindtap="openSheet">
+    <view class="sg-ic person"><image class="glyph" src="./icons/headset.svg"/></view>
+    <view class="contact-text"><view class="rb-name">添加客服微信</view>一对一{{contact.hours ? ' · ' + contact.hours : ''}}<view>{{contact.response}}</view></view>
+    <text class="rb-btn primary">{{contact.contact_qr ? '查看二维码' : '查看微信号'}}</text>
+  </view>
+  <view wx:if="{{contact.wechat}}" class="contact-tip" bindtap="copyWechat">
+    <image src="../support/clock.svg"/><text>子女帮父母操作遇到问题，也可直接联系客服微信号</text><text>{{contact.wechat}}</text>
+  </view>
+  <view class="os-ch"><view class="os-ct">大家常问的几件事</view></view>
+  <view class="faq-list">
+    <view wx:for="{{faq}}" wx:key="q" class="faq-item" data-index="{{index}}" bindtap="toggleFaq">
+      <view class="faq-question"><text class="faq-number">{{index + 1}}</text><text class="question-text">{{item.q}}</text><text>{{openFaq === index ? '⌄' : '›'}}</text></view>
+      <view wx:if="{{openFaq === index}}" class="answer">{{item.a}}</view>
+    </view>
+    <view wx:if="{{faqError}}" class="faq-item" bindtap="loadFaq">问题列表加载失败，点击重试</view>
+  </view>
+  <navigator class="foot-note" url="/pages/support/support">子女帮父母操作遇到问题，也可以直接联系客服。<text wx:if="{{contact.hours}}">服务时间 {{contact.hours}}</text></navigator>
+  <view class="os-foot">花样银龄，乐在龄里 · 龄花里</view>
+  <view wx:if="{{sheetOpen}}" class="sheet-mask" bindtap="closeSheet">
+    <view class="sheet-box" catchtap="noop">
+      <view class="handle"></view><view class="os-ht">添加客服微信</view>
+      <view class="sheet-sub">长按识别二维码 · 一对一解答</view>
+      <view class="qr-frame">
+        <image wx:if="{{contact.contact_qr && !qrError}}" src="{{contact.contact_qr}}" mode="aspectFit" show-menu-by-longpress binderror="qrFailed"/>
+        <text wx:else>{{contact.wechat ? '请复制下方微信号添加客服' : '二维码暂时无法显示'}}</text>
+      </view>
+      <view wx:if="{{contact.contact_qr && !qrError}}" class="qr-help">长按图片识别二维码</view>
+      <view wx:if="{{contact.wechat}}" class="sheet-wechat">搜索微信号 <text>{{contact.wechat}}</text></view>
+      <button wx:if="{{contact.wechat}}" class="copy-btn" bindtap="copyWechat">复制微信号</button>
+      <button class="close-btn" bindtap="closeSheet">关闭</button>
+    </view>
+  </view>
+</view>
+<custom-tab-bar wx:if="{{!sheetOpen}}" section-page="{{true}}"/>

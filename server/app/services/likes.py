@@ -12,12 +12,15 @@ from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import Event, Like, Season, SeasonEntry, Submission, User, ZoneEntry
+from app.models import WorkControl, Event, Like, Season, SeasonEntry, Submission, User
 from app.rules import china_day
+from app.zones import open_all_year
 from app.services.common import insert_ignore
 from app.services.flower_rules import FlowerRules, current_rules
 from app.services.flowers import award, claw_back, find_award
 from app.services.ledger import lock_users
+from app.services.seasons import voting_cutoff
+from app.services.work_control import blocked_ids, public_filter
 from app.services.presenters import aware
 from app.services.submissions import SUBMISSION_NOT_FOUND, lock_submission
 
@@ -45,8 +48,8 @@ def _check_likeable(user: User, sub: Submission, now: datetime) -> None:
         raise bad_request(LIKE_NOT_APPROVED)
     if sub.author.frozen:
         raise bad_request(LIKE_AUTHOR_FROZEN)
-    ends = sub.event.voting_ends_at
-    if ends is not None and aware(ends) <= now:
+    ends = voting_cutoff(sub.event)
+    if ends is not None and ends <= now:
         raise bad_request(LIKE_VOTING_CLOSED)
 
 
@@ -100,10 +103,12 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
     if sub is None:
         raise not_found(SUBMISSION_NOT_FOUND)
     # 1. validate
-    if sub.event.season_id is None and db.get(ZoneEntry, sub.event_id):
-        pass  # standing zones are always open for voting
-    elif not db.get(SeasonEntry, sub.event_id) or db.get(Season, sub.event.season_id).publication != "published":
-        raise bad_request(LIKE_VOTING_CLOSED)
+    if not open_all_year(db, sub.event):
+        season = db.get(Season, sub.event.season_id) if sub.event.season_id else None
+        if not db.get(SeasonEntry, sub.event_id) or not season or season.publication != "published":
+            raise bad_request(LIKE_VOTING_CLOSED)
+    if db.scalar(blocked_ids().where(WorkControl.work_id == sub.id)):
+        raise bad_request(LIKE_NOT_APPROVED)
     _check_likeable(user, sub, now)
     # 3. (resolved before the insert, since it is stored on the like row;
     # a plain read, so the order has no observable effect)
@@ -126,7 +131,7 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
     # 4. lock the work and count the like. Re-check under the lock: the work
     # may have been rejected since the unlocked read above.
     sub = lock_submission(db, sub.id)
-    if sub.status != "approved":
+    if sub.status != "approved" or db.scalar(blocked_ids().where(WorkControl.work_id == sub.id)):
         raise bad_request(LIKE_NOT_APPROVED)
     sub.like_count += 1
     sub.last_like_at = now
@@ -194,11 +199,7 @@ def liked_ids(db: Session, user: User | None, submission_ids: list[int]) -> set[
 
 
 def rankable(stmt: Select) -> Select:
-    """Restrict a Submission query to works that may appear in rankings:
-    approved, and the author is not frozen."""
-    # correlate(None): stand-alone subquery even when the caller joins users
-    frozen = select(User.id).where(User.frozen.is_(True)).correlate(None)
-    return stmt.where(Submission.status == "approved", Submission.user_id.not_in(frozen))
+    return stmt.where(*public_filter())
 
 
 # ---------- operator review: void and restore likes ----------

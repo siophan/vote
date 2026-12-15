@@ -1,0 +1,47 @@
+page {
+  background: #F7F3EC;
+  color: #33291F;
+  font-family: "Noto Sans CJK SC", "PingFang SC", sans-serif;
+  line-height: normal;
+}
+.rules-page { padding: 8px 15px calc(76px + env(safe-area-inset-bottom)); }
+.hero {
+  background: linear-gradient(135deg, #F9A05C, #E8632C);
+  border-radius: 18px;
+  padding: 18px 16px;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(196,78,30,.2);
+}
+.hero-title { display: flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 900; letter-spacing: .5px; }
+.hero-title image { width: 24px; height: 24px; flex: none; }
+.hero-detail { font-size: 12.5px; opacity: .97; margin-top: 8px; line-height: 1.6; }
+.chapter { display: flex; align-items: center; gap: 9px; margin: 18px 2px 10px; }
+.chapter-number {
+  width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center;
+  background: #E8632C; color: white; border-radius: 8px; font-size: 13px; font-weight: 900;
+}
+.chapter-title { font-size: 16.5px; font-weight: 900; }
+.chapter-line { flex: 1; height: 1px; background: #ECE3D6; }
+.panel { background: #FFFDF8; border: 1px solid #ECE3D6; border-radius: 15px; padding: 13px; margin-bottom: 6px; }
+.intro, .message { font-size: 13px; color: #7A6B5B; line-height: 1.65; }
+.intro-emphasis { color: #C44E1E; font-weight: 900; }
+.earning, .spend-row, .detail-row { display: flex; border-bottom: 1px dashed #ECE3D6; }
+.earning:last-child, .spend-row:last-child, .detail-row:last-child { border-bottom: none; }
+.earning { align-items: center; gap: 9px; padding: 9px 0; }
+.earning-copy { flex: 1; min-width: 0; }
+.earning-title { font-size: 13.5px; font-weight: 800; }
+.earning-detail { font-size: 10.5px; color: #7A6B5B; font-weight: 500; margin-top: 2px; line-height: 1.4; }
+.amount { flex: none; text-align: right; font-size: 13px; font-weight: 900; color: #227A59; }
+.spend-row { align-items: center; gap: 10px; padding: 10px 0; }
+.icon { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; flex: none; }
+.icon image { width: 20px; height: 20px; }
+.gift { background: #FFF0E8; }
+.shopping { background: #EAF1F9; }
+.charity { background: #E9F6F0; }
+.spend-title { font-size: 13.5px; font-weight: 900; }
+.spend-detail { font-size: 11px; color: #7A6B5B; line-height: 1.5; margin-top: 3px; }
+.bold { font-weight: 700; }
+.detail-row { gap: 9px; padding: 8px 0; font-size: 12.5px; color: #7A6B5B; line-height: 1.55; }
+.key { width: 60px; flex: none; font-weight: 900; color: #C44E1E; }
+.strong { font-weight: 800; color: #33291F; }
+.foot { text-align: center; font-size: 10.5px; color: #9A9187; line-height: 1.6; margin: 18px 4px 6px; }

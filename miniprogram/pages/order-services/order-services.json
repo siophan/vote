@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "订单与客服",
+  "usingComponents": {
+    "custom-tab-bar": "/custom-tab-bar/index"
+  }
+}

@@ -2,7 +2,7 @@ const api = require('../../utils/request')
 const ui = require('../../utils/ui')
 const { decorate, openRoom, addCalendar } = require('../../utils/services')
 const sections = { kitchen: ['药膳厨房', ['kit', 'course', 'recipe']], travel: ['全部线路', ['trip']], live: ['直播广场', ['live']] }
-const kinds = { kit: '料包直供', course: '线上课', recipe: '家常菜谱', trip: '康养旅游', live: '直播广场' }
+const kinds = { kit: '料包直供', course: '线上课', recipe: '家常菜谱', trip: '康养旅游', live: '直播广场', academy: '杏林学堂', diet: '药膳食养', retreat: '康养游学' }
 Page({
   data: { item: null, rows: [], loading: true, error: '', busy: false, people: 1 },
   onLoad(q) { this.id = Number(q.id); this.section = sections[q.section] || sections.kitchen },
@@ -12,6 +12,7 @@ Page({
     try {
       if (this.id) {
         const item = decorate(await api.get('/services/' + this.id))
+        item.isTrip = item.kind === 'trip' || item.kind === 'retreat'
         if (seq !== this.seq) return
         wx.setNavigationBarTitle({ title: kinds[item.kind] })
         this.setData({ item, people: item.party_size || 1, loading: false, error: '' })
@@ -31,13 +32,13 @@ Page({
     this.setData({ busy: true })
     try {
       const answer = await api.request('/services/' + item.id + '/booking', { method: remove ? 'DELETE' : 'PUT',
-        auth: true, data: remove ? undefined : { party_size: item.kind === 'trip' ? this.data.people : 1 } })
+        auth: true, data: remove ? undefined : { party_size: item.isTrip ? this.data.people : 1 } })
       this.seq++
       this.setData({ item: { ...item, party_size: answer.party_size } })
-      if(item.kind==='trip') await this.load()
+      if (item.isTrip) await this.load()
       if (!remove && item.kind === 'live') {
         if (await ui.confirm('已预约开播提醒', '添加到手机日历，在开播时提醒你。', '添加日历')) addCalendar(item)
-      } else ui.toast(remove ? '已取消' : (item.kind === 'trip' ? '已登记报名意向' : '报名成功'))
+      } else ui.toast(remove ? '已取消' : (item.isTrip ? '已登记报名意向' : '报名成功'))
     } catch (e) { ui.errorToast(e) }
     finally { this.setData({ busy: false }) }
   },

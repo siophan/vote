@@ -2,6 +2,7 @@
 
 import threading
 import time
+from functools import lru_cache
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -117,6 +118,24 @@ class MiniApi:
 
     def upload_shipping_info(self, payload: dict) -> None:
         self.call(UPLOAD_SHIPPING_INFO_URL, payload)
+
+    @lru_cache(maxsize=128)
+    def invite_image(self, code: str) -> tuple[bytes, str]:
+        token = self._access_token()
+        body = {"page": "pages/home/home", "scene": "i=" + code, "width": 430}
+        for attempt in range(2):
+            response = self.http.post("https://api.weixin.qq.com/wxa/getwxacodeunlimit",
+                                      params={"access_token": token}, json=body)
+            response.raise_for_status()
+            if response.content.startswith(b"\xff\xd8\xff"):
+                return response.content, "image/jpeg"
+            if response.content.startswith(b"\x89PNG\r\n\x1a\n"):
+                return response.content, "image/png"
+            error = response.json().get("errcode")
+            if attempt or error not in TOKEN_ERRCODES:
+                raise MiniApiError("小程序码生成失败", error)
+            token = self._access_token(stale=token)
+        raise MiniApiError("小程序码生成失败")
 
 
 _mini_api: MiniApi | None = None

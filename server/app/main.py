@@ -1,3 +1,4 @@
+import mimetypes
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -7,9 +8,9 @@ from fastapi.staticfiles import StaticFiles
 from app.config import ADMIN_DIR, ASSETS_DIR, STATIC_DIR, UPLOADS_DIR, get_settings
 from app.errors import install_error_handlers
 from app.pay import check_live_client
-from app.routers import service_catalog
+from app.routers import service_catalog, work_desk
 from app.routers import member_center, programme, content
-from app.routers import admin, admin_accounts, admin_flowers, admin_shop, auth, events, me, pay, seasons, shop, submissions
+from app.routers import admin, admin_accounts, admin_flowers, admin_shop, auth, events, me, opc, pay, seasons, shop, submissions
 
 API_PREFIX = "/api/v1"
 
@@ -34,11 +35,13 @@ def create_app() -> FastAPI:
     )
     install_error_handlers(app)
 
-    for r in (auth.router, me.router, seasons.router, events.router, submissions.router, shop.router, service_catalog.router, pay.router, admin.router,
+    for r in (work_desk.router, auth.router, me.router, opc.router, seasons.router, events.router, submissions.router, shop.router, service_catalog.router, pay.router, admin.router,
                 programme.router, content.router, member_center.router, admin_flowers.router, admin_shop.router,
               admin_accounts.auth_router, admin_accounts.router):
         app.include_router(r, prefix=API_PREFIX)
 
+    # Some Windows hosts have no WebP type registered for static responses.
+    mimetypes.add_type("image/webp", ".webp")
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     # follow_symlink: on the server static/uploads links to a directory outside the release tree

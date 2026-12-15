@@ -22,8 +22,9 @@ def upgrade():
             op.execute(f"SELECT setval(pg_get_serial_sequence('{table}','id'), greatest(coalesce(max(id), 1), nextval(pg_get_serial_sequence('{table}','id'))), true) FROM {table}")
 
     from sqlalchemy.orm import Session
+    from app.migration_compat import current_models
     from app.programme_rewards import link_initial_rewards
-    with Session(bind=op.get_bind()) as db:
+    with current_models(), Session(bind=op.get_bind()) as db:
         link_initial_rewards(db)
         db.commit()
 

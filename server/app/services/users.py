@@ -30,9 +30,18 @@ def update_profile(db: Session, user: User, changes: dict) -> None:
 
 
 def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
-                       from_user_id: int | None = None) -> tuple[User, bool]:
+                       from_user_id: int | None = None,
+                       invite_code: str | None = None) -> tuple[User, bool]:
     """Return (user, created). `created` is True only for the request that
     actually inserted the row."""
+    from app.services.opc import bind_user_attribution, ensure_user_invite_code
+
+    resolved_from = from_user_id
+    if resolved_from is None and invite_code:
+        inviter_id = db.scalar(select(User.id).where(User.invite_code == invite_code.strip()))
+        if inviter_id is not None:
+            resolved_from = inviter_id
+
     stmt = (
         insert_ignore(db, User)
         .values(openid=openid, unionid=unionid, nickname="银龄生活家", city="",
@@ -44,10 +53,20 @@ def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
     if new_id is not None:
         db.commit()
         user = db.get(User, new_id)
-        bind_invitation(db, user, from_user_id)
+        ensure_user_invite_code(db, user)
+        if invite_code:
+            bind_user_attribution(db, user.id, invite_code)
+        db.commit()
+        bind_invitation(db, user, resolved_from)
         return user, True
     db.commit()
     user = db.scalars(select(User).where(User.openid == openid)).one()
+    if not user.invite_code:
+        ensure_user_invite_code(db, user)
+        db.commit()
+    if invite_code:
+        bind_user_attribution(db, user.id, invite_code)
+        db.commit()
     return user, False
 
 

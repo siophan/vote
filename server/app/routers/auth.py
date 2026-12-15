@@ -22,5 +22,11 @@ def login(data: LoginIn, db: DB) -> LoginOut:
         session = code2session(data.code, data.dev_openid)
     except WechatLoginError as exc:
         raise bad_request(str(exc)) from exc
-    user, _ = get_or_create_user(db, session.openid, session.unionid, data.from_user_id)
+    user, _ = get_or_create_user(
+        db,
+        session.openid,
+        session.unionid,
+        data.from_user_id,
+        invite_code=data.invite_code,
+    )
     return LoginOut(token=create_token(user.id), user=user_out(db, user))

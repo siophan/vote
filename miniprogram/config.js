@@ -3,10 +3,13 @@
 // - 真机上的开发版 / 预览、体验版、正式版：连线上 vote.jh8.ai
 //   （上传的开发版在手机上访问不到 127.0.0.1）
 const LOCAL = {
+  // 与 Windows 本地启动器的 WECHAT_MOCK_LOGIN 配套。
+  MOCK_LOGIN: true,
   API_BASE: 'http://127.0.0.1:8001/api/v1',
   ASSET_BASE: 'http://127.0.0.1:8001/static/assets/'
 }
 const ONLINE = {
+  MOCK_LOGIN: false,
   API_BASE: 'https://vote.jh8.ai/api/v1',
   ASSET_BASE: 'https://vote.jh8.ai/static/assets/'
 }

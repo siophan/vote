@@ -20,6 +20,7 @@ from app.pay import PayClient, PayError
 from app.rules import china_day
 from app.schemas import Address, PayParams
 from app.services.ledger import apply_delta, lock_user
+from app.services.after_sales import check_clear, payment_event
 from app.services.orders import (
     ADDRESS_REQUIRED,
     ORDER_NOT_FOUND,
@@ -197,6 +198,8 @@ def mark_paid(db: Session, order: Order, transaction_id: str, amount: int, raw: 
         log.warning("order %s (%s) paid while %s; refunding", order.id, order.out_trade_no, order.status)
         return start_refund(db, order, restock=False, return_flowers=False)
     order.status = "pending_shipment"
+    from app.services.opc import record_order_commission
+    record_order_commission(db, order)
     db.commit()
     db.refresh(order)
     return order
@@ -462,6 +465,8 @@ def _settle_pending_refund(db: Session, order_id: int, out_refund_no: str, statu
     row = _refund_row(db, out_refund_no)
     if row.status == "pending":  # a notify or an operator may have settled it meanwhile
         row.status = status
+        if status == "failed":
+            payment_event(db, order, "failed")
     db.commit()
     db.refresh(order)
     return order
@@ -492,9 +497,13 @@ def on_refund_result(
         order.status = "refunded"
         order.refunded_at = datetime.now(UTC)
         row.status = "success"
+        from app.services.opc import reverse_order_commission
+        reverse_order_commission(db, order)
+        payment_event(db, order, "refunded")
     elif status in ("ABNORMAL", "CLOSED"):
         log.error("refund %s for order %s ended %s", out_refund_no, order.id, status)
         row.status = "abnormal"
+        payment_event(db, order, "failed")
     else:
         db.commit()
         return
@@ -526,6 +535,7 @@ def _flag_success_after_offline(
 def refund_order(db: Session, order_id: int) -> Order:
     """An operator refunds a paid cash order in full; stock goes back only before shipping."""
     order = lock_order(db, order_id)
+    check_clear(db, order)
     if not order.is_cash or order.status not in REFUNDABLE_STATUSES:
         raise bad_request(NOT_REFUNDABLE)
     return start_refund(db, order, restock=order.status == "pending_shipment")
@@ -540,6 +550,7 @@ def retry_refund(db: Session, order_id: int) -> Order:
     if not refund_retryable(row, now):
         raise bad_request(NOT_RETRYABLE)
     client = pay.pay_client_for(db)
+    payment_event(db, order, "refunding", "重新发起退款")
     row.status = "pending"  # a concurrent retry now sees it in flight
     row.updated_at = now  # restart the stuck clock even when it was `pending` already
     order_id, out_trade_no, out_refund_no, amount = order.id, order.out_trade_no, row.out_no, row.amount
@@ -558,8 +569,11 @@ def mark_refund_offline(db: Session, order_id: int, note: str) -> Order:
         raise bad_request(NOT_MARKABLE_OFFLINE)
     row.status = "success"
     row.notify_raw = {"offline": True, "note": note}
+    payment_event(db, order, "refunded", "线下退款已核实")
     order.status = "refunded"
     order.refunded_at = datetime.now(UTC)
+    from app.services.opc import reverse_order_commission
+    reverse_order_commission(db, order, reason=f"线下退款冲正：{note}" if note else "线下退款冲正")
     db.commit()
     db.refresh(order)
     return order

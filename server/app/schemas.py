@@ -29,6 +29,7 @@ class LoginIn(BaseModel):
     code: str = ""
     dev_openid: str | None = None
     from_user_id: int | None = None
+    invite_code: str | None = Field(default=None, max_length=32)
 
 
 class MePatch(BaseModel):
@@ -44,7 +45,9 @@ class SubmissionIn(BaseModel):
     event_id: int
     title: str = Field(max_length=100)
     description: str | None = Field(default=None, max_length=2000)
-    video_url: str = Field(max_length=1000)
+    submit_mode: Literal["link", "platform_find"] = "link"
+    finder_nickname: str | None = Field(default=None, max_length=80)
+    video_url: str | None = Field(default=None, max_length=1000)
 
 
 class LikeIn(BaseModel):
@@ -70,16 +73,23 @@ class OrderIn(BaseModel):
 
 
 class ReviewIn(BaseModel):
+    revision: int | None = Field(default=None, ge=0)
     cover_url: str | None = Field(default=None, max_length=500)
     action: Literal["approve", "reject"]
     reason: str | None = Field(default=None, max_length=200)
+    video_url: str | None = Field(default=None, max_length=1000)
     finder_user_name: str | None = Field(default=None, max_length=100)
     feed_id: str | None = Field(default=None, max_length=200)
     feed_token: str | None = Field(default=None, max_length=1000)
 
 
 class FeedPatch(BaseModel):
+    revision: int | None = Field(default=None, ge=0)
+    title: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+    entry_group: str | None = Field(default=None, max_length=40)
     cover_url: str | None = Field(default=None, max_length=500)
+    video_url: str | None = Field(default=None, max_length=1000)
     finder_user_name: str | None = Field(default=None, max_length=100)
     feed_id: str | None = Field(default=None, max_length=200)
     feed_token: str | None = Field(default=None, max_length=1000)
@@ -173,6 +183,7 @@ class UserOut(BaseModel):
     received_like_count: int
     flower_debt: int
     frozen: bool
+    invite_code: str | None = None
     created_at: datetime
 
 
@@ -200,6 +211,8 @@ class SummaryOut(BaseModel):
 
 
 class EventOut(BaseModel):
+    subtitle: str = ""
+    badge_url: str | None = None
     reward_product_id: int | None = None
     registration_ends_at: datetime | None = None
     id: int
@@ -222,6 +235,10 @@ class EventOut(BaseModel):
     track: str
     video_status: str
     enrolled: bool
+    is_regular: bool = False
+    topic_tag: str = ""
+    interactive_tag: str = ""
+    share_template: str = ""
 
 
 class EnrollOut(BaseModel):
@@ -240,6 +257,7 @@ class AuthorOut(BaseModel):
 
 
 class SubmissionOut(BaseModel):
+    is_demo: bool = False
     cover_url: str | None = None
     entry_group: str
     share_count: int
@@ -248,7 +266,9 @@ class SubmissionOut(BaseModel):
     event_title: str
     title: str
     description: str
-    video_url: str
+    submit_mode: str = "link"
+    finder_nickname: str | None = None
+    video_url: str = ""
     finder_user_name: str | None
     feed_id: str | None
     feed_token: str | None
@@ -263,6 +283,7 @@ class SubmissionOut(BaseModel):
 
 
 class SubmissionDetail(SubmissionOut):
+    share_template: str = ""
     event_available: bool
     voting_enabled: bool
     voting_ends_at: datetime | None
@@ -342,6 +363,7 @@ class ShopConfigOut(BaseModel):
 
 
 class OrderOut(BaseModel):
+    after_sale: dict | None = None
     id: int
     product: ProductOut
     quantity: int
@@ -358,6 +380,7 @@ class OrderOut(BaseModel):
     pay_amount: int
     expire_at: datetime | None
     paid_at: datetime | None
+    completed_at: datetime | None = None
 
 
 class PayParams(BaseModel):
@@ -433,6 +456,8 @@ class ProductAdminIn(BaseModel):
     active: bool = True
     sort_order: int = 0
     image: str = Field(default="", max_length=500)
+    cost_cents: int = Field(default=0, ge=0)
+    shipping_cost_cents: int = Field(default=0, ge=0)
 
 
 class ProductAdminPatch(BaseModel):
@@ -451,12 +476,16 @@ class ProductAdminPatch(BaseModel):
     active: bool | None = None
     sort_order: int | None = None
     image: str | None = Field(default=None, max_length=500)
+    cost_cents: int | None = Field(default=None, ge=0)
+    shipping_cost_cents: int | None = Field(default=None, ge=0)
 
 
 class ProductAdminOut(ProductOut):
     active: bool
     sort_order: int
     image: str
+    cost_cents: int = 0
+    shipping_cost_cents: int = 0
 
 
 class SettingsOut(BaseModel):
@@ -468,6 +497,7 @@ class SettingsIn(BaseModel):
 
 
 class StatsOut(BaseModel):
+    pending_after_sales: int | None = None
     pending_submissions: int
     pending_shipments: int
     users_today: int

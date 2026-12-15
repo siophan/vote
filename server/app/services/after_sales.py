@@ -1,0 +1,103 @@
+"""Every transition is serialized by the parent order lock, including payment callbacks."""
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from app.errors import bad_request, not_found
+from app.models import AppSetting, utcnow
+
+PREFIX = "after-sale:"
+OPEN = ("pending", "accepted")
+ELIGIBLE = ("pending_shipment", "shipped", "completed")
+LABELS = {"pending": "待受理", "accepted": "已受理", "rejected": "已驳回",
+          "refunding": "退款处理中", "failed": "退款待核实", "refunded": "已退回"}
+
+
+class Apply(BaseModel):
+    reason: str = Field(min_length=1, max_length=300)
+
+
+class Decision(BaseModel):
+    case_id: str
+    action: Literal["accept", "reject", "approve"]
+    note: str = Field(default="", max_length=300)
+
+
+def attach_cases(db, orders):
+    lookup = {PREFIX + str(o.id): o for o in orders}
+    if lookup:
+        for row in db.scalars(select(AppSetting).where(AppSetting.key.in_(lookup))):
+            lookup[row.key].after_sale = row.value
+    return orders
+
+
+def current(db, order):
+    return db.get(AppSetting, PREFIX + str(order.id), populate_existing=True)
+
+
+def check_clear(db, order):
+    row = current(db, order)
+    if row and row.value["status"] in OPEN:
+        raise bad_request("该订单有未处理的售后申请，请先处理售后")
+
+
+def transition(row, status, note="", admin_id=None, case_id=None):
+    previous = row.value or {}
+    case_id = case_id or previous["id"]
+    item = dict(case_id=case_id, at=utcnow().isoformat(), label=LABELS[status], note=note.strip())
+    if admin_id:
+        item["operator"] = admin_id
+    row.value = dict(id=case_id, status=status, label=LABELS[status], active=status in OPEN,
+                     history=[*previous.get("history", []), item])
+
+
+def apply(db, user, order_id, data):
+    from app.services.orders import lock_order
+    order = lock_order(db, order_id)
+    if order.user_id != user.id:
+        raise not_found("订单不存在")
+    if order.status not in ELIGIBLE or order.product.kind != "goods":
+        raise bad_request("当前订单不支持商品售后")
+    if not data.reason.strip():
+        raise bad_request("请填写售后原因")
+    row = current(db, order)
+    if row and row.value["status"] != "rejected":
+        raise bad_request("请勿重复申请售后")
+    if row is None:
+        row = AppSetting(key=PREFIX + str(order.id))
+        db.add(row)
+    transition(row, "pending", data.reason, case_id=uuid4().hex)
+    db.commit()
+    return row.value
+
+
+def review(db, admin, order_id, data):
+    from app.services.orders import lock_order, return_redemption
+    from app.services.payments import start_refund
+    order = lock_order(db, order_id)
+    row = current(db, order)
+    expected = "pending" if data.action == "accept" else "accepted"
+    if (not row or order.status not in ELIGIBLE or row.value["id"] != data.case_id
+            or row.value["status"] != expected):
+        raise bad_request("申请状态已变更，请刷新")
+    if data.action == "reject" and not data.note.strip():
+        raise bad_request("请填写驳回原因")
+    state = {"accept":"accepted", "reject":"rejected", "approve":"refunding"}[data.action]
+    transition(row, state, data.note, admin.id)
+    if data.action != "approve":
+        db.commit()
+    elif order.is_cash:
+        start_refund(db, order, restock=order.status == "pending_shipment")
+    else:
+        transition(row, "refunded", "小红花已退回")
+        return_redemption(db, order, cancelled=False)
+    db.refresh(row)
+    return row.value
+
+
+def payment_event(db, order, state, note=""):
+    row = current(db, order)
+    if row and row.value["status"] in ("refunding", "failed"):
+        transition(row, state, note)

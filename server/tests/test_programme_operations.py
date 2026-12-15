@@ -6,6 +6,47 @@ from tests.conftest import ADMIN, approve, login, submit
 API = "/api/v1"
 
 
+def test_regular_lifecycle_and_entry_details(client):
+    root = API + "/admin/programme"
+    body = dict(title="常规声音赛", topic_tag="#声音", entry_groups=["独唱", "合唱"],
+                honor="好声音", share_template="一起唱", category="声乐")
+    event_id = client.post(root+"/regular", headers=ADMIN, json=body).json()["id"]
+    info = f"{API}/season-events/{event_id}"
+    assert client.get(info).json()["groups"] == body["entry_groups"]
+    assert client.get(info).json()["honor"] == "好声音"
+    state = f"{root}/regular/{event_id}/publication"
+    assert client.put(state+"?published=false", headers=ADMIN).is_success
+    assert client.get(info).status_code == 404
+    events = client.get(root, headers=ADMIN).json()["events"]
+    assert any(e["id"] == event_id and e["regular"] and not e["published"] for e in events)
+    assert client.put(f"{root}/events/{event_id}", headers=ADMIN, json=dict(body,honor="")).is_success
+    assert client.put(state+"?published=true", headers=ADMIN).is_success
+    assert client.get(info).json()["honor"] is None
+    rows = client.get(API+"/seasons").json()["regular_events"]
+    assert next(e for e in rows if e["id"] == event_id)["share_template"] == "一起唱"
+
+
+def test_theme_card_fields_survive_legacy_edit_and_can_be_cleared(client):
+    root = API + "/admin/programme"
+    season = client.get(root, headers=ADMIN).json()["seasons"][0]
+    fields = dict(title="我家老宝贝的可爱日常", subtitle="欢乐生活家", category="家庭欢乐",
+                  badge_image="theme-badge-fortune.png", ai_label="原声实拍优先", heat=94,
+                  cover="event-cover-97.webp", desc="记录老人可爱幽默的瞬间。")
+    created = client.post(f"{root}/seasons/{season['id']}/events", headers=ADMIN, json=fields)
+    assert created.is_success
+    eid = created.json()["id"]
+    path = f"{root}/events/{eid}"
+    assert client.put(path, headers=ADMIN, json={"title": fields["title"]}).is_success
+    stored = next(e for e in client.get(root, headers=ADMIN).json()["events"] if e["id"] == eid)
+    assert all(stored[k] == v for k, v in fields.items())
+    public = next(e for e in client.get(API + "/seasons").json()["events"] if e["id"] == eid)
+    assert public["badge_url"].endswith("/theme-badge-fortune.png")
+    assert public["subtitle"] == fields["subtitle"] and public["category"] == fields["category"]
+    assert client.put(path, headers=ADMIN, json={**fields, "badge_image": "", "category": ""}).is_success
+    cleared = client.get(f"{API}/events/{eid}").json()
+    assert cleared["badge_url"] is None and cleared["category"] == ""
+
+
 def test_configurable_programme_and_sync_reward_and_cover(client):
     root=API+"/admin/programme"
     board=client.get(root,headers=ADMIN).json()

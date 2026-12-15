@@ -2,7 +2,7 @@ async function homeEditor({main, api, busy, toast}) {
   const root = document.createElement("section");
   root.className = "home-editor";
   main.replaceChildren(root);
-  root.innerHTML = `<header class="he-head"><div><h1>首页与品牌</h1><span class="he-version"></span></div>
+  root.innerHTML = `<header class="he-head"><div><h1>首页管理</h1><span class="he-version"></span></div>
     <div class="he-tools"><span role="status" class="he-status"></span><button type="button" class="btn" data-history>历史版本</button><button form="homepage-config" class="btn primary" data-publish>发布更改</button></div></header>
     <p class="error" role="alert" hidden></p><div class="he-layout"><div class="he-settings">
     <nav class="he-tabs" aria-label="首页配置模块"></nav><form id="homepage-config" novalidate></form></div>
@@ -26,10 +26,22 @@ async function homeEditor({main, api, busy, toast}) {
   const form = $("form"), save = $("[data-publish]"), error = $(".error");
   save.disabled = true;
   $(".he-preview").open = window.matchMedia("(min-width: 840px)").matches;
+  const posters = document.createElement("button");
+  posters.type = "button";
+  posters.className = "btn";
+  posters.textContent = "邀请海报";
+  posters.disabled = true;
+  root.querySelector(".he-tools").prepend(posters);
   const record = await api("/admin/content/brand");
   if (!root.isConnected) return;
   const data = record.content, slides = data.banners;
   let revision = record.revision, baseline = JSON.stringify(data), slide = slides[0], tab = "banners";
+  posters.disabled = false;
+  posters.onclick = () => {
+    if (saving || (baseline !== JSON.stringify(data) && !confirm("首页有未发布修改，离开后将丢失。继续吗？"))) return;
+    const back = () => homeEditor({main,api,busy,toast});
+    busy(posters,null,()=>contentEditor({main,api,busy,toast,back},["posters"]));
+  };
   let saving = false, works = [], offset = 0, feedMessage = "正在读取作品…";
   const sections = {banners:"首页轮播", brand:"品牌资料", feed:"最新作品"};
   const destinations = {events:"赛事中心",mall:"商城",submit:"投稿参赛",home_events:"首页赛事",home_rewards:"首页好礼",services:"服务",support:"客服与社群"};

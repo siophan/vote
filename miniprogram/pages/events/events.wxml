@@ -4,13 +4,13 @@
   <view wx:if="{{error}}" class="r-empty" bindtap="load">{{error}} · 点击重试</view>
   <view class="r-season" wx:if="{{current}}">
     <text class="r-tag">{{current.label}} · {{current.status}}</text>
-    <view class="r-h2">{{current.title}}</view>
-    <view class="r-d">{{current.dates}} · {{current.deadline}} 截止出榜</view>
+    <view class="r-h2">✦ {{current.title}}</view>
+    <view class="r-d">{{current.dates}} · {{current.entries.length === 6 ? '六' : current.entries.length}}场同赛 · {{current.deadline}} 统一出榜</view>
     <view class="r-stat">
       <view class="r-n">{{participants}}</view>
       <view class="r-u">人已参与</view>
     </view>
-    <view class="r-go" bindtap="openCatalog">查看本期赛事 ›</view>
+    <view class="r-go" bindtap="openCatalog">查看本期{{current.entries.length === 6 ? '六' : current.entries.length}}场赛事　▸</view>
   </view>
   <navigator url="/pages/submit/submit?season_id={{current.id}}">
     <view class="r-steps">
@@ -31,6 +31,26 @@
       </view>
     </view>
   </navigator>
+  <block wx:if="{{regularEvents.length}}">
+    <view class="r-sec">
+      <view class="r-lft"><view class="r-h3">常规赛事</view><text class="r-sub">每半月一期 · 长期常驻</text></view>
+      <navigator class="r-more" url="/pages/catalog/catalog?kind=regular">查看全部 ›</navigator>
+    </view>
+    <view class="reg-list">
+      <navigator class="reg-item" wx:for="{{regularEvents}}" wx:key="id" url="/pages/event-detail/event-detail?id={{item.id}}">
+        <view class="reg-photo">
+          <image class="reg-img" src="{{item.cardCover}}" mode="aspectFill"/>
+          <text class="reg-badge {{index % 2 ? 'green' : ''}}">{{item.badge}}</text>
+        </view>
+        <view class="reg-body">
+          <view class="reg-title">{{item.title}}</view>
+          <view class="reg-desc">{{item.desc}}</view>
+          <view class="reg-actions"><text class="reg-status">{{item.status_text === '报名进行中' ? '报名中' : item.status_text}}</text><text class="reg-go">去参赛 ›</text></view>
+        </view>
+      </navigator>
+    </view>
+    <view class="reg-note">常规主题每半月同步开赛、统一出榜。规则、分享话术与奖励口径与主题赛一致，同一条视频不重复计奖。</view>
+  </block>
   <block wx:if="{{zones.length}}">
     <view class="r-sec">
       <view class="r-lft">
@@ -81,7 +101,7 @@
       </view>
       <view class="r-meta">
         <view class="r-nm">{{item.nickname}}《{{item.title}}》</view>
-        <view class="r-nums"><image class="r-svg" src="/components/icon-badge/like.svg" mode="aspectFit" aria-hidden="true"/> {{item.likes}} · 转 {{item.shares}}</view>
+        <view class="r-nums"><image class="r-svg" src="/components/icon-badge/like.svg" mode="aspectFit" aria-hidden="true"/> {{item.likes}}</view>
       </view>
     </navigator>
   </view>
@@ -89,16 +109,17 @@
   <view class="r-sec">
     <view class="r-lft">
       <view class="r-h3">全部赛程</view>
-      <text class="r-sub">共 {{seasons.length}} 期</text>
+
     </view>
     <text class="r-more" bindtap="reminders">开赛提醒 ›</text>
   </view>
+  <view class="schedule-summary">{{scheduleSummary}}</view>
   <view class="r-tl">
     <view wx:for="{{seasons}}" wx:key="id" class="r-trow {{item.id === current.id ? 'r-cur' : ''}}">
       <view class="r-no">{{item.number}}</view>
       <view class="r-tt" data-id="{{item.id}}" bindtap="openPeriod">
         <view class="r-n">{{item.title}}</view>
-        <view class="r-c">{{item.dates}}</view>
+        <view class="r-c">{{item.dates}} · {{item.eventNames}}</view>
       </view>
       <text wx:if="{{item.status === '即将开始'}}" class="r-st r-book" data-id="{{item.id}}" bindtap="reserve">{{item.saved ? '已预约' : '预约'}}</text>
       <text wx:else class="r-st {{item.status === '进行中' ? 'r-live' : ''}}">{{item.status}}</text>

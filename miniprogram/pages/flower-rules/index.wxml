@@ -1,0 +1,74 @@
+<template name="chapter">
+  <view class="chapter">
+    <text class="chapter-number">{{number}}</text>
+    <text class="chapter-title">{{title}}</text>
+    <view class="chapter-line"></view>
+  </view>
+</template>
+<template name="earning">
+  <view class="earning">
+    <view class="earning-copy">
+      <view class="earning-title">{{title}}</view>
+      <view class="earning-detail">{{detail}}</view>
+    </view>
+    <text class="amount">+{{amount}} 朵{{unit}}</text>
+  </view>
+</template>
+
+<view class="rules-page">
+  <view class="hero">
+    <view class="hero-title"><image src="./flower.svg" aria-hidden="true"/>小红花规则</view>
+    <view class="hero-detail">攒花换好礼，下单能抵现——把您的每一份参与，都变成看得见的支持。</view>
+  </view>
+
+  <template is="chapter" data="{{number: 1, title: '小红花是什么'}}"/>
+  <view class="panel intro">
+    <view><text class="intro-emphasis">兑换好物、购物抵现</text>的记录，免费参赛；</view>
+    <view>无强制消费，不可买卖、不可提现。</view>
+  </view>
+
+  <template is="chapter" data="{{number: 2, title: '怎么攒小红花'}}"/>
+  <view class="panel">
+    <block wx:if="{{rules}}">
+      <template is="earning" data="{{title: '新人礼包', detail: '受邀新用户首次投稿审核通过后获得', amount: rules.invite.invitee_first}}"/>
+      <template is="earning" data="{{title: '每日签到', detail: '每天登录后首次进入小程序自动签到', amount: rules.checkin.amount, unit: '/天'}}"/>
+      <template wx:if="{{rules.like.liker_amount && rules.like.liker_every}}" is="earning" data="{{title: '为作品点赞', detail: '每 ' + rules.like.liker_every + ' 次有效点赞奖励一次，每日上限 ' + rules.like.liker_daily_cap + ' 朵', amount: rules.like.liker_amount}}"/>
+      <template wx:if="{{rules.like.owner}}" is="earning" data="{{title: '作品获赞', detail: '作品收到有效点赞，受单作品奖励上限限制', amount: rules.like.owner}}"/>
+      <template wx:if="{{rules.share.amount}}" is="earning" data="{{title: '分享带来点赞', detail: '分享带来有效点赞时按规则发放，受单作品奖励上限限制', amount: rules.share.amount}}"/>
+      <template is="earning" data="{{title: '连续创作', detail: '每连续创作 ' + rules.streak.cycle_days + ' 天额外奖励', amount: rules.streak.cycle_bonus}}"/>
+      <template is="earning" data="{{title: '投稿参赛', detail: '视频审核通过后获得；每日最多 ' + rules.upload.daily_limit + ' 条', amount: rules.upload.amount, unit: '/条'}}"/>
+      <template is="earning" data="{{title: '邀请伙伴', detail: '好友首次投稿审核通过后获得', amount: rules.invite.inviter, unit: '/人'}}"/>
+    </block>
+    <view wx:elif="{{rulesError}}" class="message" bindtap="loadRules" aria-role="button">规则加载失败，点击重试</view>
+    <view wx:else class="message">正在加载规则…</view>
+  </view>
+
+  <template is="chapter" data="{{number: 3, title: '怎么花小红花'}}"/>
+  <view class="panel">
+    <view class="spend-row">
+      <view class="icon gift"><image src="./gift.svg" aria-hidden="true"/></view>
+      <view><view class="spend-title">兑换好物 · 小红花商城</view>
+        <view class="spend-detail">杂粮礼盒、药膳茶包、保温杯、字帖套装等好礼，供应链直供、运费全免。</view></view>
+    </view>
+    <view class="spend-row">
+      <view class="icon shopping"><image src="./shopping.svg" aria-hidden="true"/></view>
+      <view><view class="spend-title">购物抵现 · 龄花优选</view>
+        <view wx:if="{{flowerRate}}" class="spend-detail"><text class="bold">{{flowerRate}} 朵 = 1 元</text>，单笔订单最高抵订单金额的 <text class="bold">20%</text>；不与优惠券叠加。</view>
+        <view wx:elif="{{rateError}}" class="spend-detail" bindtap="loadRate" aria-role="button">抵现比例加载失败，点击重试</view>
+        <view wx:else class="spend-detail">正在加载抵现比例…</view></view>
+    </view>
+    <view class="spend-row">
+      <view class="icon charity"><image src="./charity.svg" aria-hidden="true"/></view>
+      <view><view class="spend-title">公益捐赠 · 小红花公益专区</view>
+        <view class="spend-detail">用小红花支持公益项目，社区公益包、爱心助老餐等，让每一朵花都有温度。</view></view>
+    </view>
+  </view>
+
+  <template is="chapter" data="{{number: 4, title: '有效期与账本'}}"/>
+  <view class="panel">
+    <view class="detail-row"><text class="key">有效期</text><view>获得之日起 <text class="strong">24 个月内有效</text>，过期前两次提醒。</view></view>
+    <view class="detail-row"><text class="key">账本</text><view>「小红花账本」逐笔记载来源与余额，<text class="strong">随时可查</text>。</view></view>
+  </view>
+  <view class="foot">龄花里 · 小红花规则简洁版<view>更多细则见小程序《小红花规则标准版》</view></view>
+</view>
+<custom-tab-bar compact="{{true}}"/>

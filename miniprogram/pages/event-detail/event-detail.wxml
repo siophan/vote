@@ -6,34 +6,27 @@
       <view class="r-ov">
       </view>
       <view class="r-tx">
-        <text wx:if="{{season || zone}}" class="r-k">{{season ? season.label : zone + "专区 · 全年开放"}}</text>
+        <text class="r-k">{{heroLabel}}</text>
+        <view wx:if="{{event.subtitle}}" class="r-h2">{{event.subtitle}}</view>
         <view class="r-h2">{{event.title}}</view>
-        <view class="r-p">{{season ? season.dates + " · " + event.geo + " · " + stats.participants + " 人已参与" : event.desc}}</view>
+        <view class="r-p">{{season ? season.dates + " · " + groupLabel + " · " + stats.participants + " 人已参与" : event.desc}}</view>
       </view>
     </view>
-    <view class="r-d-meta">
-      <text>热度 {{event.heat}}</text>
-      <text class="r-g">{{season && season.status !== "进行中" ? season.status : event.status_text}}</text>
-      <text class="r-b">#龄花里赛事</text>
-      <text class="r-g">{{event.ai_label}}</text>
-    </view>
-    <button class="r-detail-join" bindtap="goSubmit" disabled="{{event.status_text === '报名已截止'}}">{{event.status_text === '报名已截止' ? event.status_text : event.enrolled ? '已报名 · 提交作品' : '立即报名投稿'}}</button>
+    <button class="r-detail-join" bindtap="goSubmit" disabled="{{registrationClosed}}">{{registrationClosed ? (season && season.status !== '进行中' ? season.status : event.status_text) : event.enrolled ? '已报名 · 提交作品' : '立即报名投稿'}}</button>
     <view class="r-d-tip">{{season ? '投稿审核通过可得小红花 · 优秀作品有机会在《老年日报》展播' : event.video_status}}</view>
     <view class="r-sec">
       <view class="r-lft">
         <view class="r-h3">参赛只需三步</view>
-        <text class="r-sub">
-        </text>
+
       </view>
-      <text class="r-more" >
-      </text>
+      
     </view>
     <navigator url="/pages/submit/submit?event_id={{id}}">
       <view class="r-steps">
         <view class="r-step">
           <view class="r-no">1</view>
           <view class="r-t">视频号发布</view>
-          <view class="r-d">{{honor ? "拍 30—60 秒全家福视频" : "拍 30—60 秒竖屏视频"}}</view>
+          <view class="r-d">{{event.title === '冬日全家福' ? "拍 30—60 秒全家福视频" : "拍 30—60 秒竖屏视频"}}</view>
         </view>
         <view class="r-step">
           <view class="r-no">2</view>
@@ -43,7 +36,7 @@
         <view class="r-step">
           <view class="r-no">3</view>
           <view class="r-t">粘贴报名</view>
-          <view class="r-d">一键转发家庭群拉票</view>
+          <view class="r-d">回赛事页粘贴提交</view>
         </view>
       </view>
     </navigator>
@@ -51,10 +44,10 @@
       <view class="r-lft">
         <view class="r-h3">大家都在晒</view>
       </view>
-      <text class="r-more">❄ 点赞 · 转发</text>
+      <text wx:if="{{worksTotal > 4}}" class="r-more" bindtap="toggleGallery">{{expanded ? '收起' : '看看大家'}} ›</text>
     </view>
     <view class="r-gallery">
-      <navigator class="r-gi" wx:for="{{works}}" wx:key="id" url="/pages/work/work?id={{item.id}}">
+      <navigator class="r-gi" wx:for="{{visibleWorks}}" wx:key="id" url="/pages/work/work?id={{item.id}}">
         <view class="r-vim">
           <image mode="aspectFill" src="{{item.cover}}"/>
           <view class="r-play">
@@ -62,28 +55,54 @@
         </view>
         <view class="r-meta">
           <view class="r-nm">{{item.author.nickname}}《{{item.title}}》</view>
-          <view class="r-nums"><image class="r-svg" src="/components/icon-badge/like.svg" mode="aspectFit" aria-hidden="true"/> {{item.likes}} · 转 {{item.shares}}</view>
+          <view class="r-nums"><image class="r-svg" src="/components/icon-badge/like.svg" mode="aspectFit" aria-hidden="true"/> {{item.likes}}</view>
         </view>
       </navigator>
     </view>
     <view class="r-empty" wx:if="{{!works.length}}">暂无已审核作品</view>
     <view class="r-empty" wx:if="{{worksLoading}}">正在加载作品…</view>
+    <block wx:if="{{winners.length}}">
+      <view class="r-sec"><view class="r-lft"><view class="r-h3">获奖公示</view></view></view>
+      <view class="r-prizes">
+        <navigator wx:for="{{winners}}" wx:key="id" class="prize-row" url="/pages/work/work?id={{item.id}}">
+          <image src="{{icons.medal}}" mode="aspectFit"/>
+          <view>
+            <view class="prize-name">{{item.name}} · {{item.nickname}}《{{item.title}}》</view>
+            <view wx:if="{{item.certificate}}" class="winner-link" data-index="{{index}}" catchtap="viewCertificate">查看证书 · {{item.number}} ›</view>
+            <view wx:if="{{item.prize}}" class="prize-desc">奖品 · {{item.prize}}</view>
+          </view>
+        </navigator>
+      </view>
+    </block>
+    <view wx:if="{{certificate}}" class="winner-modal">
+      <view class="winner-paper">
+        <image src="{{icons.medal}}" mode="aspectFit"/>
+        <view class="winner-heading">{{certificate.certificate}}</view>
+        <view>{{certificate.nickname}} 的作品</view>
+        <view>《{{certificate.title}}》</view>
+        <view>在「{{event.title}}」中荣获</view>
+        <view class="winner-award">{{certificate.name}}</view>
+        <view class="winner-serial">龄花里 · {{certificate.number}}</view>
+        <button bindtap="closeCertificate" class="winner-close">关闭</button>
+      </view>
+    </view>
     <view class="r-sec">
       <view class="r-lft">
         <view class="r-h3">参赛奖励</view>
-        <text class="r-sub">
-        </text>
+
       </view>
-      <text class="r-more" >
-      </text>
+
     </view>
     <view class="r-prizes">
-      <text class="r-lb">赢取</text>
-      <view class="r-pz">
-        <view class="r-prize-pill">审核通过得小红花<block wx:if="{{event.reward_text}}"> · 可兑 <text class="r-reward-name" bindtap="openReward">{{event.reward_text}}</text></block></view>
-        <text wx:if="{{honor}}">「{{honor}}」荣誉证书</text>
-        <text wx:if="{{season}}">优秀作品《老年日报》展播机会</text>
+      <view class="prize-head"><image src="{{icons.gift}}" mode="aspectFit"/>参赛奖励<text>审核通过可得</text></view>
+      <view class="prize-row" bindtap="openReward">
+        <image src="{{icons.flower}}" mode="aspectFit"/>
+        <view><view class="prize-name">{{rewardCost ? '小红花兑换 · ' + rewardCost : '小红花'}}</view>
+          <view class="prize-desc">{{rewardName ? '可兑换' + rewardName : '投稿审核通过后记入小红花账本'}}</view>
+        </view>
       </view>
+      <view wx:if="{{honor}}" class="prize-row"><image src="{{icons.medal}}" mode="aspectFit"/><view><view>“{{honor}}”荣誉证书</view><view class="prize-desc">优秀作品有机会获得</view></view></view>
+      <view wx:if="{{season}}" class="prize-row"><image src="{{icons.film}}" mode="aspectFit"/><view><view>《老年日报》展播</view><view class="prize-desc">优秀作品有机会刊出</view></view></view>
     </view>
   </block>
 </view>

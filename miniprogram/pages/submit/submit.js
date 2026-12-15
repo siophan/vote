@@ -1,83 +1,189 @@
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
+const defaultBackdrop = require('../../utils/assets').asset('competition-entry-room.webp')
 
 Page({
-  data: { events: [], selected: null, groups: [], entryGroup: '', title: '', videoUrl: '',
-    submitting: false, linkError: '', loadError: '', submitted: null },
+  data: {
+    guide: {},
+    statusHeight: 20,
+    navHeight: 50,
+    seasons: [],
+    period: null,
+    events: [],
+    selected: null,
+    groups: [],
+    groupIndex: 0,
+    entryBackdrop: defaultBackdrop,
+    entryGroup: '',
+    submitMode: 'link',
+    finderNickname: '',
+    title: '',
+    videoUrl: '',
+    submitting: false,
+    linkError: '',
+    loadError: '',
+    submitted: null
+  },
+
   onLoad(query) {
+    require('../../utils/content').content('guide').then(guide => {
+      const parts = guide.shoot_detail.split('{主题}')
+      this.setData({ guide, shootStart: parts[0], shootEnd: parts.slice(1).join(''), hasTheme: parts.length > 1 })
+    }).catch(() => {})
+    this.updateNavigation()
     this.periodId = Number(query.season_id) || null
     this.zoneName = query.zone ? decodeURIComponent(query.zone) : ''
     this.preselectId = Number(query.event_id) || null
     this.setData({ eventLocked: !!this.preselectId })
     this.loadEvents()
   },
+
+  onResize() {
+    this.updateNavigation()
+  },
+
+  updateNavigation() {
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
+    const statusHeight = win.statusBarHeight || 0
+    const capsule = wx.getMenuButtonBoundingClientRect()
+    const navHeight = capsule && capsule.height && capsule.top >= statusHeight
+      ? (capsule.top - statusHeight) * 2 + capsule.height
+      : 50
+    this.setData({ statusHeight, navHeight })
+  },
+
+  goBack() {
+    if (getCurrentPages().length > 1) return wx.navigateBack()
+    wx.switchTab({ url: '/pages/events/events' })
+  },
+
   async loadEvents() {
     this.setData({ loadError: '' })
     try {
       const [calendar, zoneList] = await Promise.all([api.get('/seasons'), api.get('/zones').catch(() => ({ zones: [] }))])
+      const seasons = [...(calendar.seasons || [])]
+      const regularEvents = calendar.regular_events || []
+      if (regularEvents.length) {
+        seasons.push({ id: -1, title: '常规赛事（每半月一期 · 长期开放）', status: '进行中', entries: regularEvents })
+      }
       // 常设专区（如大秧歌）和赛期并列可选，专区全年开放
-      const zones = zoneList.zones.map(z => ({ id: 'zone:' + z.name, zone: z.name, title: z.name + '专区', entries: z.entries }))
-      const seasons = calendar.seasons.concat(zones)
-      const period = this.preselectId ? seasons.find(s => s.entries.some(e => e.id === this.preselectId))
-        : this.zoneName ? zones.find(z => z.zone === this.zoneName)
-        : seasons.find(s => s.id === this.periodId) || calendar.current
-      this.setData({seasons})
+      const zones = zoneList.zones.map((z) => ({ id: 'zone:' + z.name, zone: z.name, title: z.name + '专区（全年开放）', status: '进行中', entries: z.entries }))
+      seasons.push(...zones)
+      const period = this.preselectId
+        ? seasons.find((s) => s.entries.some((e) => e.id === this.preselectId))
+        : this.zoneName ? zones.find((z) => z.zone === this.zoneName)
+        : seasons.find((s) => s.id === this.periodId) || calendar.current || seasons[0]
+      this.setData({ seasons })
       if (period) await this.choosePeriod(period)
-      else this.setData({events:[],selected:null,loadError:this.preselectId?'该参赛项目已下线':'暂无可选赛期'})
-    } catch (err) { this.setData({ loadError: err.message }) }
+      else this.setData({ events: [], selected: null, loadError: this.preselectId ? '该参赛项目已下线' : '暂无可选赛期' })
+    } catch (err) {
+      this.setData({ loadError: err.message })
+    }
   },
+
   async choosePeriod(period) {
-    const events = period.entries
+    const events = period.entries || []
     this.periodId = period.id
-    this.setData({period,events,selected:null,groups:[],entryGroup:'',season:null,submitted:null,loadError:''})
-    if (events.length) await this.selectEvent(events.find(e=>e.id===this.preselectId) || events[0])
+    this.setData({ period, events, selected: null, groups: [], entryGroup: '', season: null, submitted: null, loadError: '' })
+    if (events.length) await this.selectEvent(events.find((e) => e.id === this.preselectId) || events[0])
   },
+
   onPeriod(e) {
-    this.choosePeriod(this.data.seasons[Number(e.detail.value)]).catch(err=>this.setData({loadError:err.message}))
+    this.choosePeriod(this.data.seasons[Number(e.detail.value)]).catch((err) => this.setData({ loadError: err.message }))
   },
+
   async selectEvent(selected) {
-    this.setData({ selected, groups: [], entryGroup: '', submitted: null })
+    this.setData({
+      selected, groups: [], entryGroup: '', submitted: null, honor: '',
+      entryTitle: selected.title, entryBackdrop: defaultBackdrop
+    })
     const programme = await api.get('/season-events/' + selected.id)
     if (this.data.selected?.id !== selected.id) return
-    this.setData({ groups: programme.groups, entryGroup: programme.groups[0], honor: programme.honor, season: programme.season })
+    this.setData({
+      groups: programme.groups, groupIndex: 0,
+      entryGroup: programme.groups[0],
+      honor: programme.honor,
+      entryBackdrop: programme.entry_background_url || defaultBackdrop,
+      entryTitle: programme.honor && selected.title === '冬日全家福' ? '冬日暖阳全家福' : selected.title,
+      season: programme.season
+    })
   },
+
+  onBackdropError(e) {
+    if (this.data.entryBackdrop !== defaultBackdrop && e.currentTarget.dataset.src === this.data.entryBackdrop) {
+      this.setData({ entryBackdrop: defaultBackdrop })
+    }
+  },
+
   onPick(e) {
-    this.selectEvent(this.data.events[Number(e.detail.value)]).catch(err => this.setData({ loadError: err.message }))
+    this.selectEvent(this.data.events[Number(e.detail.value)]).catch((err) => this.setData({ loadError: err.message }))
   },
-  onGroup(e) { this.setData({ entryGroup: this.data.groups[Number(e.detail.value)] }) },
+
+  switchMode(e) {
+    this.setData({ submitMode: e.currentTarget.dataset.mode, linkError: '' })
+  },
+
+  copyTopic(e) {
+    const data = e.currentTarget.dataset.text
+    if (!data) return
+    wx.setClipboardData({ data, success: () => ui.toast('已复制话题 ' + data) })
+  },
+
+  onGroup(e) { this.setData({ groupIndex: Number(e.detail.value), entryGroup: this.data.groups[Number(e.detail.value)] }) },
   onTitle(e) { this.setData({ title: e.detail.value }) },
+  onFinderNickname(e) { this.setData({ finderNickname: e.detail.value }) },
   onUrl(e) { this.setData({ videoUrl: e.detail.value.trim(), linkError: '' }) },
+
   paste() {
-    wx.getClipboardData({ success: res => {
-      const text = String(res.data || '').trim()
-      const link = text.match(/https?:\/\/[^\s，。]+/)
-      const videoUrl = link ? link[0] : text
-      this.setData({ videoUrl, linkError: ui.isChannelsUrl(videoUrl) ? '' : '请粘贴视频号作品链接' })
-    } })
+    wx.getClipboardData({
+      success: (res) => {
+        const text = String(res.data || '').trim()
+        const link = text.match(/https?:\/\/[^\s，。]+/)
+        const videoUrl = link ? link[0] : text
+        this.setData({ videoUrl, linkError: ui.isChannelsUrl(videoUrl) ? '' : '请粘贴视频号作品链接' })
+      }
+    })
   },
+
   async submit() {
-    const { selected, entryGroup, title, videoUrl, submitting, season } = this.data
+    const { selected, entryGroup, title, videoUrl, submitMode, finderNickname, submitting, season } = this.data
     if (submitting) return
     if (!selected || !entryGroup) return ui.toast('请选择赛事与组别')
     if (selected.registration_ends_at && Date.parse(selected.registration_ends_at) <= Date.now()) return ui.toast('报名已经截止')
     if (season && season.status !== '进行中') return ui.toast('当前赛期' + season.status)
-    if (!ui.isChannelsUrl(videoUrl)) return this.setData({ linkError: '请粘贴有效的视频号作品链接' })
+    if (submitMode === 'link') {
+      if (!ui.isChannelsUrl(videoUrl)) return this.setData({ linkError: '请粘贴有效的视频号作品链接' })
+    } else {
+      if (!finderNickname.trim()) return ui.toast('请填写您的视频号昵称')
+    }
     if (!title.trim()) return ui.toast('请给作品起个名字')
+
     this.setData({ submitting: true })
     try {
-      const submitted = await api.post('/submissions', { event_id: selected.id, entry_group: entryGroup,
-        title: title.trim(), video_url: videoUrl })
-      this.setData({ submitted, title: '', videoUrl: '', linkError: '' })
+      const payload = {
+        event_id: selected.id,
+        entry_group: entryGroup,
+        title: title.trim(),
+        submit_mode: submitMode,
+        video_url: submitMode === 'link' ? videoUrl : (videoUrl || null),
+        finder_nickname: submitMode === 'platform_find' ? finderNickname.trim() : null
+      }
+      const submitted = await api.post('/submissions', payload)
+      this.setData({ submitted, title: '', videoUrl: '', finderNickname: '', linkError: '' })
     } catch (err) {
       if (err.statusCode === 400 && /视频/.test(err.message)) this.setData({ linkError: err.message })
       else if (!err.cancelled) ui.errorToast(err)
-    } finally { this.setData({ submitting: false }) }
+    } finally {
+      this.setData({ submitting: false })
+    }
   },
+
   onShareAppMessage() {
     const { submitted, selected } = this.data
     if (!selected) return { title: '龄花里赛事中心', path: '/pages/events/events' }
     const path = '/pages/event-detail/event-detail?id=' + selected.id + (submitted ? '&work=' + submitted.id : '')
-    return { title: '我来参加「' + selected.title + '」啦，邀请家人一起来看', path: share.withFrom(path), imageUrl: selected.cover_url }
+    const title = selected.share_template || ('我来参加「' + selected.title + '」啦，欢迎亲友一起来看看')
+    return { title, path: share.withFrom(path), imageUrl: selected.cover_url }
   }
 })

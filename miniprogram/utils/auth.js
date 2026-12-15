@@ -1,5 +1,5 @@
 // 登录只由用户主动发起：游客可以浏览，需要登录的操作才打开登录页，
-// 用户勾选协议并点「微信一键登录」后才调用 wx.login 换取凭证。
+// 用户同意协议后登录，本机模拟器由开发服务提供测试身份。
 const config = require('../config')
 const share = require('./share')
 
@@ -42,10 +42,14 @@ function clearToken() {
 }
 
 function wxLogin() {
+  if (config.MOCK_LOGIN) return Promise.resolve('')
   return new Promise((resolve, reject) => {
     wx.login({
       success: (res) => (res.code ? resolve(res.code) : reject(new Error('微信登录失败'))),
-      fail: () => reject(new Error('微信登录失败'))
+      fail: (err) => {
+        console.warn('wx.login', err.errMsg)
+        reject(new Error('微信登录失败，请重新进入小程序'))
+      }
     })
   })
 }
@@ -55,6 +59,9 @@ function exchange(code) {
   // 通过分享链接进来的新用户：把分享者带给后端（只有新建用户时才会绑定邀请）
   const from = share.getLaunchFrom()
   if (from) data.from_user_id = from
+  const app = getApp()
+  const inviteCode = app && app.globalData && app.globalData.launchInviteCode
+  if (inviteCode) data.invite_code = inviteCode
   return new Promise((resolve, reject) => {
     wx.request({
       url: config.API_BASE + '/auth/login',
@@ -127,6 +134,7 @@ module.exports = {
   getToken,
   isLoggedIn,
   clearToken,
+  logout: clearToken,
   login,
   ensureLogin,
   finishLogin,

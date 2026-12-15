@@ -32,3 +32,7 @@
 .go { color: var(--orange); font-weight: 800; margin-left: 16rpx; white-space: nowrap; }
 
 .share { margin-top: 28rpx; }
+
+.demo-cover { position:relative; height:420rpx; overflow:hidden; margin-top:12rpx; border-radius:var(--radius-xl); }
+.demo-cover image { width:100%; height:100%; }
+.demo-cover text { position:absolute; left:22rpx; bottom:22rpx; border-radius:32rpx; padding:8rpx 20rpx; font-size:24rpx; color:white; background:rgba(35,25,17,.72); }

@@ -1,12 +1,15 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import func, select, case
+from app.models import WorkControl
+from app.services.work_control import blocked_ids
 
 from app.deps import DB, CurrentUser, OptionalUser
 from app.errors import bad_request, not_found
-from app.models import Event, FlowerLedger, Submission, User, Season, SeasonEntry, ZoneEntry
+from app.models import Event, FlowerLedger, Submission, User, Season, SeasonEntry
 from app.routers.common import Pagination
+from app.zones import open_all_year
 from app.rules import asset_url, normalize_city
 from app.schemas import (
     FlowerRulesOut,
@@ -20,6 +23,7 @@ from app.schemas import (
     SubmissionOut,
 )
 from app.services.flower_rules import current_rules
+from app.services.seasons import voting_cutoff
 from app.services.likes import like_submission, liked_ids, rankable
 from app.services.presenters import aware, ledger_out, submission_out
 from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission
@@ -37,6 +41,9 @@ def public_works(db: DB, order: Literal["latest", "popular"] = "latest", categor
         stmt = stmt.where(Event.season_id == season_id)
     if category:
         stmt = stmt.where(False)
+    flag = WorkControl.homepage if order == "latest" else WorkControl.popular
+    recommended = Submission.id.in_(select(WorkControl.work_id).where(flag))
+    stmt = stmt.order_by(case((recommended, 0), else_=1))
     sort = Submission.created_at.desc() if order == "latest" else Submission.like_count.desc()
     works = db.scalars(stmt.order_by(sort, Submission.id.desc()).limit(min(40, max(1, limit)))).unique()
     return [
@@ -56,14 +63,22 @@ def get_submission(submission_id: int, db: DB, user: OptionalUser) -> Submission
     sub = db.get(Submission, submission_id)
     if sub is None or (sub.status != "approved" and (user is None or user.id != sub.user_id)):
         raise not_found(SUBMISSION_NOT_FOUND)
-    publication = db.scalar(select(Season.publication).join(Event, Event.season_id == Season.id)
-                            .join(SeasonEntry, SeasonEntry.event_id == Event.id).where(Event.id == sub.event_id))
-    if sub.event.season_id is None and db.get(ZoneEntry, sub.event_id):
-        publication = "published"  # standing zones are always open
+    suppressed = db.scalar(blocked_ids().where(WorkControl.work_id == sub.id))
+    if suppressed and (not user or user.id != sub.user_id):
+        raise not_found(SUBMISSION_NOT_FOUND)
+    if suppressed:
+        event_available, voting_enabled = False, False
+    elif open_all_year(db, sub.event):
+        event_available, voting_enabled = True, True
+    else:
+        publication = db.scalar(select(Season.publication).join(Event, Event.season_id == Season.id)
+                                .join(SeasonEntry, SeasonEntry.event_id == Event.id).where(Event.id == sub.event_id))
+        event_available = publication in ("published", "archived")
+        voting_enabled = publication == "published"
     work = submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]))
-    return SubmissionDetail(**work.model_dump(), event_available=publication in ("published","archived"),
-                            voting_enabled=publication == "published",
-                            voting_ends_at=aware(sub.event.voting_ends_at) if sub.event.voting_ends_at else None)
+    return SubmissionDetail(**work.model_dump(), share_template=sub.event.share_template or "", event_available=event_available,
+                            voting_enabled=voting_enabled,
+                            voting_ends_at=voting_cutoff(sub.event))
 
 
 @router.post("/submissions/{submission_id}/like", response_model=LikeOut)

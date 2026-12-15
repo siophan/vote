@@ -160,7 +160,9 @@ def _logistics(order: Order, data: ShipIn) -> tuple[int | None, str | None, str 
 
 
 def ship_order(db: Session, order_id: int, data: ShipIn) -> Order:
+    from app.services.after_sales import check_clear
     order = lock_order(db, order_id)
+    check_clear(db, order)
     if order.status != "pending_shipment":
         raise bad_request("只有待发货的订单可以发货")
     logistics_type, company, tracking_no = _logistics(order, data)

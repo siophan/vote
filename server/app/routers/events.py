@@ -8,6 +8,7 @@ from app.models import Event, Submission
 from app.rules import GEO_LEVELS, asset_url
 from app.routers.common import Pagination
 from app.schemas import EnrollOut, EventOut, Page, SubmissionOut, SummaryOut
+from app.services.storefront import config
 from app.services.seasons import configured_event
 from app.services.events import enroll, enrolled_event_ids, get_event_or_404
 from app.services.likes import liked_ids, rankable
@@ -35,22 +36,23 @@ def list_events(
     category: str | None = None,
     featured: Annotated[bool, Query()] = False,
 ) -> Page[EventOut]:
-    stmt = select(Event).where(configured_event())  # the seasonal programme; zones are under /zones
+    stmt = select(Event).where(configured_event())  # the programme and regular events; zones are under /zones
     if featured:
         stmt = stmt.where(Event.featured.is_(True))
     if category and category != "全部":
-        stmt = stmt.where(False)
+        stmt = stmt.where(Event.category == category)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     stmt = stmt.order_by(Event.season_id,Event.sort_order,Event.id).offset(pg.offset).limit(pg.page_size)
     events = db.scalars(stmt).unique().all()
     mine = enrolled_event_ids(db, user, [e.id for e in events])
-    return Page(items=[event_out(e, e.id in mine) for e in events], total=total)
+    flowers = config(db)["flower_enabled"]
+    return Page(items=[event_out(e, e.id in mine, flower_enabled=flowers) for e in events], total=total)
 
 
 @router.get("/events/{event_id}", response_model=EventOut)
 def get_event(event_id: int, db: DB, user: OptionalUser) -> EventOut:
     event = get_event_or_404(db, event_id)
-    return event_out(event, event.id in enrolled_event_ids(db, user, [event.id]))
+    return event_out(event, event.id in enrolled_event_ids(db, user, [event.id]), flower_enabled=config(db)["flower_enabled"])
 
 
 @router.post("/events/{event_id}/enroll", response_model=EnrollOut)

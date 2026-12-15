@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>龄花里运营后台</title>
   <link rel="stylesheet" href="/admin/app.css">
+  <link rel="stylesheet" href="/admin/work-desk.css">
   <link rel="stylesheet" href="/admin/home-editor.css">
+  <link rel="stylesheet" href="/admin/service-editor.css">
+  <link rel="stylesheet" href="/admin/opc-panel.css?v=opc3">
+  <link rel="stylesheet" href="/admin/opc-policy.css?v=opc3">
 </head>
 <body>
   <section id="login" class="login" hidden>
@@ -29,12 +33,16 @@
       <button id="nav-toggle" class="btn small" type="button" aria-controls="nav" aria-expanded="false">导航菜单</button>
       <nav id="nav" aria-label="后台主菜单">
         <a href="#overview" data-tab="overview">工作台</a>
+        <a href="#content" data-tab="content">首页管理</a>
         <details class="nav-group" name="admin-navigation">
           <summary>赛事运营 <b class="count group-count" data-count="pending_submissions"></b></summary>
           <div class="nav-links">
             <a href="#events" data-tab="events">赛期管理</a>
             <a href="#submissions" data-tab="submissions">投稿审核 <b class="count" data-count="pending_submissions"></b></a>
-            <a href="#rankings" data-tab="rankings">全国与同城榜</a>
+            <a href="#works" data-tab="works">作品管理</a>
+            <a href="#rankings" data-tab="rankings">榜单管理</a>
+            <a href="#awards" data-tab="awards">获奖管理</a>
+            <a href="#eventstats" data-tab="eventstats">赛事数据统计</a>
           </div>
         </details>
         <details class="nav-group" name="admin-navigation">
@@ -42,7 +50,8 @@
           <div class="nav-links">
             <a href="#products" data-tab="products">商品管理</a>
             <a href="#selections" data-tab="selections">会员兑换清单</a>
-            <a href="#orders" data-tab="orders">订单发货 <b class="count" data-count="pending_shipments"></b></a>
+            <a href="#orders" data-tab="orders">订单与售后 <b class="count" data-count="pending_shipments"></b></a>
+            <a href="#opc" data-tab="opc">OPC 主理人与分润</a>
           </div>
         </details>
         <details class="nav-group" name="admin-navigation">
@@ -54,10 +63,12 @@
           </div>
         </details>
         <details class="nav-group" name="admin-navigation">
-          <summary>内容与服务</summary>
+          <summary>服务管理</summary>
           <div class="nav-links">
-            <a href="#content" data-tab="content">首页与品牌</a>
-            <a href="#services" data-tab="services">线上服务</a>
+            <a href="#services" data-tab="services">杏林学堂</a>
+            <a href="#diet" data-tab="diet">药膳食养</a>
+            <a href="#retreat" data-tab="retreat">康养游学</a>
+            <a href="#bookings" data-tab="bookings">游学报名管理</a>
           </div>
         </details>
         <details class="nav-group" name="admin-navigation">
@@ -90,6 +101,11 @@
   <script src="/admin/content-editor.js"></script>
   <script src="/admin/home-editor.js"></script>
   <script src="/admin/operations.js"></script>
-  <script src="/admin/app.js"></script>
+  <script src="/admin/opc-policy.js?v=opc3"></script>
+  <script src="/admin/opc-panel.js?v=opc3"></script>
+  <script src="/admin/work-qr.js"></script>
+  <script src="/admin/work-desk.js"></script>
+  <script src="/admin/service-editor.js"></script>
+  <script src="/admin/app.js?v=opc3"></script>
 </body>
 </html>

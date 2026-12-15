@@ -1,8 +1,8 @@
-"""Periodic jobs, run by deploy/vote-jobs.timer (every minute):
+"""Periodic jobs, run by deploy/vote-jobs.timer (every minute) & monthly cron:
 
-    python -m app.jobs close-expired     close unpaid cash orders past expire_at
-
-Does nothing while no pay client is available (off mode without merchant config).
+    python -m app.jobs close-expired                close unpaid cash orders past expire_at
+    python -m app.jobs settle-monthly-tiers [--month YYYY-MM]
+                                                    settle OPC promoter monthly GMV & next-month tiers
 """
 
 import argparse
@@ -11,6 +11,7 @@ import sys
 
 from app import pay
 from app.db import SessionLocal
+from app.services.opc import settle_monthly_tiers
 from app.services.payments import close_expired
 
 
@@ -18,7 +19,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.jobs", description="龄花里定时任务")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("close-expired", help="关闭已超时的待付款订单，退回小红花和库存")
-    ap.parse_args(argv)
+    p_opc = sub.add_parser("settle-monthly-tiers", help="核定 OPC 主理人上月归属成交额与次月分润档位")
+    p_opc.add_argument("--month", dest="stat_month", default=None, help="指定结算月份 YYYY-MM（默认上自然月）")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "settle-monthly-tiers":
+        with SessionLocal() as db:
+            rows = settle_monthly_tiers(db, args.stat_month)
+            db.commit()
+        print(f"settled {len(rows)} OPC monthly tiers")
+        return 0
 
     if not pay.pay_available():
         return 0

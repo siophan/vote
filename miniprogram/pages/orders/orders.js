@@ -4,6 +4,14 @@ const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
 const { payOrder, paidText } = require('../../utils/pay')
 
+const STATUS_TABS = [
+  { key: 'all', label: '全部' },
+  { key: 'pending_payment', label: '待付款' },
+  { key: 'pending_shipment', label: '待发货' },
+  { key: 'shipped', label: '待收货' },
+  { key: 'refund', label: '售后/退款' }
+]
+
 const TONES = {
   pending_payment: 'wait',
   pending_shipment: 'wait',
@@ -19,14 +27,12 @@ function parseTime(iso) {
   return new Date(String(iso).replace(/(\.\d{3})\d+/, '$1')).getTime()
 }
 
-// 待付款订单剩余分钟数（向上取整，至少 1），已超时返回 0
 function minutesLeft(order, now) {
   if (order.status !== 'pending_payment' || !order.expire_at) return 0
   const ms = parseTime(order.expire_at) - now
   return ms > 0 ? Math.max(1, Math.ceil(ms / 60000)) : 0
 }
 
-// 取消后的提示按服务端返回的真实状态给
 function cancelToast(o) {
   const status = o && o.status
   if (status === 'closed' || status === 'cancelled') {
@@ -38,10 +44,25 @@ function cancelToast(o) {
 }
 
 Page({
-  data: { orders: [], selections: [], selectionBusy: false, loading: true, error: '', cancellingId: null, payingId: null },
+  data: {
+    statusTabs: STATUS_TABS,
+    activeTab: 'all',
+    flowersOnly: false,
+    orders: [],
+    filteredOrders: [],
+    selections: [],
+    selectionBusy: false,
+    loading: true,
+    error: '',
+    cancellingId: null,
+    payingId: null,
+    confirmingId: null
+  },
 
   onLoad(options) {
     this.flowersOnly = options.type === 'flower'
+    const activeTab = options.status && STATUS_TABS.some((t) => t.key === options.status) ? options.status : 'all'
+    this.setData({ flowersOnly: this.flowersOnly, activeTab })
     if (this.flowersOnly) wx.setNavigationBarTitle({ title: '兑换记录' })
   },
 
@@ -51,13 +72,8 @@ Page({
     this.timer = setInterval(() => this.tick(), 30000)
   },
 
-  onHide() {
-    this.stopTimer()
-  },
-
-  onUnload() {
-    this.stopTimer()
-  },
+  onHide() { this.stopTimer() },
+  onUnload() { this.stopTimer() },
 
   stopTimer() {
     if (this.timer) clearInterval(this.timer)
@@ -66,27 +82,53 @@ Page({
 
   tick() {
     const now = Date.now()
-    this.data.orders.forEach((o, i) => {
-      if (o.status !== 'pending_payment') return
+    let changed = false
+    const orders = this.data.orders.map((o) => {
+      if (o.status !== 'pending_payment') return o
       const left = minutesLeft(o, now)
-      if (left !== o.minutesLeft) this.setData({ [`orders[${i}].minutesLeft`]: left })
+      if (left !== o.minutesLeft) {
+        changed = true
+        return { ...o, minutesLeft: left }
+      }
+      return o
     })
+    if (changed) {
+      this.setData({ orders })
+      this.applyFilter()
+    }
   },
 
   onPullDownRefresh() {
     this.load().then(() => wx.stopPullDownRefresh())
   },
 
+  setTab(e) {
+    this.setData({ activeTab: e.currentTarget.dataset.tab })
+    this.applyFilter()
+  },
+
+  applyFilter() {
+    const { orders, activeTab } = this.data
+    const filteredOrders = orders.filter((o) => {
+      if (activeTab === 'all') return true
+      if (activeTab === 'refund') return !!o.after_sale || o.status === 'refunding' || o.status === 'refunded'
+      return o.status === activeTab
+    })
+    this.setData({ filteredOrders })
+  },
+
   load() {
-    return Promise.all([api.get('/me/orders', null, { auth: true }),
-      this.flowersOnly ? api.get('/shop/redemptions', null, { auth: true }) : Promise.resolve([])])
-      .then(([orders, selections]) =>
-        this.setData({
-          selections,
-          loading: false,
-          error: '',
-          orders: orders.filter(o => !this.flowersOnly || !o.cash_total).map((o) =>
+    return Promise.all([
+      api.get('/me/orders', null, { auth: true }),
+      this.flowersOnly ? api.get('/shop/redemptions', null, { auth: true }) : Promise.resolve([])
+    ])
+      .then(([orders, selections]) => {
+        const list = orders
+          .filter((o) => !this.flowersOnly || !o.cash_total)
+          .map((o) =>
             Object.assign({}, o, {
+              canApply: o.product.kind === 'goods' && ['pending_shipment','shipped','completed'].includes(o.status) && (!o.after_sale || o.after_sale.status === 'rejected'),
+              history: o.after_sale ? o.after_sale.history.map(h => ({ ...h, time: format.datetime(h.at) })) : [],
               tone: TONES[o.status] || '',
               created: format.datetime(o.created_at),
               totalText: format.number(o.total_price),
@@ -96,22 +138,39 @@ Page({
               minutesLeft: minutesLeft(o, Date.now())
             })
           )
-        })
-      )
+        this.setData({ selections, orders: list, loading: false, error: '' })
+        this.applyFilter()
+      })
       .catch((err) => this.setData({ loading: false, error: err.message }))
+  },
+
+  async applySale(e) {
+    if (this.applying) return
+    this.applying = true
+    try {
+      const id = e.currentTarget.dataset.id
+      const result = await wx.showModal({ title: '申请全额售后', editable: true, placeholderText: '请说明原因，最多300字', confirmText: '提交申请' })
+      if (!result.confirm) return
+      const reason = (result.content || '').trim()
+      if (!reason || reason.length > 300) return wx.showToast({ title: '请填写1至300字原因', icon: 'none' })
+      await api.post(`/orders/${id}/after-sale`, { reason })
+      wx.showToast({ title: '申请已提交' })
+      await this.load()
+    } catch (err) { wx.showToast({ title: err.message || '提交失败', icon: 'none' }) }
+    finally { this.applying = false }
   },
 
   async updateSelection(e) {
     if (this.data.selectionBusy) return
     const { id, remove } = e.currentTarget.dataset
-    const item = this.data.selections.find(p => p.id === id)
+    const item = this.data.selections.find((p) => p.id === id)
     if (!item) return
     this.setData({ selectionBusy: true })
     try {
       if (remove) {
         await api.request('/shop/redemptions/' + id, { method: 'DELETE', auth: true })
       } else {
-        if (!await ui.confirm('确认兑换「' + item.name + '」', '将使用 ' + item.price + ' 朵小红花。', '选择地址')) return
+        if (!(await ui.confirm('确认兑换「' + item.name + '」', '将使用 ' + item.price + ' 朵小红花。', '选择地址'))) return
         const address = await chooseAddress()
         await api.post('/orders', { product_id: id, from_selection: true, expected_price: item.price, address })
         ui.toast('兑换成功')
@@ -120,7 +179,9 @@ Page({
     } catch (err) {
       if (err.message && !err.cancelled) ui.errorToast(err)
       if (err.statusCode === 400 || err.statusCode === 404) await this.load()
-    } finally { this.setData({ selectionBusy: false }) }
+    } finally {
+      this.setData({ selectionBusy: false })
+    }
   },
 
   cancel(e) {
@@ -147,6 +208,22 @@ Page({
     })
   },
 
+  async confirmReceipt(e) {
+    const id = e.currentTarget.dataset.id
+    if (this.data.confirmingId) return
+    if (!(await ui.confirm('确认收货', '确认已经收到商品了吗？', '确认收货'))) return
+    this.setData({ confirmingId: id })
+    try {
+      await api.post(`/orders/${id}/confirm`)
+      ui.toast('已确认收货')
+      this.load()
+    } catch (err) {
+      if (!err.cancelled) ui.errorToast(err)
+    } finally {
+      this.setData({ confirmingId: null })
+    }
+  },
+
   pay(e) {
     if (this.data.payingId) return
     const id = e.currentTarget.dataset.id
@@ -166,7 +243,7 @@ Page({
   },
 
   copyTracking(e) {
-    wx.setClipboardData({ data: e.currentTarget.dataset.no })
+    wx.setClipboardData({ data: e.currentTarget.dataset.no, success: () => ui.toast('运单号已复制') })
   },
 
   goMall() {
