@@ -66,8 +66,19 @@ Page({
       if (regularEvents.length) {
         seasons.push({ id: -1, title: '常规赛事（每半月一期 · 长期开放）', status: '进行中', entries: regularEvents })
       }
+      const has = (s) => s.entries.some((e) => e.id === this.preselectId)
+      if (this.preselectId && !seasons.some(has)) {
+        // A zone event (大秧歌, open all year) is in no season: reached from a work or a share,
+        // it takes entries too, so offer its zone as the period.
+        const { zones = [] } = await api.get('/zones').catch(() => ({}))
+        zones.forEach((z, i) => {
+          if (z.entries && z.entries.some((e) => e.id === this.preselectId)) {
+            seasons.push({ id: -2 - i, title: z.name + '专区（全年开放）', status: '进行中', entries: z.entries })
+          }
+        })
+      }
       const period = this.preselectId
-        ? seasons.find((s) => s.entries.some((e) => e.id === this.preselectId))
+        ? seasons.find(has)
         : seasons.find((s) => s.id === this.periodId) || calendar.current || seasons[0]
       this.setData({ seasons })
       if (period) await this.choosePeriod(period)
