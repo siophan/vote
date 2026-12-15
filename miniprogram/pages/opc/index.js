@@ -49,8 +49,9 @@ Page({
     if (!this.data.bindCode || this.data.binding) return ui.toast('请输入专属码')
     this.setData({ binding: true })
     try {
-      await api.post('/opc/bind', { invite_code: this.data.bindCode })
-      ui.toast('归属服务码绑定成功')
+      // 已归属其他服务者时后端返回 409 和有效期，走下面的 errorToast 显示后端文案
+      const res = await api.post('/opc/bind', { invite_code: this.data.bindCode })
+      ui.toast((res && res.message) || '归属服务码绑定成功')
       this.setData({ bindCode: '' })
     } catch (err) {
       if (!err.cancelled) ui.errorToast(err)

@@ -8,8 +8,8 @@
 
 from decimal import Decimal
 
-from app.models import CommissionLedger, Event, Order, Product, Promoter, ServiceItem, User
-from app.services.opc import calc_commission, resolve_tier, settle_monthly_tiers
+from app.models import CommissionLedger, Event, Order, Product, Promoter, ServiceItem, User, utcnow
+from app.services.opc import calc_commission, prev_month_str, resolve_tier, settle_monthly_tiers
 from tests.conftest import ADMIN, login
 
 
@@ -132,7 +132,9 @@ def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
     assert led2.channel_account_label == "平台待分配"
 
     # 6. Monthly tier settlement endpoint works cleanly
-    st = client.post("/api/v1/admin/opc/settle-monthly-tiers", headers=ADMIN, json={"stat_month": "2026-12"})
+    # (only a finished month can be settled)
+    st = client.post("/api/v1/admin/opc/settle-monthly-tiers", headers=ADMIN,
+                     json={"stat_month": prev_month_str(utcnow())})
     assert st.status_code == 200
     assert st.json()["count"] >= 1
 
@@ -393,12 +395,12 @@ def test_opc_month_gmv_skips_orders_before_binding(db):
     p = Promoter(name="主理人", type="OPC_MANAGER", status="ACTIVE", invite_code="OPCGMV01")
     db.add(p)
     u = _opc_buyer(db, "gmv_buyer")
-    _paid_order(db, u, datetime(2026, 12, 3, 4, tzinfo=UTC), 60_000)  # not attributed yet
-    bind_user_attribution(db, u.id, "OPCGMV01", now=datetime(2026, 12, 20, tzinfo=UTC))
-    _paid_order(db, u, datetime(2026, 12, 21, 4, tzinfo=UTC), 300)
+    _paid_order(db, u, datetime(2025, 12, 3, 4, tzinfo=UTC), 60_000)  # not attributed yet
+    bind_user_attribution(db, u.id, "OPCGMV01", now=datetime(2025, 12, 20, tzinfo=UTC))
+    _paid_order(db, u, datetime(2025, 12, 21, 4, tzinfo=UTC), 300)
     db.flush()
-    assert promoter_month_gmv(db, p.id, "2026-12") == Decimal("300.00")
-    [tier] = [t for t in settle_monthly_tiers(db, "2026-12") if t.promoter_id == p.id]
+    assert promoter_month_gmv(db, p.id, "2025-12") == Decimal("300.00")
+    [tier] = [t for t in settle_monthly_tiers(db, "2025-12") if t.promoter_id == p.id]
     assert tier.attributed_gmv == Decimal("300.00") and tier.tier == 1
 
 
