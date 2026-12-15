@@ -472,6 +472,9 @@ class ProductAdminPatch(BaseModel):
     storefront: bool | None = None
     list_price: int | None = Field(default=None, ge=0)
     stock: int | None = Field(default=None, ge=0)
+    # The stock the operator saw when editing `stock`; a mismatch (orders moved it
+    # meanwhile) refuses the edit. Without it `stock` is set outright.
+    stock_was: int | None = Field(default=None, ge=0)
     featured: bool | None = None
     active: bool | None = None
     sort_order: int | None = None

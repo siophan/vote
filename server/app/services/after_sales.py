@@ -37,6 +37,13 @@ def current(db, order):
     return db.get(AppSetting, PREFIX + str(order.id), populate_existing=True)
 
 
+def any_open(db, order_ids) -> bool:
+    """Whether any of these orders has an after-sale case still awaiting a decision."""
+    keys = [PREFIX + str(i) for i in order_ids]
+    return bool(keys) and any(row.value["status"] in OPEN for row in db.scalars(
+        select(AppSetting).where(AppSetting.key.in_(keys)).execution_options(populate_existing=True)))
+
+
 def check_clear(db, order):
     row = current(db, order)
     if row and row.value["status"] in OPEN:

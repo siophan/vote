@@ -715,6 +715,12 @@
       };
       if (!body.name) return fail("请填写名称");
       if (!Number.isInteger(body.stock) || body.stock < 0) return fail("库存需为不小于 0 的整数");
+      // Orders move stock while the form is open: send it only when the operator changed it,
+      // with the value shown, so the server can refuse a stale edit instead of undoing a sale.
+      if (!isNew) {
+        if (body.stock === p.stock) delete body.stock;
+        else body.stock_was = p.stock;
+      }
       if (!Number.isInteger(body.sort_order)) return fail("排序需为整数");
       if (form.mode.value === "cash") {
         for (const key of ["cost_cents","shipping_cost_cents"]) {
