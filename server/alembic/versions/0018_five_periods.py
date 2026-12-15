@@ -21,8 +21,9 @@ def upgrade():
     op.drop_table("categories")
     op.add_column("seasons",sa.Column("sort_order",sa.Integer,nullable=False,server_default="0"))
     op.create_table("season_entries", sa.Column("event_id",sa.Integer,sa.ForeignKey("events.id",ondelete="CASCADE"),primary_key=True))
+    from app.migration_compat import current_models
     from app.season_programme import seed_seasons
-    with Session(bind=bind) as db:
+    with current_models(), Session(bind=bind) as db:
         seed_seasons(db,upgrading=True)
         db.commit()
 
