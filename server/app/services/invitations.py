@@ -1,11 +1,14 @@
 """Invitations: binding at signup, rewards on the invitee's first approval,
 and operator invalidation (which claws the rewards back)."""
 
+import hashlib
+import hmac
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import FlowerLedger, Invitation, Submission, User
 from app.services.common import insert_ignore
 from app.services.flower_rules import current_rules
@@ -13,11 +16,20 @@ from app.services.flowers import award, claw_back
 from app.services.ledger import lock_user, lock_users
 
 
+def deleted_openid_prefix(openid: str) -> str:
+    """What a deleted account's openid becomes, minus its id: a keyed hash, so the WeChat account
+    cannot be read back, yet signing up again with it is recognised (no second invite reward)."""
+    digest = hmac.new(get_settings().JWT_SECRET.encode(), openid.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"deleted:{digest}:"
+
+
 def bind_invitation(db: Session, invitee: User, from_user_id: int | None) -> None:
     """Record who invited a freshly created user. Call only for the request
     that created the user. Unknown, self and frozen inviters are ignored."""
     if from_user_id is None or from_user_id == invitee.id:
         return
+    if db.scalar(select(User.id).where(User.openid.like(deleted_openid_prefix(invitee.openid) + "%")).limit(1)):
+        return  # this WeChat account deleted an earlier account: it is nobody's new invitee
     inviter = db.get(User, from_user_id)
     if inviter is None or inviter.frozen:
         return
@@ -53,6 +65,8 @@ def reward_first_approval(db: Session, sub: Submission) -> None:
     ).first()
     if inv is None or inv.status != "pending":
         return
+    if sub.author.frozen or sub.author.deleted_at is not None:
+        return  # a frozen (e.g. for fake likes) or deleted invitee earns nobody a reward
     other_approved = db.scalar(
         select(Submission.id).where(
             Submission.user_id == sub.user_id, Submission.status == "approved", Submission.id != sub.id

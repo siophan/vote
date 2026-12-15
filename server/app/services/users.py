@@ -1,4 +1,3 @@
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -8,7 +7,7 @@ from app.errors import bad_request
 from app.rules import normalize_city
 from app.models import Order, User
 from app.services.common import insert_ignore
-from app.services.invitations import bind_invitation
+from app.services.invitations import bind_invitation, deleted_openid_prefix
 from app.services.ledger import lock_user
 
 
@@ -93,7 +92,8 @@ DELETED_NICKNAME = "已注销用户"
 def delete_account(db: Session, user_id: int) -> User:
     """Self-service account deletion (注销账号). Refused while an order is still
     open. Wipes the profile, releases the openid (logging in again with the
-    same WeChat account makes a brand-new user) and freezes the row so it earns
+    same WeChat account makes a brand-new user, kept only as a keyed hash so it is
+    nobody's new invitee) and freezes the row so it earns
     nothing and its works leave the rankings. Ledger and order rows stay for
     bookkeeping. Commits."""
     user = lock_user(db, user_id)
@@ -106,7 +106,7 @@ def delete_account(db: Session, user_id: int) -> User:
     if open_orders is not None:
         db.rollback()
         raise bad_request("你还有未完成的订单（待付款、待发货、已发货或退款中），处理完后再注销")
-    user.openid = f"deleted:{user.id}:{uuid.uuid4().hex}"
+    user.openid = deleted_openid_prefix(user.openid) + str(user.id)
     user.unionid = None
     user.nickname = DELETED_NICKNAME
     user.accessibility = None

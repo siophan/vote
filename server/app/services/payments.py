@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 CASH_QTY_ONLY_ONE = "现金商品每单只能买 1 件"
 DUPLICATE_PENDING = "你有一笔该商品的待付款订单，请先去支付或取消"
 ORDER_EXPIRED = "订单已超时，请重新下单"
+ALREADY_PAID = "订单已支付成功，请在订单中查看"
 NOT_PENDING_PAYMENT = "只有待付款的订单可以支付"
 PREPAY_FAILED = "微信支付暂时不可用，请稍后再试"
 PREPAY_REUSE_WINDOW = timedelta(hours=2)
@@ -136,6 +137,8 @@ def request_pay_params(db: Session, user: User, order_id: int) -> PayParams:
             db.rollback()
         except PayAmountMismatch:
             pass  # mark_paid committed the pay row as abnormal and logged it
+        if order.status != "pending_payment" and order.status not in ("closed", "cancelled"):
+            raise bad_request(ALREADY_PAID)  # paid just before expiry; "order again" would charge twice
         raise bad_request(ORDER_EXPIRED)
 
     client = pay.pay_client_for(db)

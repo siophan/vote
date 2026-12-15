@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from app.models import FlowerLedger, Invitation
 from app.services.invitations import invalidate_invitation
-from tests.conftest import approve, balance, login, submit
+from tests.conftest import ADMIN, approve, balance, login, submit
 
 
 def _uid(client, h) -> int:
@@ -91,3 +91,38 @@ def test_invalidate_invitation_claws_back(client, db):
     invalidate_invitation(db, new_id, "again")  # idempotent
     db.commit()
     assert balance(client, inviter) == 0 and balance(client, h) == 10
+
+
+def _login_from(client, openid, from_user_id):
+    r = client.post("/api/v1/auth/login", json={"code": "x", "dev_openid": openid, "from_user_id": from_user_id})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}, r.json()["user"]["id"]
+
+
+def test_no_invite_reward_for_a_frozen_or_deleted_invitee(client):
+    a = login(client, "inviter_fd")
+    aid = client.get("/api/v1/me", headers=a).json()["id"]
+    frozen, frozen_id = _login_from(client, "invitee_frozen", aid)
+    sid = submit(client, frozen).json()["id"]
+    r = client.post(f"/api/v1/admin/users/{frozen_id}/freeze", json={"frozen": True, "reason": "刷量"}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    approve(client, sid)
+    deleted, _ = _login_from(client, "invitee_deleted", aid)
+    sid = submit(client, deleted).json()["id"]
+    assert client.delete("/api/v1/me", headers=deleted).status_code == 200
+    approve(client, sid)
+    assert balance(client, a) == 0
+
+
+def test_deleting_and_signing_up_again_does_not_pay_the_invite_twice(client):
+    a = login(client, "inviter_again")
+    aid = client.get("/api/v1/me", headers=a).json()["id"]
+    b, _ = _login_from(client, "invitee_again", aid)
+    approve(client, submit(client, b).json()["id"])
+    paid = balance(client, a)
+    assert paid > 0
+    assert client.delete("/api/v1/me", headers=b).status_code == 200
+    b2, _ = _login_from(client, "invitee_again", aid)  # same WeChat account, same invite link
+    approve(client, submit(client, b2).json()["id"])
+    assert balance(client, a) == paid
+    assert all(e["reason"] != "invitee_bonus" for e in client.get("/api/v1/flowers/ledger", headers=b2).json()["items"])
