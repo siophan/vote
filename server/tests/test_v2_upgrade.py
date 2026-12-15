@@ -273,3 +273,44 @@ def test_v2_data_sets_banner_photos_without_a_saved_brand(db):
     run_upgrade_v2_data(db)
     banners = db.get(AppSetting, "content:brand").value["content"]["banners"]
     assert [b["image"] for b in banners] == ["banner-bg-community.jpg", "banner-bg-sponsor.jpg", "banner-bg-shop.jpg"]
+
+
+def test_rollout_v2_basics_only_adds(db):
+    from sqlalchemy import select
+    from app.models import AppSetting, Season, SeasonEntry
+    from app.rollout_v2_basics import run
+    from app.upgrade_v2_data import SEASON_THEMES
+
+    user = User(openid="rollout_u", nickname="u")
+    db.add(user)
+    db.flush()
+    before = {e.id: (e.title, e.heat, e.participant_count, e.like_count, e.cover, e.sort_order, e.reward_text)
+              for e in db.scalars(select(Event))}
+    products = {p.id: (p.price, p.image, p.active) for p in db.scalars(select(Product))}
+    gifts = db.get(AppSetting, "home_gifts:1")
+    gifts = gifts and gifts.value
+
+    summary = run(db)
+    db.commit()
+
+    banners = db.get(AppSetting, "content:brand").value["content"]["banners"]
+    assert [b["image"] for b in banners] == ["banner-bg-community.jpg", "banner-bg-sponsor.jpg", "banner-bg-shop.jpg"]
+    assert db.get(User, user.id).invite_code
+    after = {e.id: e for e in db.scalars(select(Event))}
+    assert all((after[i].title, after[i].heat, after[i].participant_count, after[i].like_count, after[i].cover,
+                after[i].sort_order, after[i].reward_text) == row for i, row in before.items())
+    assert {p.id: (p.price, p.image, p.active) for p in db.scalars(select(Product))} == products
+    assert (db.get(AppSetting, "home_gifts:1") and db.get(AppSetting, "home_gifts:1").value) == gifts
+    added = [after[i] for _, i, _, _ in summary["events_added"]]
+    assert added and all(e.heat == e.participant_count == e.like_count == 0 and not e.is_regular for e in added)
+    for e in added:
+        assert db.get(SeasonEntry, e.id)
+        if e.reward_product:
+            assert e.reward_text.endswith(f" · {e.reward_product.price} 朵")
+    for season_id, themes in SEASON_THEMES.items():
+        if db.get(Season, season_id):
+            titles = {e.title for e in after.values() if e.season_id == season_id and db.get(SeasonEntry, e.id)}
+            assert {t["title"] for t in themes} - {"冬日全家福专场"} <= titles
+
+    again = run(db)
+    assert again["events_added"] == [] and again["invite_codes"] == 0 and again["brand"] == "kept"

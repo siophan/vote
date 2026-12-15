@@ -1,0 +1,104 @@
+"""The safe part of upgrade_v2_data, for production (run once, idempotent):
+- content:brand with the three photo banners, only when no brand content is saved yet;
+- invite codes for users that have none;
+- the vendor's themed events that a season does not have yet, added at the end of the season
+  with zero heat/participants/likes; events already in a season are left as they are.
+
+Products, prices, home gifts, regular events, services, cash-product costs and the demo OPC
+channel are not touched (see upgrade_v2_data for those).
+
+    python -m app.rollout_v2_basics            # apply
+    python -m app.rollout_v2_basics --dry-run  # report, then roll back
+"""
+
+from __future__ import annotations
+
+import copy
+import sys
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.db import SessionLocal
+from app.models import AppSetting, Event, Product, Season, SeasonEntry, User
+from app.routers.content import DEFAULTS as CONTENT_DEFAULTS
+from app.services.opc import ensure_user_invite_code
+from app.upgrade_v2_data import SEASON_THEMES
+
+BANNERS = [("banner-bg-community.jpg", "媒体共建"), ("banner-bg-sponsor.jpg", "总冠名"), ("banner-bg-shop.jpg", "平价商城")]
+
+
+def brand_content() -> dict:
+    content = copy.deepcopy(CONTENT_DEFAULTS["brand"])
+    for banner, (image, name) in zip(content["banners"], BANNERS):
+        banner["image"], banner["name"] = image, name
+    return content
+
+
+def reward(db: Session, text: str) -> tuple[Product | None, str]:
+    """Link the prize the way the admin allows (a flower-only storefront good) and quote its live price."""
+    name = text.split(" · ")[0].strip()
+    product = db.scalar(
+        select(Product)
+        .where(Product.name.startswith(name), Product.active.is_(True), Product.storefront.is_(True),
+               Product.cash_price == 0, Product.kind == "goods")
+        .order_by(Product.id)
+    )
+    return (product, f"{name} · {product.price} 朵") if product else (None, text)
+
+
+def run(db: Session) -> dict:
+    summary = {"brand": "kept", "invite_codes": 0, "events_added": [], "events_kept": 0}
+
+    if db.get(AppSetting, "content:brand") is None:
+        db.add(AppSetting(key="content:brand", value={"revision": 1, "content": brand_content()}))
+        summary["brand"] = "added"
+
+    for user in db.scalars(select(User).where(User.invite_code.is_(None)).order_by(User.id)).all():
+        ensure_user_invite_code(db, user)
+        summary["invite_codes"] += 1
+
+    for season_id, themes in SEASON_THEMES.items():
+        if db.get(Season, season_id) is None:
+            continue
+        in_season = select(Event).join(SeasonEntry, SeasonEntry.event_id == Event.id).where(Event.season_id == season_id)
+        titles = set(db.scalars(in_season.with_only_columns(Event.title)))
+        if season_id == 1 and "冬日全家福" in titles:
+            titles.add("冬日全家福专场")
+        order = db.scalar(in_season.with_only_columns(func.max(Event.sort_order)))
+        order = -1 if order is None else order
+        for cfg in themes:
+            if cfg["title"] in titles:
+                summary["events_kept"] += 1
+                continue
+            order += 1
+            product, text = reward(db, cfg["reward_text"])
+            subtitle, category = (part.strip() for part in cfg["track"].split("·", 1))
+            event = Event(
+                season_id=season_id, title=cfg["title"], track=cfg["track"], subtitle=subtitle, category=category,
+                cover=cfg["cover"], badge_image=cfg.get("badge_image", ""), desc=cfg["desc"], ai_label=cfg["ai_label"],
+                reward_text=text, reward_product_id=product.id if product else None,
+                topic_tag=cfg["topic_tag"], interactive_tag=cfg["interactive_tag"], share_template=cfg["share_template"],
+                geo="全国", status_text="报名进行中", video_status="视频号投稿",
+                sort_order=order, featured=False, is_regular=False, heat=0, participant_count=0, like_count=0,
+            )
+            db.add(event)
+            db.flush()
+            db.add(SeasonEntry(event_id=event.id))
+            summary["events_added"].append((season_id, event.id, event.title, text))
+    db.flush()
+    return summary
+
+
+def main() -> None:
+    dry = "--dry-run" in sys.argv
+    with SessionLocal() as db:
+        summary = run(db)
+        db.rollback() if dry else db.commit()
+    for row in summary.pop("events_added"):
+        print("  + season %s event %s %s (%s)" % row)
+    print(("DRY RUN, rolled back: " if dry else "ROLLOUT_V2_BASICS_OK: ") + str(summary))
+
+
+if __name__ == "__main__":
+    main()
