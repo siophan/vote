@@ -33,7 +33,6 @@ Page({
     }).catch(() => {})
     this.updateNavigation()
     this.periodId = Number(query.season_id) || null
-    this.zoneName = query.zone ? decodeURIComponent(query.zone) : ''
     this.preselectId = Number(query.event_id) || null
     this.setData({ eventLocked: !!this.preselectId })
     this.loadEvents()
@@ -61,18 +60,14 @@ Page({
   async loadEvents() {
     this.setData({ loadError: '' })
     try {
-      const [calendar, zoneList] = await Promise.all([api.get('/seasons'), api.get('/zones').catch(() => ({ zones: [] }))])
+      const calendar = await api.get('/seasons')
       const seasons = [...(calendar.seasons || [])]
       const regularEvents = calendar.regular_events || []
       if (regularEvents.length) {
         seasons.push({ id: -1, title: '常规赛事（每半月一期 · 长期开放）', status: '进行中', entries: regularEvents })
       }
-      // 常设专区（如大秧歌）和赛期并列可选，专区全年开放
-      const zones = zoneList.zones.map((z) => ({ id: 'zone:' + z.name, zone: z.name, title: z.name + '专区（全年开放）', status: '进行中', entries: z.entries }))
-      seasons.push(...zones)
       const period = this.preselectId
         ? seasons.find((s) => s.entries.some((e) => e.id === this.preselectId))
-        : this.zoneName ? zones.find((z) => z.zone === this.zoneName)
         : seasons.find((s) => s.id === this.periodId) || calendar.current || seasons[0]
       this.setData({ seasons })
       if (period) await this.choosePeriod(period)

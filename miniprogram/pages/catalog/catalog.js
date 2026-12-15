@@ -12,7 +12,6 @@ Page({
   },
   onLoad(query = {}) {
     this.regular = query.kind === 'regular'
-    this.zone = query.zone ? decodeURIComponent(query.zone) : ''
     this.calendar = []
     this.limit = PAGE_SIZE
     this.setData({periodId:Number(query.season_id) || 0})
@@ -21,7 +20,7 @@ Page({
   async refresh() {
     const seq = this.seq = (this.seq || 0) + 1
     this.setData({loading:true,error:''})
-    if (!this.regular && !this.zone) {
+    if (!this.regular) {
       content('showcase').then(({items}) => {
         if (seq === this.seq) this.setData({showcase:items})
       }).catch(() => { if (seq === this.seq) this.setData({showcase:[]}) })
@@ -31,13 +30,6 @@ Page({
       if (seq !== this.seq) return
       if (this.regular) {
         this.setData({periodId:-1, periodTitle:'常规赛事', events:regular_events, hasMore:false, canSubmit:regular_events.length>0})
-        return
-      }
-      if (this.zone) {
-        const {zones} = await api.get('/zones')
-        if (seq !== this.seq) return
-        const entries = (zones.find(z => z.name === this.zone) || {}).entries || []
-        this.setData({periodId:-1, periodTitle:this.zone+'专区', events:entries, hasMore:false, canSubmit:entries.length>0})
         return
       }
       this.calendar = seasons
@@ -70,7 +62,7 @@ Page({
   onReachBottom() { this.loadMore() },
   onPullDownRefresh() { return this.refresh().finally(()=>wx.stopPullDownRefresh()) },
   allPeriods() {
-    if (this.regular || this.zone) { wx.redirectTo({url:"/pages/catalog/catalog"}); return }
+    if (this.regular) { wx.redirectTo({url:"/pages/catalog/catalog"}); return }
     this.limit=PAGE_SIZE
     this.setData({periodId:0})
     this.showEntries()
@@ -78,7 +70,7 @@ Page({
   },
   goSubmit() {
     if (!this.data.canSubmit) return
-    const query = this.zone ? '?zone='+encodeURIComponent(this.zone) : this.data.periodId ? '?season_id='+this.data.periodId : ''
+    const query = this.data.periodId ? '?season_id='+this.data.periodId : ''
     wx.navigateTo({url:'/pages/submit/submit'+query})
   },
   onShowcase(e) {
@@ -87,7 +79,6 @@ Page({
     else wx.pageScrollTo({selector:'#periods',duration:220})
   },
   onShareAppMessage() {
-    if (this.zone) return {title:'龄花里 · '+this.zone+'专区',path:share.withFrom('/pages/catalog/catalog?zone='+encodeURIComponent(this.zone))}
     const query = this.regular ? '?kind=regular' : (this.data.periodId ? '?season_id='+this.data.periodId : '')
     return {title:'龄花里赛事目录',path:share.withFrom('/pages/catalog/catalog'+query)}
   }

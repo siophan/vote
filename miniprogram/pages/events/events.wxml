@@ -51,23 +51,6 @@
     </view>
     <view class="reg-note">常规主题每半月同步开赛、统一出榜。规则、分享话术与奖励口径与主题赛一致，同一条视频不重复计奖。</view>
   </block>
-  <block wx:if="{{zones.length}}">
-    <view class="r-sec">
-      <view class="r-lft">
-        <view class="r-h3">常设专区</view>
-        <text class="r-sub">全年开放 · 随时参赛</text>
-      </view>
-    </view>
-    <view class="r-zone" wx:for="{{zones}}" wx:key="name" data-name="{{item.name}}" bindtap="openZone" aria-role="button">
-      <image class="r-zim" src="{{item.cover_url}}" mode="aspectFill" webp lazy-load/>
-      <view class="r-zbd">
-        <view class="r-zt">{{item.name}}专区</view>
-        <view class="r-zd">{{item.desc}} · {{item.count}} 场赛事</view>
-        <view wx:if="{{item.reward_text}}" class="r-zr">奖励 {{item.reward_text}}</view>
-      </view>
-      <text class="r-zgo">进入 ›</text>
-    </view>
-  </block>
   <view class="r-sec">
     <view class="r-lft">
       <view class="r-h3">人气排行榜</view>

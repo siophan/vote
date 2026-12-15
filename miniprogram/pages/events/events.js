@@ -5,7 +5,7 @@ const format = require('../../utils/format')
 const workCover = require('../../utils/work-cover')
 
 Page({
-  data: { seasons: [], regularEvents: [], zones: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
+  data: { seasons: [], regularEvents: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
     expanded: false, rankError: '', workError: '', error: '', saving: false },
   onShow() { require('../../utils/content').showBrand(this);
     ui.syncTab(this, 1)
@@ -16,7 +16,6 @@ Page({
   onHide() { clearInterval(this.refreshTimer) },
   onUnload() { clearInterval(this.refreshTimer) },
   load() {
-    api.get('/zones').then(({ zones }) => this.setData({ zones })).catch(() => {}) // 专区加载失败不影响赛季
     return api.get('/seasons').then(({ seasons, current, regular_events }) => {
       const periods = seasons.map(s => ({ ...s, eventNames: s.entries.map(e => e.title).join(' / ') }))
       const themeCount = seasons.reduce((count, s) => count + s.entries.length, 0)
@@ -107,9 +106,6 @@ Page({
   openCatalog() {
     const period = this.data.current
     if (period) wx.navigateTo({url:'/pages/catalog/catalog?season_id='+period.id})
-  },
-  openZone(e) {
-    wx.navigateTo({ url: '/pages/catalog/catalog?zone=' + encodeURIComponent(e.currentTarget.dataset.name) })
   },
   openPeriod(e) {
     this.chosenPeriod = Number(e.currentTarget.dataset.id)
