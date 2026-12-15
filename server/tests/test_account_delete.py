@@ -50,3 +50,30 @@ def test_delete_refused_with_open_order(client, db):
     # once the order is cancelled the account can go
     assert client.post(f"/api/v1/orders/{order['id']}/cancel", headers=h).status_code == 200
     assert client.delete("/api/v1/me", headers=h).status_code == 200
+
+
+def test_delete_refused_with_open_after_sale(client, db):
+    """A completed order is closed, but an after-sale case on it still owes the user a
+    refund: deletion waits until the case is settled."""
+    h = _rich_user(client, db, "aftersale")
+    belt = _product(client, "艾草暖腰带")
+    oid = client.post("/api/v1/orders", json={"product_id": belt["id"], "address": ADDRESS}, headers=h).json()["id"]
+    assert client.post(f"/api/v1/admin/orders/{oid}/ship", headers=ADMIN, json={}).status_code == 200
+    assert client.post(f"/api/v1/orders/{oid}/confirm", headers=h).json()["status"] == "completed"
+    case = client.post(f"/api/v1/orders/{oid}/after-sale", headers=h, json={"reason": "破损"}).json()
+    assert case["status"] == "pending"
+
+    for action in ("accept", None):
+        r = client.delete("/api/v1/me", headers=h)
+        assert r.status_code == 400 and "售后" in r.json()["detail"]
+        assert client.get("/api/v1/me", headers=h).status_code == 200
+        if action:
+            r = client.post(f"/api/v1/admin/orders/{oid}/after-sale", headers=ADMIN,
+                            json={"action": action, "case_id": case["id"]})
+            assert r.status_code == 200, r.text
+
+    # once the case is settled the account can go
+    r = client.post(f"/api/v1/admin/orders/{oid}/after-sale", headers=ADMIN,
+                    json={"action": "approve", "case_id": case["id"]})
+    assert r.status_code == 200 and r.json()["status"] == "refunded"
+    assert client.delete("/api/v1/me", headers=h).status_code == 200

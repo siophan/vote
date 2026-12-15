@@ -137,3 +137,42 @@ def test_admin_shop_requires_admin(client):
     assert client.patch(f"{API}/admin/products/1", json={}).status_code == 401
     assert client.get(f"{API}/admin/settings").status_code == 401
     assert client.put(f"{API}/admin/settings", json={"flower_rate": 100}).status_code == 401
+
+
+def test_admin_edit_does_not_revert_stock_sold_meanwhile(client, db):
+    """The edit form loads `stock`; an order placed while it is open must not be undone by
+    saving it. A stock edit carries the value the operator saw (`stock_was`) and is refused
+    if orders moved the stock since; other edits leave stock alone."""
+    from sqlalchemy import select
+
+    from app.models import Product
+    from tests.test_cash_orders import _order, _stock
+
+    p = db.scalar(select(Product).where(Product.kind == "goods", Product.cash_price == 0,
+                                        Product.active.is_(True)))
+    shown = p.stock
+    h = login(client)
+    fund(client, h, p.price)
+    assert _order(client, h, p.id).status_code == 200
+    assert _stock(db, p.id) == shown - 1
+
+    # the operator retyped stock from the stale form: refused, nothing saved
+    r = client.patch(f"{API}/admin/products/{p.id}", headers=ADMIN,
+                     json={"subtitle": "改一下描述", "stock": shown + 5, "stock_was": shown})
+    assert r.status_code == 409
+    assert r.json()["detail"] == f"库存已被订单改动（现为 {shown - 1}），请刷新后再改"
+    assert _stock(db, p.id) == shown - 1
+    assert db.get(Product, p.id).subtitle != "改一下描述"
+
+    # an edit that does not touch stock keeps the live value
+    r = client.patch(f"{API}/admin/products/{p.id}", headers=ADMIN, json={"subtitle": "改一下描述"})
+    assert r.status_code == 200 and r.json()["stock"] == shown - 1
+
+    # a stock edit made against the current value goes through
+    r = client.patch(f"{API}/admin/products/{p.id}", headers=ADMIN,
+                     json={"stock": shown + 5, "stock_was": shown - 1})
+    assert r.status_code == 200 and r.json()["stock"] == shown + 5
+
+    # `stock` alone (no `stock_was`) still sets it outright, for other callers
+    r = client.patch(f"{API}/admin/products/{p.id}", headers=ADMIN, json={"stock": 7})
+    assert r.status_code == 200 and r.json()["stock"] == 7

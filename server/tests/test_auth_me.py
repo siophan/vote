@@ -68,21 +68,123 @@ def test_me_get_and_patch(client):
     assert r.json()["detail"] == "昵称不能为空"
 
 
+def _png(size=(64, 48), color=(200, 30, 30, 255), mode="RGBA") -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new(mode, size, color).save(out, format="PNG")
+    return out.getvalue()
+
+
+def _avatar_file(tmp_path, url: str):
+    return tmp_path / "avatars" / url.rsplit("/", 1)[-1]
+
+
 def test_avatar_upload(client, tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
     import app.routers.me as me_router
 
     monkeypatch.setattr(me_router, "UPLOADS_DIR", tmp_path)
     h = login(client)
-    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-    r = client.post("/api/v1/me/avatar", files={"file": ("a.png", png, "image/png")}, headers=h)
+    # transparent PNG: re-encoded as JPEG, transparency flattened onto white
+    r = client.post("/api/v1/me/avatar", files={"file": ("a.png", _png(color=(0, 0, 0, 0)), "image/png")}, headers=h)
     assert r.status_code == 200, r.text
+    assert set(r.json()) == {"avatar_url"}
     url = r.json()["avatar_url"]
-    assert url.startswith("http://assets.test/static/uploads/avatars/") and url.endswith(".png")
+    assert url.startswith("http://assets.test/static/uploads/avatars/") and url.endswith(".jpg")
     assert client.get("/api/v1/me", headers=h).json()["avatar_url"] == url
+    with Image.open(_avatar_file(tmp_path, url)) as img:
+        assert img.format == "JPEG" and img.size == (64, 48)
+        assert all(c >= 250 for c in img.convert("RGB").getpixel((10, 10)))
     bad = client.post("/api/v1/me/avatar", files={"file": ("a.txt", b"hello", "text/plain")}, headers=h)
     assert bad.status_code == 400
-    big = client.post("/api/v1/me/avatar", files={"file": ("b.png", png + b"0" * (2 * 1024 * 1024), "image/png")}, headers=h)
+    # right magic bytes, not an image
+    fake = b"GIF89a" + b"<html><script>alert(1)</script></html>" + b"A" * 1000
+    assert client.post("/api/v1/me/avatar", files={"file": ("x.gif", fake, "image/gif")}, headers=h).status_code == 400
+    big = client.post(
+        "/api/v1/me/avatar", files={"file": ("b.png", _png() + b"0" * (2 * 1024 * 1024), "image/png")}, headers=h
+    )
     assert big.status_code == 400
+    assert client.get("/api/v1/me", headers=h).json()["avatar_url"] == url  # failures keep the avatar
+    # a GIF (first frame) and a WebP are accepted too
+    for fmt in ("GIF", "WEBP"):
+        out = BytesIO()
+        Image.new("RGB", (30, 30), (0, 120, 0)).save(out, format=fmt)
+        r = client.post("/api/v1/me/avatar", files={"file": ("a", out.getvalue(), "image/*")}, headers=h)
+        assert r.status_code == 200, (fmt, r.text)
+
+
+def test_avatar_downscaled_exif_stripped_orientation_applied(client, tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    import app.routers.me as me_router
+
+    monkeypatch.setattr(me_router, "UPLOADS_DIR", tmp_path)
+    h = login(client)
+    img = Image.new("RGB", (1600, 800), (10, 20, 200))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Orientation: rotate 90 CW to display -> 800 x 1600
+    exif[0x8825] = {1: "N", 2: (31.0, 18.0, 0.0), 3: "E", 4: (120.0, 37.0, 0.0)}  # GPS
+    out = BytesIO()
+    img.save(out, format="JPEG", exif=exif)
+    r = client.post("/api/v1/me/avatar", files={"file": ("p.jpg", out.getvalue(), "image/jpeg")}, headers=h)
+    assert r.status_code == 200, r.text
+    with Image.open(_avatar_file(tmp_path, r.json()["avatar_url"])) as saved:
+        assert saved.format == "JPEG"
+        assert saved.size == (256, 512)
+        assert not saved.getexif() and "exif" not in saved.info
+
+
+def test_avatar_rejects_pixel_bombs(client, tmp_path, monkeypatch):
+    import app.routers.me as me_router
+
+    monkeypatch.setattr(me_router, "UPLOADS_DIR", tmp_path)
+    h = login(client)
+    bomb = _png(size=(8000, 5000), color=0, mode="L")  # 40 M pixels, a few KB
+    assert len(bomb) < 2 * 1024 * 1024
+    r = client.post("/api/v1/me/avatar", files={"file": ("b.png", bomb, "image/png")}, headers=h)
+    assert r.status_code == 400
+    assert not (tmp_path / "avatars").exists() or not list((tmp_path / "avatars").iterdir())
+
+
+def test_avatar_files_bounded_per_user(client, tmp_path, monkeypatch):
+    """Each user keeps at most the new avatar and the one it replaced;
+    re-uploading the same picture reuses its file; other users' files stay."""
+    import app.routers.me as me_router
+
+    monkeypatch.setattr(me_router, "UPLOADS_DIR", tmp_path)
+    other = login(client, "avatar_other")
+    other_url = client.post(
+        "/api/v1/me/avatar", files={"file": ("o.png", _png(color=(1, 2, 3, 255)), "image/png")}, headers=other
+    ).json()["avatar_url"]
+    h = login(client, "avatar_owner")
+    uid = client.get("/api/v1/me", headers=h).json()["id"]
+    (tmp_path / "avatars" / f"{uid}-legacy.gif").write_bytes(b"GIF89a old upload")  # from the old naming
+    urls = []
+    for i in range(6):
+        r = client.post(
+            "/api/v1/me/avatar", files={"file": ("a.png", _png(color=(i * 40, 0, 0, 255)), "image/png")}, headers=h
+        )
+        assert r.status_code == 200, r.text
+        urls.append(r.json()["avatar_url"])
+    assert len(set(urls)) == 6
+    mine = sorted(f.name for f in (tmp_path / "avatars").iterdir() if f.name.startswith(f"{uid}-"))
+    assert mine == sorted(_avatar_file(tmp_path, u).name for u in urls[-2:])
+    assert _avatar_file(tmp_path, other_url).exists()
+    # same picture again: same name, nothing new on disk
+    again = client.post(
+        "/api/v1/me/avatar", files={"file": ("a.png", _png(color=(200, 0, 0, 255)), "image/png")}, headers=h
+    ).json()["avatar_url"]
+    assert again == urls[-1]
+    assert client.get("/api/v1/me", headers=h).json()["avatar_url"] == again
+    assert _avatar_file(tmp_path, again).exists()
 
 
 def test_levels():

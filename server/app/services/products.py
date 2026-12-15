@@ -1,5 +1,6 @@
 """Admin product management with cash-product rules (cents; see spec §商品)."""
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -74,10 +75,19 @@ def create_product(db: Session, data: ProductAdminIn) -> Product:
 
 
 def update_product(db: Session, product_id: int, patch: ProductAdminPatch) -> Product:
-    product = db.get(Product, product_id)
+    # Same row lock as orders take, so stock is read and written without an order in between.
+    product = db.scalars(
+        select(Product).where(Product.id == product_id)
+        .with_for_update(key_share=True).execution_options(populate_existing=True)
+    ).one_or_none()
     if product is None:
         raise not_found("商品不存在")
     changes = {k: v for k, v in patch.model_dump(exclude_unset=True).items() if v is not None}
+    stock_was = changes.pop("stock_was", None)
+    if "stock" in changes and stock_was is not None and stock_was != product.stock:
+        stock = product.stock
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"库存已被订单改动（现为 {stock}），请刷新后再改")
     if "name" in changes:
         changes["name"] = changes["name"].strip()
     if "image" in changes:

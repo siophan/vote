@@ -198,7 +198,7 @@ def claw_back(db, entry: FlowerLedger, note) -> None
 | 奖励 | idem_key |
 | --- | --- |
 | 投稿 | `upload:{submission_id}:{第 n 次通过}`（n = 该投稿已有 `upload_reward` 流水条数 + 1） |
-| 连续打卡 | `streak:{user_id}:{day}:{target}`（target 是这一天应得的累计金额） |
+| 连续打卡 | `streak:{user_id}:{day}:{level}`（level 是这次补发后这一天的 `awarded` 累计金额） |
 | 邀请人 / 新人 | `invite:{invitee_id}` / `invitee:{invitee_id}` |
 | 作品获赞 / 分享 | `like_owner:{like_id}:{generation}` / `like_share:{like_id}:{generation}` |
 | 点赞者 | `liker:{user_id}:{day}:{第 n 档}` |
@@ -211,7 +211,7 @@ def claw_back(db, entry: FlowerLedger, note) -> None
 **审核通过**（`review_submission` 的 approve 分支，替代原来的 +50）
 
 1. 投稿奖励：本用户在同一 `upload_day` 已经 `upload_rewarded` 的投稿不到 `upload.daily_limit` 条时，发 `upload.amount`，并把 `upload_rewarded` 设为 true。
-2. 连续打卡：插入 `creation_days(user, upload_day)`（已有就跳过，同一天第二条通过的投稿不重复计）。然后从这一天开始，对它和后面连着的每一天重新计算 `streak_pos`。每一天的应得金额 = 日奖励加上满轮奖励，其中轮内天数 `c = (streak_pos-1) % cycle_days + 1`，日奖励 = `day_bonus[c]`，`c == cycle_days` 时再加 `cycle_bonus`。应得金额比 `awarded` 多的部分补发，并更新 `awarded`。只补发、不往回扣（补审较早的投稿只会让后面几天的位置变大）。
+2. 连续打卡：插入 `creation_days(user, upload_day)`（已有就跳过，同一天第二条通过的投稿不重复计）。然后从这一天开始，对它和后面连着的每一天重新计算 `streak_pos`。每一天的应得金额 = 日奖励加上满轮奖励，其中轮内天数 `c = (streak_pos-1) % cycle_days + 1`，日奖励 = `day_bonus[c]`，`c == cycle_days` 时再加 `cycle_bonus`。按**整段连续天**对账：这一段所有天的应得金额之和减去它们 `awarded` 之和，正数才补发，补给这次重新编号的天里还没拿够的（先补靠前的），不够再补这段里更早的天，并更新 `awarded`。只补发、不往回扣。按段而不是按天对账，是因为位置会挪：补审较早的投稿、或驳回中间一天再重新通过，会让后面的天位置变大，原来在第 7 位拿了满轮奖励（28）的那天挪到第 8 位后仍保留这 28，新的第 7 位如果再按天补 28，一轮就发了两次满轮奖励；按段算，这段多出来的部分会抵掉新位置的应得，一轮始终只发 54。
 3. 邀新：如果投稿人有 `pending` 状态的邀请记录，而这条是他第一条通过的投稿：邀请人得 `invite.inviter`，新人得 `invite.invitee_first`，邀请状态改为 `rewarded`。
 
 **已通过的投稿被改成驳回**（我的决定，按模型文档「驳回不发放、不计入连续打卡，退回修改后重新计入」）：
