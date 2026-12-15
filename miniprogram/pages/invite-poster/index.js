@@ -16,17 +16,36 @@ function prepareStyle(style) {
 
 function loadImage(canvas, path) {
   return new Promise((resolve, reject) => {
-    wx.getImageInfo({
-      src: path,
-      success(info) {
-        const image = canvas.createImage()
-        image.onload = () => resolve(image)
-        image.onerror = reject
-        image.src = info.path
+    const image = canvas.createImage()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('image ' + path))
+    image.src = path
+  })
+}
+
+// The QR comes from the API: fetch it with wx.request (the request domain is already allowed)
+// and keep a local copy, instead of wx.getImageInfo, which needs a downloadFile domain.
+function localQr(url) {
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url,
+      responseType: 'arraybuffer',
+      success(res) {
+        if (res.statusCode !== 200 || !res.data || !res.data.byteLength) return reject(new Error('qr ' + res.statusCode))
+        const path = wx.env.USER_DATA_PATH + '/invite-qr.jpg'
+        wx.getFileSystemManager().writeFile({ filePath: path, data: res.data, success: () => resolve(path), fail: reject })
       },
       fail: reject
     })
   })
+}
+
+function saveFailure(err) {
+  const msg = (err && (err.errMsg || err.message)) || ''
+  if (/auth deny|authorize/i.test(msg)) return ['需要相册权限', '请在小程序设置中开启「保存到相册」权限后重试。']
+  if (/privacy|scope is not declared|errno":?112/i.test(msg)) return ['暂时无法保存', '保存到相册的权限还未开通，请先点击「发给好友」邀请。（' + msg + '）']
+  if (/cancel/i.test(msg)) return null
+  return ['海报保存失败', '请稍后重试，或点击「发给好友」邀请。' + (msg ? '（' + msg + '）' : '')]
 }
 
 function wrapCopy(ctx, style, width) {
@@ -108,11 +127,9 @@ Page({
       })
       ui.toast('海报已保存到相册')
     } catch (err) {
-      if (err && /auth deny|authorize/i.test(err.errMsg || '')) {
-        ui.notice('需要相册权限', '请在小程序设置中开启「保存到相册」权限后重试。')
-      } else {
-        ui.toast('海报保存失败，请重试')
-      }
+      console.error('save poster', err)
+      const failure = saveFailure(err)
+      if (failure) ui.notice(failure[0], failure[1])
     } finally {
       this.setData({ saving: false })
     }
@@ -131,7 +148,7 @@ Page({
             const width = 356
             const [cover, qr] = await Promise.all([
               loadImage(canvas, activeStyle.cover),
-              loadImage(canvas, poster.qr_url)
+              localQr(poster.qr_url).then((path) => loadImage(canvas, path))
             ])
             const ctx = canvas.getContext('2d')
             ctx.font = 'bold 15.75px sans-serif'
