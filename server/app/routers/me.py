@@ -1,10 +1,14 @@
 import logging
-import uuid
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import Response
+from PIL import Image, ImageOps
 from sqlalchemy import func, select
 
 from app.config import UPLOADS_DIR, get_settings
@@ -30,6 +34,7 @@ from app.schemas import (
 )
 from app.services.checkins import checkin
 from app.services.flower_summary import flower_summary
+from app.services.ledger import lock_user
 from app.services.payments import close_expired
 from app.services.presenters import aware, event_out, order_out, submission_out, user_out
 from app.services.users import delete_account, update_profile
@@ -41,6 +46,8 @@ LAZY_CLOSE_MAX = 1
 router = APIRouter(prefix="/me", tags=["me"])
 
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
+MAX_AVATAR_PIXELS = 24_000_000  # checked before decoding, like the admin uploads
+AVATAR_SIZE = 512  # longest side, px
 
 
 @router.get("", response_model=UserOut)
@@ -60,16 +67,33 @@ def patch_me(data: MePatch, user: CurrentUser, db: DB) -> UserOut:
     return user_out(db, user)
 
 
-def _image_ext(head: bytes) -> str | None:
-    if head.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
-        return "webp"
-    if head[:6] in (b"GIF87a", b"GIF89a"):
-        return "gif"
-    return None
+def _encode_avatar(raw: bytes) -> bytes:
+    """Re-encode an uploaded picture as a small JPEG: EXIF orientation
+    applied, then all metadata (GPS included) dropped, transparency on white."""
+    try:
+        with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
+            if image.width * image.height > MAX_AVATAR_PIXELS:
+                raise bad_request("头像图片像素太大，请换一张")
+            image.thumbnail((AVATAR_SIZE, AVATAR_SIZE))  # first frame for a GIF
+            rgba = ImageOps.exif_transpose(image).convert("RGBA")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise bad_request("请上传 JPG / PNG / WEBP / GIF 图片") from None
+    flat = Image.new("RGB", rgba.size, (255, 255, 255))
+    flat.paste(rgba, mask=rgba.getchannel("A"))
+    out = BytesIO()
+    flat.save(out, format="JPEG", quality=85, optimize=True)
+    return out.getvalue()
+
+
+def _write_atomic(target: Path, content: bytes) -> None:
+    with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+        temp_path = Path(tmp.name)
+    try:
+        temp_path.write_bytes(content)
+        temp_path.chmod(0o644)
+        temp_path.replace(target)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 @router.post("/avatar", response_model=AvatarOut)
@@ -77,14 +101,25 @@ def upload_avatar(file: UploadFile, user: CurrentUser, db: DB) -> AvatarOut:
     content = file.file.read(MAX_AVATAR_BYTES + 1)
     if len(content) > MAX_AVATAR_BYTES:
         raise bad_request("头像图片不能超过 2MB")
-    ext = _image_ext(content[:16])
-    if not content or ext is None:
+    if not content:
         raise bad_request("请上传 JPG / PNG / WEBP / GIF 图片")
-    rel = f"avatars/{user.id}-{uuid.uuid4().hex}.{ext}"
-    dest = UPLOADS_DIR / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(content)
-    url = upload_url(rel)
+    jpeg = _encode_avatar(content)
+    # Files are named `{user id}-{content hash}.jpg`; each user keeps only the
+    # new avatar and the one it replaces (a page opened earlier may still save
+    # that URL), so disk use per user is bounded. The lock serialises this
+    # user's uploads so one cannot delete the file another is about to save.
+    user = lock_user(db, user.id)
+    folder = UPLOADS_DIR / "avatars"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"{user.id}-{sha256(jpeg).hexdigest()[:32]}.jpg"
+    target = folder / name
+    if not target.exists():
+        _write_atomic(target, jpeg)
+    keep = {name, (user.avatar_url or "").rsplit("/", 1)[-1]}
+    for old in folder.glob(f"{user.id}-*"):
+        if old.name not in keep:
+            old.unlink(missing_ok=True)
+    url = upload_url(f"avatars/{name}")
     user.avatar_url = url
     db.commit()
     return AvatarOut(avatar_url=url)

@@ -203,3 +203,44 @@ def test_current_streak(db):
     assert current_streak(db, user.id, _day(2)) == 2  # last day is today
     assert current_streak(db, user.id, _day(3)) == 2  # last day is yesterday
     assert current_streak(db, user.id, _day(4)) == 0  # the day before yesterday: broken
+
+
+def test_late_first_day_of_eight_pays_one_cycle(client, db, monkeypatch):
+    """Days 2-8 approved first (day 8 is paid the cycle bonus at pos 7), then
+    day 1: day 8 moves to pos 8 and keeps its 28, so day 7 must not be paid
+    another cycle bonus. The run is worth 54, as when approved in order."""
+    h = login(client)
+    sids = {n: _submit_on(client, monkeypatch, h, n) for n in range(1, 9)}
+    for n in range(2, 9):
+        approve(client, sids[n])
+    assert sum(_streak_by_day(db).values()) == 54
+    approve(client, sids[1])
+    assert _days(db) == {_day(n): n for n in range(1, 9)}
+    assert sum(_streak_by_day(db).values()) == 54
+    # the next day still earns its own bonus (pos 9 = cycle day 2)
+    approve(client, _submit_on(client, monkeypatch, h, 9))
+    assert sum(_streak_by_day(db).values()) == 54 + 3
+
+
+def test_reject_then_reapprove_middle_day_pays_cycle_once(client, db, monkeypatch):
+    """In order d1-d8 (54), reject d2 (d3-d8 become pos 1-6), approve d9 (pos 7),
+    re-approve d2: nine consecutive days, worth 54 + 3 as in order."""
+    h = login(client)
+    sids = {n: _submit_on(client, monkeypatch, h, n) for n in range(1, 9)}
+    for n in range(1, 9):
+        approve(client, sids[n])
+    assert sum(_streak_by_day(db).values()) == 54
+    _reject(client, sids[2])
+    approve(client, _submit_on(client, monkeypatch, h, 9))
+    approve(client, sids[2])
+    assert _days(db) == {_day(n): n for n in range(1, 10)}
+    assert sum(_streak_by_day(db).values()) == 54 + 3
+
+
+def test_two_cycles_in_order(client, db, monkeypatch):
+    h = login(client)
+    for n in range(1, 15):
+        approve(client, _submit_on(client, monkeypatch, h, n))
+    paid = _streak_by_day(db)
+    assert paid[_day(7)] == 28 and paid[_day(14)] == 28 and _day(8) not in paid
+    assert sum(paid.values()) == 108
