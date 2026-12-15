@@ -15,7 +15,7 @@
         <view class="muted">报名登记意向，团期和费用由组织方确认。<text wx:if="{{item.capacity}}">剩余 {{item.remaining}} 个名额。</text></view>
         <picker wx:if="{{item.state === 'open'}}" mode="selector" range="{{[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}}" value="{{people - 1}}" bindchange="people"><view class="field">同行人数　{{people}} 人 ›</view></picker></block>
       <block wx:if="{{item.kind === 'course' || item.isTrip || (item.kind === 'live' && item.state === 'upcoming')}}">
-        <button wx:if="{{!item.party_size || (item.isTrip && item.party_size !== people)}}" class="action" disabled="{{busy || item.state === 'ended' || (item.capacity && people > item.remaining + item.party_size)}}" bindtap="booking">{{item.state === 'ended' ? '已结束' : (item.isTrip ? (item.capacity && people > item.remaining + item.party_size ? '剩余名额不足' : '登记报名意向') : (item.kind === 'live' ? '预约开播' : '免费报名'))}}</button>
+        <button wx:if="{{!item.party_size || (item.isTrip && item.party_size !== people)}}" class="action" disabled="{{busy || item.state === 'ended' || (item.capacity && people > item.remaining + item.party_size)}}" bindtap="booking">{{item.state === 'ended' ? (item.isTrip ? '报名已截止' : '已结束') : (item.isTrip ? (item.capacity && people > item.remaining + item.party_size ? '剩余名额不足' : '登记报名意向') : (item.kind === 'live' ? '预约开播' : '免费报名'))}}</button>
         <view wx:if="{{item.party_size}}" class="field">{{item.isTrip ? '已登记 ' + item.party_size + ' 人' : (item.kind === 'live' ? '已预约' : '已报名')}}</view>
       </block>
       <button wx:if="{{item.party_size && item.kind === 'live' && item.state === 'upcoming'}}" class="action" bindtap="remind">添加手机日历提醒</button>

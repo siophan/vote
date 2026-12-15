@@ -7,7 +7,9 @@ function serviceEditor({main,api,esc,busy,toast,beijingIso,beijingLocal}) {
   };
   const time=v=>v?beijingLocal(v).replace("T"," "):"";
   const fee=v=>v?"¥"+(v/100).toFixed(2)+" / 人":"价格待定";
-  const ended=c=>c.state==="ended" || (c.ends_at && Date.parse(c.ends_at)<=Date.now());
+  const past=v=>v&&Date.parse(v)<=Date.now();
+  const ended=c=>c.state==="ended"||past(c.ends_at);
+  const departed=c=>past(c.starts_at);
   const plan=c=>[time(c.starts_at),time(c.ends_at)].filter(Boolean).join(" — ") || "团期待定";
   const chip=(label,style="")=>`<span class="sv-pill ${style}">${esc(label)}</span>`;
   let chosen="";
@@ -33,13 +35,15 @@ function serviceEditor({main,api,esc,busy,toast,beijingIso,beijingLocal}) {
       if(!root.isConnected)return;
       const data=await busy(null,null,()=>Promise.all([
         api("/admin/services",{params:{kind:booking?"retreat":kind}}),
-        booking?api("/admin/services/retreat-bookings"):Promise.resolve([])
+        booking?api("/admin/services/retreat-bookings"):Promise.resolve([]),
+        booking?api("/admin/services",{params:{kind:"trip"}}):Promise.resolve([])
       ]));
       if(!root.isConnected)return;
       if(!data){list.innerHTML='<p class="empty">加载失败，请刷新重试</p>';return;}
-      [rows,records]=data;
+      // Legacy 康养旅游 (trip) routes only appear here, so their remaining sign-ups can still be cancelled.
+      [rows,records]=[data[0].concat(data[2].filter(r=>data[1].some(b=>b.item_id===r.id))),data[1]];
       if(booking){
-        filter.innerHTML=`<select aria-label="选择游学团期"><option value="">全部团期</option>${rows.map(r=>`<option value="${r.id}">${esc(r.title)} · ${plan(r.content)}${r.active?"":"（已下架）"}</option>`).join("")}</select>`;
+        filter.innerHTML=`<select aria-label="选择游学团期"><option value="">全部团期</option>${rows.map(r=>`<option value="${r.id}">${esc(r.title)}${r.kind==="trip"?"（旧线路）":""} · ${plan(r.content)}${r.active?"":"（已下架）"}</option>`).join("")}</select>`;
         const select=filter.querySelector("select");
         select.value=selected;
         select.onchange=()=>{selected=select.value;draw();};
@@ -76,7 +80,7 @@ function serviceEditor({main,api,esc,busy,toast,beijingIso,beijingLocal}) {
       const visible=rows.filter(r=>(state==="all"||r.active===(state==="online"))&&match(r.title,r.content.instructor,r.content.location,...(r.content.tags||[])));
       list.innerHTML=visible.map(r=>{
         const c=r.content,img=adminImageUrl(r.preview_image), status=trip?
-          (ended(c)?"已结束":c.capacity&&r.booked>=c.capacity?"已满员":"报名开放"):(c.video_url?"视频已配置":"未配置视频");
+          (ended(c)?"已结束":departed(c)?"已出发，停止报名":c.capacity&&r.booked>=c.capacity?"已满员":"报名开放"):(c.video_url?"视频已配置":"未配置视频");
         const detail=trip?[c.location,plan(c)]:kind==="academy"?[c.instructor,c.summary]:[c.summary,(c.tags||[]).join(" · ")];
         return `<article class="sv-row" data-id="${r.id}">
           <div class="sv-thumb">${img?`<img alt="" src="${esc(img)}">`:"暂无封面"}${!trip&&c.duration?`<span>${esc(c.duration)}</span>`:""}</div>
@@ -129,7 +133,7 @@ function serviceEditor({main,api,esc,busy,toast,beijingIso,beijingLocal}) {
         pair(input("starts_at","出发时间（北京）",32,'type="datetime-local"',time(c.starts_at).replace(" ","T")),input("ends_at","结束时间（北京）",32,'type="datetime-local"',time(c.ends_at).replace(" ","T")))+
         pair(input("price_cents","每人费用（元）",14,'type="number" step="0.01" min="0" max="99999999"',(c.price_cents||0)/100),
         input("capacity","人数上限",6,`type="number" min="${Math.max(1,row?.booked||0)}" max="100000" placeholder="留空不限"`))+
-        input("offer","优惠说明",60)+`<label>报名状态<select name="state"><option value="open">开放报名</option><option value="ended" ${c.state==="ended"?"selected":""}>已结束</option></select></label><small>已报 ${row?.booked||0} 人，超过结束时间自动停止报名。</small>`:
+        input("offer","优惠说明",60)+`<label>报名状态<select name="state"><option value="open">开放报名</option><option value="ended" ${c.state==="ended"?"selected":""}>已结束</option></select></label><small>已报 ${row?.booked||0} 人，到出发时间自动停止报名。</small>`:
         input("video_url","视频地址",1000,'type="url" placeholder="HTTPS 视频直链，留空只展示图文"')+input("duration","视频时长",20,'placeholder="例如 12:36"')}
       ${pair('<label>排序（数值小的在前）<input name="sort_order" type="number" required value="'+(row?.sort_order||0)+'"></label>',
       '<label class="sv-feature"><input type="checkbox" name="active" '+(!row||row.active?"checked":"")+'> 发布到小程序</label>')}
