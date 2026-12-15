@@ -61,7 +61,9 @@ def post_submission(data: SubmissionIn, db: DB, user: CurrentUser) -> Submission
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetail)
 def get_submission(submission_id: int, db: DB, user: OptionalUser) -> SubmissionDetail:
     sub = db.get(Submission, submission_id)
-    if sub is None or (sub.status != "approved" and (user is None or user.id != sub.user_id)):
+    if sub is None or sub.author.deleted_at is not None:  # 注销: the works go with the account
+        raise not_found(SUBMISSION_NOT_FOUND)
+    if sub.status != "approved" and (user is None or user.id != sub.user_id):
         raise not_found(SUBMISSION_NOT_FOUND)
     suppressed = db.scalar(blocked_ids().where(WorkControl.work_id == sub.id))
     if suppressed and (not user or user.id != sub.user_id):

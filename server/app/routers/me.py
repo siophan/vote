@@ -57,8 +57,25 @@ def get_me(user: CurrentUser, db: DB) -> UserOut:
 
 @router.delete("")
 def delete_me(user: CurrentUser, db: DB) -> dict:
-    delete_account(db, user.id)
+    uid = user.id
+    delete_account(db, uid)
+    _remove_avatar_files(uid)  # only once the deletion has committed
     return {"ok": True}
+
+
+def _remove_avatar_files(user_id: int) -> None:
+    """Best effort: delete `avatars/{user_id}-*`. The dash matters: user 1
+    must not take user 12's files."""
+    folder = UPLOADS_DIR / "avatars"
+    try:
+        files = list(folder.glob(f"{user_id}-*"))
+    except OSError:
+        return
+    for path in files:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            log.warning("could not remove avatar file %s", path.name)
 
 
 @router.patch("", response_model=UserOut)
@@ -109,6 +126,9 @@ def upload_avatar(file: UploadFile, user: CurrentUser, db: DB) -> AvatarOut:
     # that URL), so disk use per user is bounded. The lock serialises this
     # user's uploads so one cannot delete the file another is about to save.
     user = lock_user(db, user.id)
+    if user.deleted_at is not None:  # DELETE /me committed while this upload was decoding
+        db.rollback()
+        raise HTTPException(status_code=401, detail="请先登录")
     folder = UPLOADS_DIR / "avatars"
     folder.mkdir(parents=True, exist_ok=True)
     name = f"{user.id}-{sha256(jpeg).hexdigest()[:32]}.jpg"

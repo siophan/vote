@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import delete, select, func
+from sqlalchemy import func, select, update
 
 from app.deps import CurrentAdmin, CurrentUser, DB, OptionalUser
 from app.services.work_control import is_public, public_filter
@@ -15,6 +15,10 @@ from app.services.common import insert_ignore
 
 router = APIRouter(tags=["services"])
 Kind = Literal["kit", "course", "recipe", "trip", "live", "academy", "diet", "retreat"]
+BOOKING_CLOSES_AT_START = {"course", "trip", "retreat"}
+GROUP_KINDS = ("trip", "retreat")
+# Bookings that count as a service record for OPC attribution. Free live reminders and academy sign-ups do not.
+ATTRIBUTING_KINDS = {"course", "trip", "retreat"}
 
 
 class Content(BaseModel):
@@ -75,9 +79,9 @@ def public_item(db, item, booking=None):
     now = datetime.now(UTC)
     if c.ends_at and c.ends_at <= now:
         data["state"] = "ended"
-    elif c.starts_at and c.starts_at <= now and (c.state == "upcoming" or item.kind == "course"):
-        data["state"] = "ended"  # A scheduled time alone cannot confirm a broadcast.
-    if item.kind in {"trip", "retreat"} and c.capacity:
+    elif c.starts_at and c.starts_at <= now and (c.state == "upcoming" or item.kind in BOOKING_CLOSES_AT_START):
+        data["state"] = "ended"  # A scheduled time alone cannot confirm a broadcast; a group that left takes no one.
+    if item.kind in GROUP_KINDS and c.capacity:
         taken = db.scalar(select(func.sum(ServiceBooking.party_size)).where(ServiceBooking.item_id == item.id)) or 0
         data["remaining"] = max(0, c.capacity - taken)
     if item.kind == "kit":
@@ -107,7 +111,7 @@ def catalogue(db: DB, user: OptionalUser, kind: Kind | None = None):
     if kind:
         stmt = stmt.where(ServiceItem.kind == kind)
     saved = {b.item_id: b for b in db.scalars(select(ServiceBooking).where(
-        ServiceBooking.user_id == user.id))} if user else {}
+        ServiceBooking.user_id == user.id, ServiceBooking.party_size > 0))} if user else {}
     return [row for item in db.scalars(stmt.order_by(ServiceItem.sort_order, ServiceItem.id))
             if (row := public_item(db, item, saved.get(item.id))) is not None]
 
@@ -121,7 +125,7 @@ def catalogue_v3(db: DB, user: OptionalUser):
         .order_by(ServiceItem.sort_order, ServiceItem.id)
     ).all()
     saved = {b.item_id: b for b in db.scalars(select(ServiceBooking).where(
-        ServiceBooking.user_id == user.id))} if user else {}
+        ServiceBooking.user_id == user.id, ServiceBooking.party_size > 0))} if user else {}
     grouped = {"academy": [], "diet": [], "retreat": []}
     for item in rows:
         row = public_item(db, item, saved.get(item.id))
@@ -151,21 +155,30 @@ def book(item_id: int, data: BookingInput, db: DB, user: CurrentUser):
     required = "upcoming" if item.kind == "live" else "open"
     if row["state"] != required or (item.kind not in {"trip", "retreat"} and data.party_size != 1):
         raise bad_request("请核对报名人数和开放时间")
-    if item.kind in {"trip", "retreat"} and row.get("capacity"):
-        existing = db.get(ServiceBooking,(item.id,user.id))
+    # The item row is locked above, so this read cannot race another booking of the same item.
+    existing = db.get(ServiceBooking, (item.id, user.id))
+    if item.kind in GROUP_KINDS and row.get("capacity"):
         if data.party_size > row["remaining"] + (existing.party_size if existing else 0):
             raise bad_request("该团期剩余名额不足")
+    values = {"party_size": data.party_size}
+    if existing and not existing.party_size:
+        values["created_at"] = datetime.now(UTC)  # rebooking after a cancellation joins the roster afresh
     db.execute(insert_ignore(db, ServiceBooking).values(item_id=item.id, user_id=user.id, party_size=data.party_size)
-               .on_conflict_do_update(index_elements=["item_id", "user_id"], set_={"party_size": data.party_size}))
-    from app.services.opc import touch_attribution
-    touch_attribution(db, user.id)
+               .on_conflict_do_update(index_elements=["item_id", "user_id"], set_=values))
+    # Attribution is extended once per user and item: changing the party size, or cancelling and booking again
+    # (the cancelled row is kept with party_size 0), must not renew it for another 12 months.
+    if existing is None and item.kind in ATTRIBUTING_KINDS:
+        from app.services.opc import touch_attribution
+        touch_attribution(db, user.id)
     db.commit()
     return {"party_size": data.party_size}
 
 
 @router.delete("/services/{item_id}/booking")
 def cancel(item_id: int, db: DB, user: CurrentUser):
-    db.execute(delete(ServiceBooking).where(ServiceBooking.item_id == item_id, ServiceBooking.user_id == user.id))
+    # Keep a zero-size row so a later rebooking is recognised and does not extend attribution again.
+    db.execute(update(ServiceBooking).where(ServiceBooking.item_id == item_id, ServiceBooking.user_id == user.id)
+               .values(party_size=0))
     db.commit()
     return {"party_size": 0}
 
@@ -184,7 +197,7 @@ def service_options(db: DB, admin: CurrentAdmin):
 @router.get("/admin/services")
 def admin_items(db: DB, admin: CurrentAdmin, kind: Kind | None = None):
     totals = (select(ServiceBooking.item_id, func.sum(ServiceBooking.party_size).label("people"))
-              .group_by(ServiceBooking.item_id).subquery())
+              .where(ServiceBooking.party_size > 0).group_by(ServiceBooking.item_id).subquery())
     stmt = select(ServiceItem, totals.c.people).outerjoin(totals, totals.c.item_id == ServiceItem.id)
     if kind:
         stmt = stmt.where(ServiceItem.kind == kind)
@@ -199,7 +212,7 @@ def retreat_bookings(db: DB, admin: CurrentAdmin):
     stmt = (select(ServiceBooking, User.nickname, User.city)
             .join(ServiceItem, ServiceItem.id == ServiceBooking.item_id)
             .join(User, User.id == ServiceBooking.user_id)
-            .where(ServiceItem.kind == "retreat")
+            .where(ServiceItem.kind.in_(GROUP_KINDS), ServiceBooking.party_size > 0)
             .order_by(ServiceBooking.created_at.desc(), ServiceBooking.item_id, ServiceBooking.user_id))
     return [dict(item_id=b.item_id, user_id=b.user_id, nickname=nickname, city=city,
                  party_size=b.party_size, created_at=b.created_at) for b, nickname, city in db.execute(stmt)]
@@ -207,12 +220,13 @@ def retreat_bookings(db: DB, admin: CurrentAdmin):
 
 @router.delete("/admin/services/{item_id}/bookings/{user_id}")
 def cancel_retreat_booking(item_id: int, user_id: int, db: DB, admin: CurrentAdmin):
-    item = db.scalar(select(ServiceItem).where(ServiceItem.id == item_id, ServiceItem.kind == "retreat")
+    item = db.scalar(select(ServiceItem).where(ServiceItem.id == item_id, ServiceItem.kind.in_(GROUP_KINDS))
                      .with_for_update())
     if not item:
-        raise not_found("游学团期不存在")
-    result = db.execute(delete(ServiceBooking).where(ServiceBooking.item_id == item_id,
-                                                    ServiceBooking.user_id == user_id))
+        raise not_found("团期不存在")
+    result = db.execute(update(ServiceBooking).where(ServiceBooking.item_id == item_id,
+                                                    ServiceBooking.user_id == user_id, ServiceBooking.party_size > 0)
+                        .values(party_size=0))
     if not result.rowcount:
         raise not_found("该报名已取消，请刷新名单")
     db.commit()
@@ -247,7 +261,7 @@ def save(db, item, data):
             valid = False
         if not valid:
             raise bad_request("请填写有效的 HTTPS 视频直链")
-    if data.kind in {"trip", "retreat"} and item.id and c.capacity:
+    if data.kind in GROUP_KINDS and item.id and c.capacity:
         taken=db.scalar(select(func.sum(ServiceBooking.party_size)).where(ServiceBooking.item_id==item.id)) or 0
         if c.capacity < taken:
             raise bad_request("团期人数上限不能小于已报名人数")
@@ -300,5 +314,5 @@ def edit(item_id: int, data: ItemInput, db: DB, admin: CurrentAdmin):
 @router.get("/admin/services/{item_id}/bookings")
 def registrations(item_id: int, db: DB, admin: CurrentAdmin):
     rows = db.execute(select(ServiceBooking, User.nickname).join(User, User.id == ServiceBooking.user_id)
-                      .where(ServiceBooking.item_id == item_id).order_by(ServiceBooking.created_at))
+                      .where(ServiceBooking.item_id == item_id, ServiceBooking.party_size > 0).order_by(ServiceBooking.created_at))
     return [dict(user_id=b.user_id, nickname=name, party_size=b.party_size, created_at=b.created_at) for b, name in rows]

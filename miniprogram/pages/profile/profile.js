@@ -40,7 +40,6 @@ Page({
       .upload('/me/avatar', tempPath)
       .then((res) => {
         if (!res.avatar_url) throw new Error('头像上传失败，请重试')
-        this.uploadedAvatar = res.avatar_url
         this.setData({ avatarUrl: res.avatar_url, uploading: false })
       })
       .catch((err) => {
@@ -62,7 +61,7 @@ Page({
   },
 
   save() {
-    const { nickname, region, community, avatarUrl, uploading, saving } = this.data
+    const { nickname, region, community, uploading, saving } = this.data
     if (saving) return
     if (uploading) return ui.toast('头像还在上传，请稍等')
     const name = nickname.trim()
@@ -72,7 +71,7 @@ Page({
       body.city = region[1] || ''
       body.district = region[2] || ''
     }
-    if (this.uploadedAvatar && avatarUrl === this.uploadedAvatar) body.avatar_url = this.uploadedAvatar
+    // 头像在上传接口里已经保存，这里不再提交（后端只接受清空或原样回传）
     this.setData({ saving: true })
     api
       .patch('/me', body)

@@ -9,7 +9,6 @@
 
 import argparse
 import logging
-import re
 import sys
 
 from sqlalchemy import func, select
@@ -17,14 +16,16 @@ from sqlalchemy import func, select
 from app import pay
 from app.db import SessionLocal
 from app.models import MonthlyTier
-from app.services.opc import settle_monthly_tiers
+from app.services.opc import check_stat_month, settle_monthly_tiers
 from app.services.payments import close_expired
 
 
 def _stat_month(value: str) -> str:
-    if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value) is None:
-        raise argparse.ArgumentTypeError(f"月份格式应为 YYYY-MM（01–12），收到 {value!r}")
-    return value
+    # same rule as the admin endpoint and settle_monthly_tiers: YYYY-MM, a month already over
+    try:
+        return check_stat_month(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("close-expired", help="关闭已超时的待付款订单，退回小红花和库存")
     p_opc = sub.add_parser("settle-monthly-tiers", help="核定 OPC 主理人上月归属成交额与次月分润档位")
-    p_opc.add_argument("--month", dest="stat_month", type=_stat_month, default=None, help="指定结算月份 YYYY-MM（默认上自然月）")
+    p_opc.add_argument("--month", dest="stat_month", type=_stat_month, default=None, help="指定结算月份 YYYY-MM，须是已结束的月份（默认上自然月）")
     args = ap.parse_args(argv)
 
     if args.cmd == "settle-monthly-tiers":

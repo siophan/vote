@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
@@ -21,7 +22,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -211,6 +212,30 @@ def ensure_user_invite_code(db: Session, user: User) -> str:
     raise RuntimeError("无法生成唯一邀请码")
 
 
+def _beneficiary_user_ids(db: Session, promoter: Promoter) -> set[int]:
+    """绑定此码后会从订单中分润的会员：主理人本人，及其所属渠道中心的会员。"""
+    ids = {promoter.user_id} if promoter.user_id else set()
+    if promoter.type == "OPC_MANAGER" and promoter.channel_center_id:
+        center = db.get(Promoter, promoter.channel_center_id)
+        if center is not None and center.user_id:
+            ids.add(center.user_id)
+    return ids
+
+
+def clear_self_attributions(db: Session, promoter: Promoter, user_id: int) -> None:
+    """运营给推广者关联会员时，清掉该会员此前绑到这个推广者（或它名下主理人）的归属，
+    免得关联后变成自购分润（计提时另有自购校验兜底）。"""
+    attr = db.get(UserAttribution, user_id)
+    if attr is None:
+        return
+    owner = db.get(Promoter, attr.owner_promoter_id)
+    if owner is not None and (owner.id == promoter.id or (
+        promoter.type == "CHANNEL_CENTER" and owner.channel_center_id == promoter.id
+    )):
+        db.delete(attr)
+        db.flush()
+
+
 def bind_user_attribution(
     db: Session,
     user_id: int,
@@ -219,7 +244,8 @@ def bind_user_attribution(
 ) -> UserAttribution | None:
     """用户首次通过主理人/渠道专属码注册时锁定归属（12 个月一期）。
 
-    已存在有效未过期归属时不覆盖（一单只归一人，看第一次）。
+    已存在有效未过期归属时不覆盖（一单只归一人，看第一次），原样返回已有归属，调用方
+    比对 owner_promoter_id 判断是否绑到了这次的码。first_order_at 记的是绑定时间。
     """
     code = (promoter_code or "").strip()
     if not code:
@@ -229,7 +255,8 @@ def bind_user_attribution(
     )
     if promoter is None:
         return None
-    if promoter.user_id and promoter.user_id == user_id:
+    # 不能绑定自己的码，也不能绑定自己渠道中心名下主理人的码（自购不计酬）
+    if user_id in _beneficiary_user_ids(db, promoter):
         return None
 
     ts = _aware(now or utcnow())
@@ -284,6 +311,15 @@ def month_str(dt: datetime) -> str:
     return f"{local.year:04d}-{local.month:02d}"
 
 
+def check_stat_month(value: str, now: datetime | None = None) -> str:
+    """校验结算月份：格式 YYYY-MM（01–12），且须是已结束的月份（北京时间）。"""
+    if not isinstance(value, str) or re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value) is None:
+        raise ValueError(f"月份格式应为 YYYY-MM（01–12），收到 {value!r}")
+    if value >= month_str(now or utcnow()):
+        raise ValueError(f"{value} 尚未结束，只能核定已结束的月份")
+    return value
+
+
 def _month_range_utc(stat_month: str) -> tuple[datetime, datetime]:
     year, month = map(int, stat_month.split("-"))
     start_bj = datetime(year, month, 1, tzinfo=BEIJING)
@@ -301,6 +337,17 @@ def get_effective_tier(db: Session, promoter_id: int, order_time: datetime) -> i
     return row.tier if row is not None else 1
 
 
+def _manager_channel_id(db: Session, manager: Promoter, buyer_id: int) -> int | None:
+    """主理人订单中渠道份额归谁：所属渠道中心 ACTIVE 且买家不是渠道中心本人时归渠道中心，
+    否则为 None（平台待分配）。"""
+    if not manager.channel_center_id:
+        return None
+    center = db.get(Promoter, manager.channel_center_id)
+    if center is None or center.status != "ACTIVE" or (center.user_id and center.user_id == buyer_id):
+        return None
+    return center.id
+
+
 def resolve_attribution(
     db: Session,
     user_id: int,
@@ -310,21 +357,25 @@ def resolve_attribution(
 
     mode:
       - 'MANAGER': 有效活跃 OPC 主理人 -> 走档位分配
-      - 'CHANNEL_SELF': 无归属/已过期/归属渠道自营 -> 渠道拿 55% 全额
+      - 'CHANNEL_SELF': 无归属/已过期/下单早于绑定/归属渠道自营/主理人自购 -> 渠道拿 55% 全额
       - 'HOLD': 主理人非 ACTIVE -> 暂挂该单，待状态恢复或人工处理
+
+    自购不计酬：买家是主理人本人 -> CHANNEL_SELF、渠道为 None（平台待分配）；买家是渠道
+    中心本人 -> 渠道份额为 None（平台待分配）。渠道中心非 ACTIVE 时同样为 None。
     """
     ts = _aware(order_time)
     attr = db.get(UserAttribution, user_id)
-    if attr is None or _aware(attr.valid_until) < ts:
+    # 归属须覆盖下单时刻：绑定（first_order_at）之前下的单不算，过期之后的也不算
+    if attr is None or _aware(attr.first_order_at) > ts or _aware(attr.valid_until) < ts:
         return "CHANNEL_SELF", None, None
 
     owner = db.get(Promoter, attr.owner_promoter_id)
-    if owner is None:
+    if owner is None or (owner.user_id and owner.user_id == user_id):
         return "CHANNEL_SELF", None, None
 
     if owner.status != "ACTIVE":
         if owner.type == "OPC_MANAGER":
-            return "HOLD", owner, owner.channel_center_id
+            return "HOLD", owner, _manager_channel_id(db, owner, user_id)
         return "CHANNEL_SELF", None, None
 
     # 活跃归属：复购自动顺延 12 个月
@@ -333,7 +384,7 @@ def resolve_attribution(
     db.flush()
 
     if owner.type == "OPC_MANAGER":
-        return "MANAGER", owner, owner.channel_center_id
+        return "MANAGER", owner, _manager_channel_id(db, owner, user_id)
     return "CHANNEL_SELF", None, owner.id
 
 
@@ -444,9 +495,12 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
     """统计主理人名下归属用户在指定自然月的有效消费成交总额（元）.
 
     只算下单时归属该主理人的订单：有分润流水的按流水上的 manager_id（下单时的归属，
-    之后改绑不搬走）；净利润为 0 没有流水的，按当前归属的有效期
-    [first_order_at, valid_until] 判断。绑定之前的订单不算。"""
+    之后改绑不搬走）；净利润为 0 没有流水的，按 resolve_attribution 的同一规则：当前归属
+    的有效期 [first_order_at（绑定时间）, valid_until] 覆盖下单时间，且买家不是主理人本人。
+    绑定之前的订单、主理人自购都不算。"""
     start_utc, end_utc = _month_range_utc(stat_month)
+    promoter = db.get(Promoter, promoter_id)
+    own_user_id = promoter.user_id if promoter is not None else None
     total_cents = db.scalar(
         select(func.coalesce(func.sum(Order.pay_amount), 0))
         .outerjoin(CommissionLedger, CommissionLedger.order_id == Order.id)
@@ -459,6 +513,7 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
                     UserAttribution.owner_promoter_id == promoter_id,
                     Order.created_at >= UserAttribution.first_order_at,
                     Order.created_at <= UserAttribution.valid_until,
+                    Order.user_id != own_user_id if own_user_id else true(),
                 ),
             ),
             Order.cash_total > 0,
@@ -471,8 +526,11 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
 
 
 def settle_monthly_tiers(db: Session, stat_month: str | None = None) -> list[MonthlyTier]:
-    """每月 1 日 00:00 核定上月各 OPC 主理人归属用户 GMV 并写入 monthly_tiers，次月生效."""
-    target_month = stat_month or prev_month_str(utcnow())
+    """每月 1 日 00:00 核定上月各 OPC 主理人归属用户 GMV 并写入 monthly_tiers，次月生效.
+
+    只能核定已结束的月份（核定结果永久保存，月中核定会把半个月的成交额定死），
+    月份不合法或未结束时抛 ValueError."""
+    target_month = check_stat_month(stat_month) if stat_month is not None else prev_month_str(utcnow())
     managers = db.scalars(select(Promoter).where(Promoter.type == "OPC_MANAGER")).all()
     results: list[MonthlyTier] = []
     now = utcnow()

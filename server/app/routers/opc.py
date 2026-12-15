@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
@@ -15,8 +15,10 @@ from app.deps import CurrentAdmin, CurrentUser, DB
 from app.errors import bad_request, not_found
 from app.models import AppSetting, CommissionLedger, MonthlyTier, Promoter, User, UserAttribution, utcnow
 from app.services.opc import (
+    BEIJING,
     distribution, tier_table as build_tiers,
     bind_user_attribution,
+    clear_self_attributions,
     generate_promoter_code,
     get_effective_tier,
     month_str,
@@ -48,7 +50,8 @@ class BindPromoterIn(BaseModel):
 
 
 class SettleMonthIn(BaseModel):
-    stat_month: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")
+    # 格式和「须是已结束的月份」由 settle_monthly_tiers（check_stat_month）校验，错误返回 400
+    stat_month: str | None = Field(default=None, max_length=16)
 
 
 def _promoter_dict(db: Session, p: Promoter) -> dict:
@@ -185,15 +188,23 @@ def my_opc_dashboard(user: CurrentUser, db: DB) -> dict:
 
 @router.post("/opc/bind")
 def bind_my_attribution(data: BindPromoterIn, user: CurrentUser, db: DB) -> dict:
-    """小程序用户通过主理人/渠道专属码绑定归属（未绑定或已过期时生效）."""
+    """小程序用户通过主理人/渠道专属码绑定归属（未绑定或已过期时生效）.
+
+    仍在有效期内归属其他推广者时不改绑，返回 409；再次绑定同一个码照常成功."""
     attr = bind_user_attribution(db, user.id, data.invite_code)
     db.commit()
     if attr is None:
         raise bad_request("专属码无效或不可绑定")
+    until = attr.valid_until
+    until_day = (until if until.tzinfo else until.replace(tzinfo=UTC)).astimezone(BEIJING).date().isoformat()
+    target = db.scalar(select(Promoter.id).where(Promoter.invite_code == data.invite_code.strip()))
+    if attr.owner_promoter_id != target:
+        raise HTTPException(status_code=409, detail=f"你已归属其他服务者，有效期至 {until_day}")
     return {
         "bound": True,
         "owner_promoter_id": attr.owner_promoter_id,
-        "valid_until": attr.valid_until.isoformat(),
+        "valid_until": until.isoformat(),
+        "message": f"绑定成功，归属有效期至 {until_day}",
     }
 
 
@@ -252,6 +263,7 @@ def admin_update_promoter(promoter_id: int, data: PromoterUpdateIn, _: CurrentAd
         if db.get(User, data.user_id) is None:
             raise bad_request("关联用户不存在")
         p.user_id = data.user_id
+        clear_self_attributions(db, p, data.user_id)
     if data.channel_center_id is not None and p.type == "OPC_MANAGER":
         ch = db.get(Promoter, data.channel_center_id)
         if ch is None or ch.type != "CHANNEL_CENTER":
@@ -316,7 +328,10 @@ def admin_release_held_ledger(ledger_id: int, _: CurrentAdmin, db: DB) -> dict:
 
 @router.post("/admin/opc/settle-monthly-tiers")
 def admin_settle_monthly_tiers(data: SettleMonthIn, _: CurrentAdmin, db: DB) -> dict:
-    rows = settle_monthly_tiers(db, data.stat_month)
+    try:
+        rows = settle_monthly_tiers(db, data.stat_month)
+    except ValueError as exc:
+        raise bad_request(str(exc)) from None
     db.commit()
     return {
         "count": len(rows),
