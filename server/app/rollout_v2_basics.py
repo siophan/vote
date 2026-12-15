@@ -8,11 +8,15 @@ With --services, also the vendor's 12 service items (academy / diet / retreat) t
 there yet, as ordinary items (no demo_key, so no "设计稿演示内容" note) using the service-*.jpg
 photos; existing items are left as they are.
 
+With --regular, also the vendor's 2 standing regular events (大秧歌扭起来, 健身养生打卡) that are
+not there yet, with zero heat/participants/likes; ones already there (published or hidden in the
+admin) are left as they are.
+
 Products, prices, home gifts, regular events, cash-product costs and the demo OPC channel are
 not touched (see upgrade_v2_data for those).
 
-    python -m app.rollout_v2_basics [--services]            # apply
-    python -m app.rollout_v2_basics [--services] --dry-run  # report, then roll back
+    python -m app.rollout_v2_basics [--services] [--regular]            # apply
+    python -m app.rollout_v2_basics [--services] [--regular] --dry-run  # report, then roll back
 """
 
 from __future__ import annotations
@@ -24,10 +28,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.models import AppSetting, Event, Product, Season, SeasonEntry, ServiceItem, User
+from app.models import AppSetting, Event, Product, Season, SeasonEntry, ServiceItem, User, ZoneEntry
 from app.routers.content import DEFAULTS as CONTENT_DEFAULTS
 from app.services.opc import ensure_user_invite_code
-from app.upgrade_v2_data import SEASON_THEMES, SERVICE_V3_ITEMS
+from app.upgrade_v2_data import REGULAR_EVENTS, SEASON_THEMES, SERVICE_V3_ITEMS
+
 
 BANNERS = [("banner-bg-community.jpg", "媒体共建"), ("banner-bg-sponsor.jpg", "总冠名"), ("banner-bg-shop.jpg", "平价商城")]
 
@@ -107,12 +112,34 @@ def add_services(db: Session) -> list[tuple[int, str, str]]:
     return added
 
 
+def add_regular_events(db: Session) -> list[tuple[int, str]]:
+    added = []
+    for position, cfg in enumerate(REGULAR_EVENTS):
+        same = select(Event.id).outerjoin(ZoneEntry, ZoneEntry.event_id == Event.id).where(
+            Event.season_id.is_(None), Event.title == cfg["title"], ZoneEntry.event_id.is_(None))
+        if db.scalar(same):
+            continue
+        event = Event(
+            season_id=None, is_regular=True, title=cfg["title"], track=cfg["track"], cover=cfg["cover"],
+            desc=cfg["desc"], ai_label=cfg["ai_label"], reward_text=cfg["reward_text"], topic_tag=cfg["topic_tag"],
+            interactive_tag=cfg["interactive_tag"], share_template=cfg["share_template"],
+            geo="全国", status_text="报名进行中", video_status="视频号投稿",
+            sort_order=position, heat=0, participant_count=0, like_count=0,
+        )
+        db.add(event)
+        db.flush()
+        added.append((event.id, event.title))
+    return added
+
+
 def main() -> None:
     dry = "--dry-run" in sys.argv
     with SessionLocal() as db:
         summary = run(db)
         if "--services" in sys.argv:
             summary["services_added"] = add_services(db)
+        if "--regular" in sys.argv:
+            summary["regular_added"] = add_regular_events(db)
         db.rollback() if dry else db.commit()
     for row in summary.pop("events_added"):
         print("  + season %s event %s %s (%s)" % row)

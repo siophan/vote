@@ -328,3 +328,17 @@ def test_rollout_v2_services_are_plain_items(client, db):
     assert yu["demo"] is False and yu["image_url"].endswith("/service-yu.jpg")
     assert rows["田园康养庄园"]["image_url"].endswith("/service-manor.jpg")
     assert all(i.demo_key is None for i in db.query(ServiceItem))
+
+
+def test_rollout_v2_regular_events(client, db):
+    from app.rollout_v2_basics import add_regular_events
+
+    added = add_regular_events(db)
+    db.commit()
+    assert [t for _, t in added] == ["大秧歌扭起来", "健身养生打卡"] and add_regular_events(db) == []
+    regular = client.get("/api/v1/seasons").json()["regular_events"]
+    assert {e["title"] for e in regular} >= {"大秧歌扭起来", "健身养生打卡"}
+    assert all(e["heat"] == e["participant_count"] == 0 for e in regular if e["title"] in {"大秧歌扭起来", "健身养生打卡"})
+    zone = {z["name"]: z["count"] for z in client.get("/api/v1/zones").json()["zones"]}
+    events = client.get("/api/v1/events?limit=100").json()
+    assert zone and events["total"] >= 2
