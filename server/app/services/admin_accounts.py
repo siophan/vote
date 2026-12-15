@@ -84,8 +84,13 @@ def authenticate(db: Session, username: str, password: str) -> AdminAccount:
     """Return the account on success; raise AdminAccountError(status=401) otherwise.
 
     Failed attempts are counted per account and committed by the caller even on failure.
+    The account row is locked (and re-read) first, so concurrent attempts are counted one
+    after another: N parallel wrong passwords count N and lock at MAX_FAILED_LOGINS.
     """
-    account = get_by_username(db, username)
+    account = db.scalar(
+        select(AdminAccount).where(AdminAccount.username == username.strip().lower())
+        .with_for_update().execution_options(populate_existing=True)
+    )
     if account is None:
         verify_password(password, DUMMY_PASSWORD_HASH)
         raise AdminAccountError(LOGIN_FAILED, status=401)

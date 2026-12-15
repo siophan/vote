@@ -155,3 +155,25 @@ def test_account_management_requires_login(client):
     assert client.get(f"{API}/accounts").status_code == 401
     assert client.post(f"{API}/accounts", json={"username": "a1b2c3", "password": "long-enough"}).status_code == 401
     assert client.get(f"{API}/me").status_code == 401
+
+
+def test_failed_login_counts_against_the_latest_counter(client, session_factory):
+    """authenticate() must re-read the account under a row lock: a session holding a stale
+    copy (as a concurrent request would) must not overwrite failures counted meanwhile."""
+    from app.models import AdminAccount
+    from app.services import admin_accounts as svc
+
+    with session_factory() as stale:
+        held = stale.scalar(svc.select(AdminAccount).where(AdminAccount.username == ADMIN_USERNAME))
+        stale.commit()  # end the read; the loaded object stays in the identity map
+        assert held.failed_logins == 0
+        for _ in range(MAX_FAILED_LOGINS - 1):
+            assert admin_login(client, password="nope-nope").json()["detail"] == LOGIN_FAILED
+        try:
+            svc.authenticate(stale, ADMIN_USERNAME, "nope-nope")
+        except svc.AdminAccountError as e:
+            assert e.message == LOCKED
+        else:
+            raise AssertionError("wrong password accepted")
+        stale.commit()
+    assert admin_login(client).json()["detail"] == LOCKED
