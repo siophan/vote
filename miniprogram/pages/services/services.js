@@ -1,17 +1,10 @@
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
 
-// Only replace the original demo thumbnails. Edited catalogue images take precedence.
-const designCovers = {
-  academy: { 'category-food.webp': 'yu', 'wellness.webp': 'mao', 'category-culture.webp': 'chen', 'category-health.webp': 'li' },
-  diet: { 'reward-food-box.webp': 'yam', 'reward-herbal-tea.webp': 'tremella', 'v9-event-winter-feast.jpg': 'lamb', 'reward-grain-box.webp': 'porridge' },
-  retreat: { 'journey.webp': 'hotspring', 'category-travel.webp': 'watertown', 'warm-life.webp': 'seaside', 'category-family.webp': 'manor' }
-}
-
+// The server serves each item's picture (the design photos for untouched demo items, see
+// service_catalog.display_image); the page only exposes it as `cover`.
 function withCover(item) {
-  const covers = designCovers[item.kind]
-  const name = item.demo && covers && covers[item.image]
-  return { ...item, cover: name ? '/pages/services/assets/' + name + '.jpg' : item.image_url }
+  return { ...item, cover: item.image_url }
 }
 
 Page({
