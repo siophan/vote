@@ -416,7 +416,9 @@ def run_upgrade_v2_data(db: Session) -> dict:
         b["image"] = img
         b["name"] = nm
     if brand_row is None:
-        db.add(AppSetting(key="content:brand", value={"revision": 1, "content": copy.deepcopy(CONTENT_DEFAULTS["brand"])}))
+        content_obj = copy.deepcopy(CONTENT_DEFAULTS["brand"])
+        content_obj["banners"] = v9_banners
+        db.add(AppSetting(key="content:brand", value={"revision": 1, "content": content_obj}))
     else:
         raw = brand_row.value if isinstance(brand_row.value, dict) else {}
         if "content" in raw and isinstance(raw["content"], dict):

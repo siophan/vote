@@ -264,3 +264,12 @@ def test_service_v3_and_invite_poster_and_confirm_receipt(client, db):
     assert conf.status_code == 200
     assert conf.json()["status"] == "completed"
     assert conf.json()["completed_at"] is not None
+
+
+def test_v2_data_sets_banner_photos_without_a_saved_brand(db):
+    from app.models import AppSetting
+    from app.upgrade_v2_data import run_upgrade_v2_data
+    assert db.get(AppSetting, "content:brand") is None
+    run_upgrade_v2_data(db)
+    banners = db.get(AppSetting, "content:brand").value["content"]["banners"]
+    assert [b["image"] for b in banners] == ["banner-bg-community.jpg", "banner-bg-sponsor.jpg", "banner-bg-shop.jpg"]
