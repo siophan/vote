@@ -122,7 +122,10 @@ class MiniApi:
     @lru_cache(maxsize=128)
     def invite_image(self, code: str) -> tuple[bytes, str]:
         token = self._access_token()
-        body = {"page": "pages/home/home", "scene": "i=" + code, "width": 430}
+        # check_path=False: WeChat otherwise rejects (41030) a page that is not in the published
+        # version yet, e.g. before the first release. The code always opens the published version.
+        body = {"page": "pages/home/home", "scene": "i=" + code, "width": 430,
+                "check_path": False, "env_version": "release"}
         for attempt in range(2):
             response = self.http.post("https://api.weixin.qq.com/wxa/getwxacodeunlimit",
                                       params={"access_token": token}, json=body)

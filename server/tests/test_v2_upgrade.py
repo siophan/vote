@@ -210,6 +210,7 @@ def test_invite_code_image_uses_member_scene_and_refreshes_expired_token(client,
         assert requests[2]["force_refresh"]
         assert requests[3]["scene"] == "i=" + poster["invite_code"]
         assert requests[3]["page"] == "pages/home/home"
+        assert requests[3]["check_path"] is False and requests[3]["env_version"] == "release"
 
 
 def test_gallery_and_poster_publication(client):
