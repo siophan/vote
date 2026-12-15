@@ -1,4 +1,5 @@
 const api = require('../../utils/request')
+const auth = require('../../utils/auth')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
@@ -54,6 +55,7 @@ Page({
     selectionBusy: false,
     loading: true,
     error: '',
+    needLogin: false,
     cancellingId: null,
     payingId: null,
     confirmingId: null
@@ -117,7 +119,17 @@ Page({
     this.setData({ filteredOrders })
   },
 
+  // 没登录（或登录已失效、在登录页选了暂不登录）时不自动打开登录页，否则回到本页 onShow 又会打开，
+  // 用户出不去；显示登录提示，点按钮再登录
+  showLoginPrompt() {
+    this.setData({ loading: false, error: '', needLogin: true, orders: [], filteredOrders: [], selections: [] })
+  },
+
   load() {
+    if (!auth.isLoggedIn()) {
+      this.showLoginPrompt()
+      return Promise.resolve()
+    }
     return Promise.all([
       api.get('/me/orders', null, { auth: true }),
       this.flowersOnly ? api.get('/shop/redemptions', null, { auth: true }) : Promise.resolve([])
@@ -138,10 +150,20 @@ Page({
               minutesLeft: minutesLeft(o, Date.now())
             })
           )
-        this.setData({ selections, orders: list, loading: false, error: '' })
+        this.setData({ selections, orders: list, loading: false, error: '', needLogin: false })
         this.applyFilter()
       })
-      .catch((err) => this.setData({ loading: false, error: err.message }))
+      .catch((err) => {
+        if (err.cancelled) return this.showLoginPrompt()
+        this.setData({ loading: false, error: err.message })
+      })
+  },
+
+  login() {
+    auth
+      .ensureLogin()
+      .then(() => this.load())
+      .catch(ui.errorToast)
   },
 
   async applySale(e) {

@@ -31,12 +31,20 @@ Page({
   onChooseAvatar(e) {
     const tempPath = e.detail.avatarUrl
     if (!tempPath) return
+    if (this.data.uploading) return ui.toast('头像还在上传，请稍等')
+    // 先显示本地图；上传失败就换回原来的头像。本地临时路径在有的机型上也是 http:// 开头，
+    // 所以保存时只提交上传接口返回的地址
+    const previous = this.data.avatarUrl
     this.setData({ uploading: true, avatarUrl: tempPath })
     api
       .upload('/me/avatar', tempPath)
-      .then((res) => this.setData({ avatarUrl: res.avatar_url, uploading: false }))
+      .then((res) => {
+        if (!res.avatar_url) throw new Error('头像上传失败，请重试')
+        this.uploadedAvatar = res.avatar_url
+        this.setData({ avatarUrl: res.avatar_url, uploading: false })
+      })
       .catch((err) => {
-        this.setData({ uploading: false })
+        this.setData({ uploading: false, avatarUrl: previous })
         ui.errorToast(err)
       })
   },
@@ -64,7 +72,7 @@ Page({
       body.city = region[1] || ''
       body.district = region[2] || ''
     }
-    if (/^https?:\/\//.test(avatarUrl)) body.avatar_url = avatarUrl
+    if (this.uploadedAvatar && avatarUrl === this.uploadedAvatar) body.avatar_url = this.uploadedAvatar
     this.setData({ saving: true })
     api
       .patch('/me', body)

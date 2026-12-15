@@ -175,6 +175,26 @@ def test_pay_params_mock_and_reuse(client, db):
     assert p1["package"] == f"prepay_id={order.prepay_id}" and order.prepay_at is not None
 
 
+def test_prepay_description_truncated_to_127_utf8_bytes(client, db, monkeypatch):
+    from app.pay.mock import MockPayClient
+
+    seen = []
+    real = MockPayClient.prepay
+
+    def spy(self, out_trade_no, description, amount, openid, time_expire):
+        seen.append(description)
+        return real(self, out_trade_no, description, amount, openid, time_expire)
+
+    monkeypatch.setattr(MockPayClient, "prepay", spy)
+    p = cash_product(db, name="ab" + "长" * 60)  # 182 UTF-8 bytes
+    h = login(client)
+    o = _order(client, h, p.id).json()
+    r = client.post(f"{API}/orders/{o['id']}/pay", headers=h)
+    assert r.status_code == 200, r.text
+    # 127 bytes would split the 42nd 长 (2 + 41*3 = 125): stop before it.
+    assert seen == ["ab" + "长" * 41]
+
+
 def test_pay_params_reprepay_when_stale(client, db, monkeypatch):
     _, h, o = _placed(client, db)
     client.post(f"{API}/orders/{o['id']}/pay", headers=h)

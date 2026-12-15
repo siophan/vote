@@ -1,5 +1,9 @@
 <view class="page-wrap plain">
-  <view wx:if="{{error}}" class="empty">{{error}}</view>
+  <view wx:if="{{needLogin}}" class="empty">
+    <view>登录后查看我的投稿</view>
+    <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="login">去登录</button>
+  </view>
+  <view wx:elif="{{error}}" class="empty">{{error}}</view>
   <view wx:elif="{{loading}}" class="empty">正在加载…</view>
   <view wx:elif="{{!works.length}}" class="empty">
     <view>还没有投稿作品</view>

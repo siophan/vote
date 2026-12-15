@@ -11,7 +11,14 @@ const covers = {
 function prepareStyle(style) {
   const copy = style.text || ''
   const split = copy.lastIndexOf('，') + 1
-  return { ...style, cover: style.custom_cover || covers[style.key] || style.image_url, lead: copy.slice(0, split), ending: copy.slice(split) }
+  return {
+    ...style,
+    cover: style.custom_cover || covers[style.key] || style.image_url,
+    // 保存海报时远程封面加载不了（canvas 远程图片要配 downloadFile 域名），退回包内的插图
+    fallbackCover: covers[style.key] || covers.warm,
+    lead: copy.slice(0, split),
+    ending: copy.slice(split)
+  }
 }
 
 function loadImage(canvas, path) {
@@ -20,6 +27,14 @@ function loadImage(canvas, path) {
     image.onload = () => resolve(image)
     image.onerror = () => reject(new Error('image ' + path))
     image.src = path
+  })
+}
+
+function loadCover(canvas, style) {
+  if (style.cover === style.fallbackCover) return loadImage(canvas, style.cover)
+  return loadImage(canvas, style.cover).catch((err) => {
+    console.warn('poster cover fallback', err)
+    return loadImage(canvas, style.fallbackCover)
   })
 }
 
@@ -147,7 +162,7 @@ Page({
             if (!canvas) return reject(new Error('canvas unavailable'))
             const width = 356
             const [cover, qr] = await Promise.all([
-              loadImage(canvas, activeStyle.cover),
+              loadCover(canvas, activeStyle),
               localQr(poster.qr_url).then((path) => loadImage(canvas, path))
             ])
             const ctx = canvas.getContext('2d')
