@@ -4,11 +4,15 @@
 - the vendor's themed events that a season does not have yet, added at the end of the season
   with zero heat/participants/likes; events already in a season are left as they are.
 
-Products, prices, home gifts, regular events, services, cash-product costs and the demo OPC
-channel are not touched (see upgrade_v2_data for those).
+With --services, also the vendor's 12 service items (academy / diet / retreat) that are not
+there yet, as ordinary items (no demo_key, so no "设计稿演示内容" note) using the service-*.jpg
+photos; existing items are left as they are.
 
-    python -m app.rollout_v2_basics            # apply
-    python -m app.rollout_v2_basics --dry-run  # report, then roll back
+Products, prices, home gifts, regular events, cash-product costs and the demo OPC channel are
+not touched (see upgrade_v2_data for those).
+
+    python -m app.rollout_v2_basics [--services]            # apply
+    python -m app.rollout_v2_basics [--services] --dry-run  # report, then roll back
 """
 
 from __future__ import annotations
@@ -20,10 +24,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.models import AppSetting, Event, Product, Season, SeasonEntry, User
+from app.models import AppSetting, Event, Product, Season, SeasonEntry, ServiceItem, User
 from app.routers.content import DEFAULTS as CONTENT_DEFAULTS
 from app.services.opc import ensure_user_invite_code
-from app.upgrade_v2_data import SEASON_THEMES
+from app.upgrade_v2_data import SEASON_THEMES, SERVICE_V3_ITEMS
 
 BANNERS = [("banner-bg-community.jpg", "媒体共建"), ("banner-bg-sponsor.jpg", "总冠名"), ("banner-bg-shop.jpg", "平价商城")]
 
@@ -90,10 +94,25 @@ def run(db: Session) -> dict:
     return summary
 
 
+def add_services(db: Session) -> list[tuple[int, str, str]]:
+    added = []
+    for key, kind, title, order, content in SERVICE_V3_ITEMS:
+        if db.scalar(select(ServiceItem.id).where(ServiceItem.kind == kind, ServiceItem.title == title)):
+            continue
+        item = ServiceItem(kind=kind, title=title, sort_order=order, active=True,
+                           content={**copy.deepcopy(content), "image": "service-" + key.split("-")[-1] + ".jpg"})
+        db.add(item)
+        db.flush()
+        added.append((item.id, kind, title))
+    return added
+
+
 def main() -> None:
     dry = "--dry-run" in sys.argv
     with SessionLocal() as db:
         summary = run(db)
+        if "--services" in sys.argv:
+            summary["services_added"] = add_services(db)
         db.rollback() if dry else db.commit()
     for row in summary.pop("events_added"):
         print("  + season %s event %s %s (%s)" % row)

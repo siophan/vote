@@ -314,3 +314,17 @@ def test_rollout_v2_basics_only_adds(db):
 
     again = run(db)
     assert again["events_added"] == [] and again["invite_codes"] == 0 and again["brand"] == "kept"
+
+
+def test_rollout_v2_services_are_plain_items(client, db):
+    from app.models import ServiceItem
+    from app.rollout_v2_basics import add_services
+
+    added = add_services(db)
+    db.commit()
+    assert len(added) == 12 and add_services(db) == []
+    rows = {r["title"]: r for r in client.get("/api/v1/services").json()}
+    yu = rows["于教授讲药膳食养"]
+    assert yu["demo"] is False and yu["image_url"].endswith("/service-yu.jpg")
+    assert rows["田园康养庄园"]["image_url"].endswith("/service-manor.jpg")
+    assert all(i.demo_key is None for i in db.query(ServiceItem))
