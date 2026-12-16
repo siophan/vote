@@ -66,7 +66,7 @@ TEST_DATABASE_URL=postgresql+psycopg://localhost/linghuali_test uv run pytest
 | `WECHAT_PAY_CERT_SERIAL` | | 商户证书序列号 |
 | `WECHAT_PAY_PRIVATE_KEY_PATH` | | 商户私钥文件路径 |
 | `WECHAT_PAY_PUBLIC_KEY_ID` / `WECHAT_PAY_PUBLIC_KEY_PATH` | | 微信支付公钥 ID 和文件路径（验回调签名） |
-| `WECHAT_PAY_NOTIFY_BASE` | | 回调地址前缀，公网 https，如 `https://vote.jh8.ai/api/v1/pay/wechat`；后端在其后拼 `/notify`（支付）和 `/refund-notify`（退款） |
+| `WECHAT_PAY_NOTIFY_BASE` | | 回调地址前缀，公网 https，如 `https://linghuali.hemogundam.com/api/v1/pay/wechat`；后端在其后拼 `/notify`（支付）和 `/refund-notify`（退款） |
 | `ORDER_PAY_TIMEOUT_MINUTES` | `15` | 现金订单待付款超时分钟数 |
 
 `WECHAT_PAY_MODE=live` 时，`WECHAT_APPID` 和上面所有 `WECHAT_PAY_*` 商户项都必须填，缺任何一项后端启动就报错 `WECHAT_PAY_MODE=live requires: …`；密钥文件读不到或格式不对，启动时同样直接失败（而不是等到每次支付才报 500）。`off` 模式下 `/products` 照常返回现金商品（`/shop/config` 的 `cash_pay_enabled` 为 `false`，小程序点购买会弹窗提示未开通），现金下单、报价、支付返回 400 `现金支付暂未开通`；商户项全部填齐时，已有订单的回调、超时关单、取消和退款照常走微信。这时密钥文件坏了不会阻止启动，只记一条 ERROR 日志，投票、登录等功能照常；回调返回 500 让微信重试，关单和退款在日志里报错。商户项不全时这些都关闭（回调 404、定时任务什么也不做）。

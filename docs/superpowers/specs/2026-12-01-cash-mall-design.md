@@ -30,7 +30,7 @@
 ## 约束
 
 - **资质（上线前置条件，不阻塞开发）**：小程序须为企业 / 个体工商户主体；申请微信支付商户号并与 appid 绑定；补充实物销售相关服务类目（食品类商品需《食品经营许可证》）；有实物交易的小程序须通过「发货信息管理」接口上报发货，否则影响资金结算。
-- 回调地址必须是公网 HTTPS：`https://vote.jh8.ai/api/v1/pay/wechat/notify`（以及退款回调）。
+- 回调地址必须是公网 HTTPS：`https://linghuali.hemogundam.com/api/v1/pay/wechat/notify`（以及退款回调）。
 - 金额一律以「分」为单位的整数存储与计算。
 - 测试跑在 SQLite（`FOR UPDATE` 无效），并发正确性靠 PostgreSQL 行锁 + 状态检查保证，测试覆盖状态机与幂等。
 - 迁移链：本功能迁移为 `0007_cash_mall`，`down_revision` 指向积分机制 V1 的 `0006_like_based_flowers`。
@@ -225,7 +225,7 @@ WECHAT_PAY_CERT_SERIAL=          # 商户 API 证书序列号
 WECHAT_PAY_PRIVATE_KEY_PATH=     # apiclient_key.pem，不进仓库，chmod 600，属主 vote
 WECHAT_PAY_PUBLIC_KEY_ID=        # 微信支付公钥 ID
 WECHAT_PAY_PUBLIC_KEY_PATH=
-WECHAT_PAY_NOTIFY_BASE=https://vote.jh8.ai/api/v1/pay/wechat
+WECHAT_PAY_NOTIFY_BASE=https://linghuali.hemogundam.com/api/v1/pay/wechat
 ORDER_PAY_TIMEOUT_MINUTES=15
 ```
 

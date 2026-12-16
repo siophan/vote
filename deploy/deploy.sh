@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Release from the development machine: rsync the server code and images, install, migrate,
 # seed (idempotent), install the systemd units (API + jobs timer), restart and check /api/v1/health.
-#   deploy/deploy.sh [user@host]      (default ubuntu@18.162.184.136)
+#   deploy/deploy.sh [user@host]      (default root@106.14.112.40)
 # server/static/assets is not in git (scripts/sync_assets.py builds it from ui/dist); it is
 # rsynced from this checkout, so run that script first on a fresh clone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . deploy/require-main.sh
 
-HOST=${1:-ubuntu@18.162.184.136}
+HOST=${1:-root@106.14.112.40}
 BASE=/www/wwwroot/vote
 APP=$BASE/app
 

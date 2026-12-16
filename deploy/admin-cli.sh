@@ -3,7 +3,7 @@
 #   deploy/admin-cli.sh create admin --name 管理员
 #   deploy/admin-cli.sh reset-password admin      (also re-enables and unlocks it)
 #   deploy/admin-cli.sh list
-# Host: $DEPLOY_HOST (default ubuntu@18.162.184.136).
+# Host: $DEPLOY_HOST (default root@106.14.112.40).
 set -euo pipefail
 BASE=/www/wwwroot/vote
 
@@ -14,7 +14,7 @@ if [ "${1:-}" = "--on-server" ]; then
   exec .venv/bin/python -m app.admin_cli "$@"
 fi
 
-HOST=${DEPLOY_HOST:-ubuntu@18.162.184.136}
+HOST=${DEPLOY_HOST:-root@106.14.112.40}
 args=()
 for a in "$@"; do args+=("$(printf '%q' "$a")"); done
 exec ssh -t "$HOST" sudo -u vote bash "$BASE/app/deploy/admin-cli.sh" --on-server "${args[@]}"
