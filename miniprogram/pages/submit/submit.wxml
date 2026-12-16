@@ -110,6 +110,7 @@
   <block wx:if="{{submitted}}">
     <view class="r-form-tip">已提交报名 · {{submitted.submit_mode === 'platform_find' ? '平台将为您检索作品并审核' : '作品待审核'}}</view>
     <button class="r-submit" open-type="share">自愿分享给亲友看看</button>
+    <view class="r-a11y" bindtap="another">再投一个作品 ›</view>
     <navigator class="r-a11y" url="/pages/works/works">查看我的作品 ›</navigator>
   </block>
   <block wx:else>

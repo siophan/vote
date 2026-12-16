@@ -37,11 +37,23 @@ function notice(title, content) {
 }
 
 // 与后端一致的视频号链接校验，提前给出友好提示
+// Same rules as the server (rules.normalize_video_url): https, a 视频号 host and a
+// real path (a bare domain is a homepage, not a video).
 function isChannelsUrl(value) {
-  const match = /^https:\/\/([^/?#:]+)(?::\d+)?([/?#].*)?$/i.exec(String(value || '').trim())
+  const match = /^https:\/\/([^/?#:]+)(?::\d+)?(\/[^?#]*)?([?#].*)?$/i.exec(String(value || '').trim())
   if (!match) return false
   const host = match[1].toLowerCase()
-  return host === 'weixin.qq.com' || /\.weixin\.qq\.com$/.test(host) || host === 'finder.video.qq.com'
+  const hostOk = host === 'weixin.qq.com' || /\.weixin\.qq\.com$/.test(host) || host === 'finder.video.qq.com'
+  return hostOk && (match[2] || '').replace(/\/+$/, '') !== ''
+}
+
+// The link inside pasted text: a share caption around it, or Chinese glued to its
+// end ("…/sph/abc快来看"), is dropped. A link is plain ASCII. Text without a link
+// comes back trimmed, so the caller can still say what is wrong with it.
+function channelsLink(text) {
+  const value = String(text || '').trim()
+  const found = value.match(/https?:\/\/[^\s<>"'，。；、）)]+/i)
+  return found ? found[0].match(/^[\x21-\x7e]*/)[0] : value
 }
 
 // tab 页 onShow 时同步自定义 tabBar 高亮
@@ -51,4 +63,4 @@ function syncTab(page, index) {
   }
 }
 
-module.exports = { toast, errorToast, confirm, notice, isChannelsUrl, syncTab }
+module.exports = { toast, errorToast, confirm, notice, isChannelsUrl, channelsLink, syncTab }
