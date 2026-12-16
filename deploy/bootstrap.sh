@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # First-time server setup. Run once, as root, on the server, naming its domain:
-#   ssh ubuntu@18.162.184.136 sudo bash -s -- vote.jh8.ai < deploy/bootstrap.sh
+#   ssh root@106.14.112.40 bash -s -- linghuali.hemogundam.com < deploy/bootstrap.sh
 # Creates the service user `vote`, its directories, uv + Python 3.12 for that user, the Postgres
 # role and database `linghuali`, and /www/wwwroot/vote/.env with fresh secrets. Safe to run again.
 set -euo pipefail
@@ -10,8 +10,10 @@ BASE=/www/wwwroot/vote
 USER_NAME=vote
 DB_NAME=linghuali
 UV="$BASE/.local/bin/uv"
-# The BT panel installs PostgreSQL under /www/server/pgsql, off the PATH.
-if [ -x /www/server/pgsql/bin/psql ]; then PSQL=/www/server/pgsql/bin/psql; else PSQL=psql; fi
+# The BT panel installs PostgreSQL under /www/server/pgsql and the PGDG packages under
+# /usr/pgsql-<major>, both off the PATH.
+PSQL=$(ls /www/server/pgsql/bin/psql /usr/pgsql-*/bin/psql 2>/dev/null | head -1 || true)
+PSQL=${PSQL:-psql}
 
 if ! id -u "$USER_NAME" >/dev/null 2>&1; then
   useradd --system --create-home --home-dir "$BASE" --shell /usr/sbin/nologin "$USER_NAME"
@@ -22,10 +24,14 @@ chown -R "$USER_NAME:$USER_NAME" "$BASE"
 chmod 750 "$BASE"
 cd "$BASE"
 
+# GitHub is unreachable from the Aliyun mainland host: copy the uv binary to $UV beforehand
+# (see docs/deploy/vote-server.md) and fetch Python from a mirror.
 if [ ! -x "$UV" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | sudo -u "$USER_NAME" env HOME="$BASE" sh
 fi
-sudo -u "$USER_NAME" env HOME="$BASE" "$UV" python install 3.12
+sudo -u "$USER_NAME" env HOME="$BASE" \
+  UV_PYTHON_INSTALL_MIRROR="${UV_PYTHON_INSTALL_MIRROR:-https://registry.npmmirror.com/-/binary/python-build-standalone}" \
+  "$UV" python install 3.12
 
 if [ ! -f "$BASE/.env" ]; then
   umask 077

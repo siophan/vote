@@ -1,6 +1,6 @@
 [Unit]
 Description=Linghuali API (uvicorn on 127.0.0.1:8030)
-After=network-online.target postgresql.service
+After=network-online.target postgresql.service pgsql.service
 Wants=network-online.target
 
 [Service]

@@ -1,6 +1,6 @@
 [Unit]
 Description=Linghuali jobs: settle last month's OPC promoter tiers (run by vote-opc-settle.timer)
-After=network-online.target postgresql.service
+After=network-online.target postgresql.service pgsql.service
 Wants=network-online.target
 
 [Service]

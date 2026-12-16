@@ -1,6 +1,6 @@
 [Unit]
 Description=Linghuali jobs: close expired unpaid cash orders, auto-confirm receipt of orders shipped 10+ days ago (run by vote-jobs.timer)
-After=network-online.target postgresql.service
+After=network-online.target postgresql.service pgsql.service
 Wants=network-online.target
 
 [Service]
