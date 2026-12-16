@@ -145,10 +145,13 @@ Page({
     wx.getClipboardData({
       success: (res) => {
         const text = String(res.data || '').trim()
-        const link = text.match(/https?:\/\/[^\s，。]+/)
-        const videoUrl = link ? link[0] : text
-        this.setData({ videoUrl, linkError: ui.isChannelsUrl(videoUrl) ? '' : '请粘贴视频号作品链接' })
-      }
+        if (!text) return this.setData({ linkError: '剪贴板是空的，请先在视频号里点「复制链接」' })
+        const videoUrl = ui.channelsLink(text)
+        this.setData({ videoUrl, linkError: ui.isChannelsUrl(videoUrl) ? '' : '剪贴板里不是视频号作品链接，请在视频号里点「复制链接」后再粘贴' })
+      },
+      // Fails when the privacy guide does not declare the clipboard (errno 112) or
+      // the user declined: say so instead of doing nothing.
+      fail: () => this.setData({ linkError: '无法读取剪贴板，请长按上面的输入框，选「粘贴」' })
     })
   },
 
@@ -158,8 +161,10 @@ Page({
     if (!selected || !entryGroup) return ui.toast('请选择赛事与组别')
     if (selected.registration_ends_at && Date.parse(selected.registration_ends_at) <= Date.now()) return ui.toast('报名已经截止')
     if (season && season.status !== '进行中') return ui.toast('当前赛期' + season.status)
+    // A pasted share caption is fine: only the link in it is sent.
+    const link = videoUrl ? ui.channelsLink(videoUrl) : ''
     if (submitMode === 'link') {
-      if (!ui.isChannelsUrl(videoUrl)) return this.setData({ linkError: '请粘贴有效的视频号作品链接' })
+      if (!ui.isChannelsUrl(link)) return this.setData({ linkError: '请粘贴有效的视频号作品链接' })
     } else {
       if (!finderNickname.trim()) return ui.toast('请填写您的视频号昵称')
     }
@@ -172,7 +177,7 @@ Page({
         entry_group: entryGroup,
         title: title.trim(),
         submit_mode: submitMode,
-        video_url: submitMode === 'link' ? videoUrl : (videoUrl || null),
+        video_url: link || null,
         finder_nickname: submitMode === 'platform_find' ? finderNickname.trim() : null
       }
       const submitted = await api.post('/submissions', payload)
@@ -184,6 +189,9 @@ Page({
       this.setData({ submitting: false })
     }
   },
+
+  // After a successful entry the form is replaced by the share button; this brings it back.
+  another() { this.setData({ submitted: null }) },
 
   onShareAppMessage() {
     const { submitted, selected } = this.data
