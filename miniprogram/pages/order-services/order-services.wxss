@@ -1,6 +1,6 @@
 .os-page {
   min-height: 100vh;
-  padding: 18rpx 30rpx calc(96px + env(safe-area-inset-bottom));
+  padding: 18rpx 30rpx calc(200rpx + env(safe-area-inset-bottom));
   background: #f7f3ec;
   color: #302920;
   font-size: 26rpx;

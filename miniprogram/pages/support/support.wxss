@@ -1,7 +1,7 @@
 @import "../mine/member.wxss";
 
 .community {
-  padding: 4px 15px calc(84px + env(safe-area-inset-bottom));
+  padding: 4px 15px calc(200rpx + env(safe-area-inset-bottom));
   color: #33291f;
 }
 .svc-hero { padding: 17px 15px; background: linear-gradient(115deg, #f6a459, #e96730); }

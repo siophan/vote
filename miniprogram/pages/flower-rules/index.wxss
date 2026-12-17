@@ -4,7 +4,7 @@ page {
   font-family: "Noto Sans CJK SC", "PingFang SC", sans-serif;
   line-height: normal;
 }
-.rules-page { padding: 8px 15px calc(76px + env(safe-area-inset-bottom)); }
+.rules-page { padding: 8px 15px calc(200rpx + env(safe-area-inset-bottom)); }
 .hero {
   background: linear-gradient(135deg, #F9A05C, #E8632C);
   border-radius: 18px;
