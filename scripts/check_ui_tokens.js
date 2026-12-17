@@ -85,6 +85,11 @@ function checkFile(src, file, report) {
 
 const args = process.argv.slice(2)
 const targets = args.length ? args.map(a => path.resolve(process.cwd(), a)) : [mpDir]
+const missing = targets.filter((t) => !fs.existsSync(t))
+if (missing.length) {
+  for (const t of missing) console.error(`check_ui_tokens: path not found: ${path.relative(process.cwd(), t) || t}`)
+  process.exit(2)
+}
 const files = []
 for (const t of targets) walk(t, files)
 
