@@ -2,11 +2,13 @@ const api = require('../../utils/request')
 const auth = require('../../utils/auth')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
+const largeText = require('../../utils/large-text')
 
 Page({
   data: { works: [], loading: true, error: '', needLogin: false },
 
   onShow() {
+    largeText.mixin.onShow.call(this)
     this.load()
   },
 
