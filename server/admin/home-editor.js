@@ -8,10 +8,10 @@ async function homeEditor({main, api, busy, toast}) {
     <nav class="he-tabs" aria-label="首页配置模块"></nav><form id="homepage-config" novalidate></form></div>
     <details class="he-preview"><summary>首页预览</summary><div class="he-device">
       <div class="he-appbar"><img alt=""><div><b></b><small></small></div><span aria-hidden="true">•••　◉</span></div>
-      <div class="he-endorsement"></div><div class="he-poster"><img class="he-art" alt="">
+      <div class="he-endorsement"></div><div class="he-poster"><img class="he-art" alt=""><div class="he-shade"></div>
         <div class="he-partners"><b>★ 媒体共建</b> <span></span></div><div class="he-sponsor"></div><div class="he-stamp">源头直供 · 平价</div>
         <div class="he-copy"><small></small><strong></strong><div></div><p></p></div><div class="he-actions"></div><div class="he-perks"></div></div>
-      <div class="he-dots"></div><div class="he-fresh"><h3>最新上传</h3><small>伙伴们的最新投稿</small><button type="button">换一批 ›</button></div>
+      <div class="he-dots"></div><div class="he-fresh"><h3>最新上传</h3><small>伙伴们的最新投稿</small></div>
       <div class="he-works"></div></div></details></div>`;
   const $ = sel => root.querySelector(sel);
   const el = (tag, text, cls) => {
@@ -32,7 +32,7 @@ async function homeEditor({main, api, busy, toast}) {
   posters.textContent = "邀请海报";
   posters.disabled = true;
   root.querySelector(".he-tools").prepend(posters);
-  const record = await api("/admin/content/brand");
+  const [record,calendar] = await Promise.all([api("/admin/content/brand"),api("/seasons").catch(()=>null)]);
   if (!root.isConnected) return;
   const data = record.content, slides = data.banners;
   let revision = record.revision, baseline = JSON.stringify(data), slide = slides[0], tab = "banners";
@@ -42,10 +42,17 @@ async function homeEditor({main, api, busy, toast}) {
     const back = () => homeEditor({main,api,busy,toast});
     busy(posters,null,()=>contentEditor({main,api,busy,toast,back},["posters"]));
   };
-  let saving = false, works = [], offset = 0, feedMessage = "正在读取作品…";
+  let saving = false, works = [], feedMessage = "正在读取作品…";
   const sections = {banners:"首页轮播", brand:"品牌资料", feed:"最新作品"};
   const destinations = {events:"赛事中心",mall:"商城",submit:"投稿参赛",home_events:"首页赛事",home_rewards:"首页好礼",services:"服务",support:"客服与社群"};
-  const titles = {name:"品牌名称",tagline:"品牌副标题",logo:"品牌标志",endorsement:"联合推荐说明",partners:"共建单位",sponsor:"冠名单位",sponsor_caption:"冠名说明",feed_limit:"作品池数量",batch_size:"每批展示数量",image:"轮播背景图",kicker:"眉题",line:"第一行标题",prefix:"第二行前缀",highlight:"高亮文字",description:"说明文字",primary:"主按钮文字",secondary:"次按钮文字",primary_target:"主按钮去向",secondary_target:"次按钮去向",title:"标题",detail:"说明"};
+  for(const event of [...(calendar?.regular_events || []), ...(calendar?.seasons || []).flatMap(s=>s.entries || [])]){
+    destinations["event_submit:"+event.id]="报名 · "+event.title;
+    destinations["event_detail:"+event.id]="详情 · "+event.title;
+  }
+  for(const s of slides) for(const target of [s.primary_target,s.secondary_target]){
+    if(!destinations[target]) destinations[target]="未在赛程中找到 · "+target;
+  }
+  const titles = {name:"品牌名称",tagline:"品牌副标题",logo:"品牌标志",endorsement:"联合推荐说明",partners:"共建单位",sponsor:"冠名单位",sponsor_caption:"冠名说明",feed_limit:"最多展示作品数",batch_size:"旧版每批展示数量",image:"轮播背景图",kicker:"眉题",line:"第一行标题",prefix:"第二行前缀",highlight:"高亮文字",description:"说明文字",primary:"主按钮文字",secondary:"次按钮文字",primary_target:"主按钮去向",secondary_target:"次按钮去向",title:"标题",detail:"说明"};
   const panes = {}, editors = new Map(), choices = new Map(), dots = new Map();
   function card(parent,title,fold=false) {
     const box = el(fold?"details":"section",null,"he-card");
@@ -64,7 +71,8 @@ async function homeEditor({main, api, busy, toast}) {
     if (kind!=="number" && kind!=="select") input.maxLength=key==="image"?500:key==="prefix"?80:4000;
     input.oninput=()=>{
       obj[key]=kind==="number" ? (input.value===""?null:Number(input.value)) : input.value;
-      offset=0; refresh();
+      if(key==="feed_limit" && obj[key]>=1) data.batch_size=Math.min(legacyBatchSize,obj[key]);
+      refresh();
     };
     wrap.append(input); grid.append(wrap);
     if (kind==="image") imagePicker(input,"content",api);
@@ -88,13 +96,39 @@ async function homeEditor({main, api, busy, toast}) {
     const pane=el("section"); pane.dataset.section=id; panes[id]=pane; form.append(pane);
   }
   const pick=el("div",null,"he-slides");
+  const maxSlides=10;
+  const add=button("＋ 新增轮播",()=>{
+    if(saving || slides.length>=maxSlides)return;
+    const item={
+      id:"custom-"+Date.now().toString(36), name:"轮播 "+(slides.length+1),
+      image:"", kicker:"", line:"", prefix:"", highlight:"", description:"",
+      primary:"立即报名",primary_target:"submit",secondary:"了解赛事",secondary_target:"events",
+      features:slide.features.map(f=>({...f}))
+    };
+    slides.push(item);
+    createSlide(item);
+    select("banners",item);
+    editors.get(item).querySelector('[name="name"]').select();
+  },"he-add");
+  pick.append(add);
   panes.banners.append(pick);
   const orderBar=el("div",null,"he-order");
   const orderText=el("span");
   const reorder=step=>{move(slides,slide,step); select("banners");};
   const prev=button("前移",()=>reorder(-1)), next=button("后移",()=>reorder(1));
-  orderBar.append(orderText,prev,next); panes.banners.append(orderBar);
-  for (const s of slides) {
+  const remove=button("移除轮播",()=>{
+    if(saving || !slide.id.startsWith("custom-"))return;
+    if(!confirm("移除「"+slide.name+"」？发布更改后才会从首页移除。"))return;
+    const pos=slides.indexOf(slide);
+    slides.splice(pos,1);
+    for(const map of [choices,dots,editors]){
+      map.get(slide).remove();
+      map.delete(slide);
+    }
+    select("banners",slides[Math.min(pos,slides.length-1)]);
+  },"btn small he-remove");
+  orderBar.append(orderText,prev,next,remove); panes.banners.append(orderBar);
+  function createSlide(s) {
     const choice=button("",()=>select("banners",s),"he-slide");
     choice.append(el("small"),el("strong"),el("span"));
     choices.set(s,choice);
@@ -102,12 +136,19 @@ async function homeEditor({main, api, busy, toast}) {
     dots.set(s,dot);
     const panel=el("section"); panel.dataset.slide=s.id; panes.banners.append(panel); editors.set(s,panel);
     const title=card(panel,"轮播内容");
+    if(s.id.startsWith("custom-")){
+      title.append(el("p","请填写文案并上传背景图，发布前请核对按钮跳转和底部三项卖点。","hint he-wide"));
+    }
     field(title,s,"name",{title:"轮播名称"}); field(title,s,"kicker");
     field(title,s,"line",{wide:true}); field(title,s,"prefix"); field(title,s,"highlight");
     field(title,s,"description",{kind:"long",wide:true});
-    field(title,s,"image",{kind:"image"});
+    field(title,s,"image",{kind:"image"}).required=s.id.startsWith("custom-");
     const links=card(panel,"按钮与跳转",true);
-    for(const key of ["primary","secondary"]) {field(links,s,key); field(links,s,key+"_target",{kind:"select"});}
+    for(const key of ["primary","secondary"]) {
+      field(links,s,key);
+      field(links,s,key+"_target",{kind:"select",title:(s.id==="custom-yangge"?"旧版兼容 · ":"")+titles[key+"_target"]});
+    }
+    if (s.id==="custom-yangge") links.prepend(el("p","新版小程序的主按钮打开专题报名，副按钮和海报打开专题中心。专题下线时自动隐藏此轮播。","he-wide hint"));
     const perks=card(panel,"底部卖点",true);
     const paintPerks=()=>{
       perks.replaceChildren();
@@ -124,14 +165,17 @@ async function homeEditor({main, api, busy, toast}) {
     };
     paintPerks();
   }
+  slides.forEach(createSlide);
   const identity=card(panes.brand,"品牌标识");
   field(identity,data,"logo",{kind:"image"});field(identity,data,"name");field(identity,data,"tagline");
   const partners=card(panes.brand,"媒体共建与冠名");
   field(partners,data,"endorsement",{wide:true});field(partners,data,"partners");field(partners,data,"sponsor");field(partners,data,"sponsor_caption",{wide:true});
   const limits=card(panes.feed,"最新上传");
-  field(limits,data,"feed_limit",{kind:"number",min:1,max:40});
-  const batch=field(limits,data,"batch_size",{kind:"number",min:1,max:10});
-  limits.append(el("p","首页从最近审核通过的作品中取数，点击“换一批”展示下一组。","hint he-wide"));
+  const limit=field(limits,data,"feed_limit",{kind:"number",min:1,max:40});
+  // 保留旧版小程序读取的批次大小，缩小作品池时仍满足接口约束。
+  const legacyBatchSize=data.batch_size || 2;
+  limit.addEventListener("input",drawWorks);
+  limits.append(el("p","已审核作品按投稿时间从新到旧展示，单行显示两件，超过两件时每 3 秒向左滚动一件。","hint he-wide"));
 
   function setImage(img,value) {
     const src=adminImageUrl(value); img.hidden=!src;
@@ -139,18 +183,24 @@ async function homeEditor({main, api, busy, toast}) {
     if(!src) img.removeAttribute("src");
   }
   function drawWorks() {
-    const count=Math.max(0,Math.min(10,data.batch_size||0));
     const pool=works.slice(0,Math.max(0,data.feed_limit||0));
-    const cards=$(".he-works");cards.replaceChildren();
-    const shuffle=$(".he-fresh button");
-    shuffle.hidden=pool.length<=count || !count;
-    shuffle.onclick=()=>{offset=offset+count>=pool.length?0:offset+count;drawWorks();};
+    const cards=$(".he-works");
+    cards.replaceChildren();
+    cards.scrollLeft=0;
     if(!pool.length) {cards.append(el("small",feedMessage));return;}
-    for(const work of pool.slice(offset,offset+count)){
+    for(const work of pool){
       const card=el("article"),image=el("img");image.alt="";setImage(image,work.cover_url||work.cover);
       card.append(image,el("b",work.title),el("small",work.nickname));cards.append(card);
     }
   }
+  const previewTimer=setInterval(()=>{
+    if(!root.isConnected) return clearInterval(previewTimer);
+    const cards=$(".he-works");
+    if(cards.childElementCount<=2 || !cards.clientWidth || cards.matches(":hover") || document.hidden) return;
+    const step=cards.children[1].offsetLeft-cards.children[0].offsetLeft;
+    const atEnd=cards.scrollLeft+cards.clientWidth>=cards.scrollWidth-1;
+    cards.scrollTo({left:atEnd?0:cards.scrollLeft+step,behavior:atEnd?"instant":"smooth"});
+  },3000);
   function refresh() {
     const changed=JSON.stringify(data)!==baseline;
     $(".he-version").textContent=revision?"版本 "+revision:"初始版本";
@@ -158,11 +208,14 @@ async function homeEditor({main, api, busy, toast}) {
     $(".he-status").classList.toggle("changed",changed);
     save.disabled=saving || !changed;
     const pos=slides.indexOf(slide);
+    add.hidden=slides.length>=maxSlides;
+    remove.hidden=!slide.id.startsWith("custom-");
+    pick.style.setProperty("--slide-columns",Math.min(5,slides.length+1));
     orderText.textContent="展示顺序　"+(pos+1)+" / "+slides.length;
     prev.disabled=pos===0;next.disabled=pos===slides.length-1;
     slides.forEach((s,i)=>{
       const choice=choices.get(s);
-      choice.children[0].textContent="轮播 "+(i+1);choice.children[1].textContent=s.name;choice.children[2].textContent=s.line;
+      choice.children[0].textContent="轮播 "+(i+1);choice.children[1].textContent=s.name || "未命名";choice.children[2].textContent=s.line || "待填写标题";
       choice.setAttribute("aria-pressed",String(s===slide));
       if(pick.children[i]!==choice)pick.insertBefore(choice,pick.children[i]||null);
       const dot=dots.get(s);dot.setAttribute("aria-label","预览"+s.name);dot.setAttribute("aria-pressed",String(s===slide));
@@ -172,7 +225,11 @@ async function homeEditor({main, api, busy, toast}) {
     $(".he-endorsement").textContent=data.endorsement;$(".he-partners span").textContent=data.partners;
     const sponsor=$(".he-sponsor");sponsor.hidden=slide.id!=="sponsor";sponsor.replaceChildren(el("b",data.sponsor),el("small",data.sponsor_caption));
     $(".he-stamp").hidden=slide.id!=="shop";$(".he-poster").dataset.template=slide.id;setImage($(".he-art"),slide.image);
+    $(".he-poster").classList.toggle("he-custom",slide.id.startsWith("custom-"));
     $(".he-copy small").textContent=slide.kicker;$(".he-copy strong").textContent=slide.line;
+    if(slide.id.startsWith("custom-") && slide.line.endsWith("，")){
+      $(".he-copy strong").replaceChildren(slide.line.slice(0,-1),el("em","，"));
+    }
     $(".he-copy div").replaceChildren(slide.prefix,el("em",slide.highlight));$(".he-copy p").textContent=slide.description;
     $(".he-actions").replaceChildren(...["primary","secondary"].map(key=>{
       const target=el("span",slide[key]);
@@ -183,8 +240,7 @@ async function homeEditor({main, api, busy, toast}) {
       const box=el("div");box.append(el("b",f.title),el("small",f.detail));
       editTarget(box,"编辑卖点："+f.title,()=>editPreviewField("banners","title",i));return box;
     }));
-    batch.setCustomValidity(data.batch_size>data.feed_limit?"每批展示数量不能超过作品池数量":"");
-    drawWorks();
+
   }
   function editPreviewField(section,key,featureIndex) {
     select(section);
@@ -209,7 +265,8 @@ async function homeEditor({main, api, busy, toast}) {
   editTarget($(".he-copy"),"编辑轮播文案",()=>editPreviewField("banners","line"));
   editTarget($(".he-fresh h3"),"编辑最新作品规则",()=>editPreviewField("feed","feed_limit"));
   select(tab);
-  api("/works/feed",{params:{limit:40}}).then(rows=>{works=rows;feedMessage="暂无已审核作品";}).catch(()=>{feedMessage="暂时无法读取作品";}).finally(()=>{if(root.isConnected)drawWorks();});
+  drawWorks();
+  api("/works/feed",{params:{order:"latest",prioritize_recommended:false,limit:40}}).then(rows=>{works=rows;feedMessage="暂无已审核作品";}).catch(()=>{feedMessage="暂时无法读取作品";}).finally(()=>{if(root.isConnected)drawWorks();});
   form.onsubmit=async e=>{
     e.preventDefault();if(saving || save.disabled)return;
     const invalid=Array.from(form.elements).find(input=>input.willValidate && !input.validity.valid);

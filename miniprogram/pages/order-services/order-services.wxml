@@ -79,10 +79,10 @@
       <view class="sg-item" data-url="/pages/ledger/ledger" bindtap="goAuth">
         <view class="sg-ic medal"><image src="./icons/medal.svg" class="glyph"/></view><view class="sg-t">小红花账本</view><view class="sg-s">收支可追溯</view>
       </view>
-      <view class="sg-item" data-url="/pages/opc/index?tab=manager" bindtap="goAuth">
+      <view class="sg-item" data-url="/pages/opc/index?tab=manager" bindtap="openOpc">
         <view class="sg-ic opc"><image src="./icons/opc.svg" class="glyph"/></view><view class="sg-t">OPC主理人</view><view class="sg-s">身份权益</view>
       </view>
-      <view class="sg-item" data-url="/pages/opc/index?tab=channel" bindtap="goAuth">
+      <view class="sg-item" data-url="/pages/opc/index?tab=channel" bindtap="openOpc">
         <view class="sg-ic case"><image src="./icons/case.svg" class="glyph"/></view><view class="sg-t">渠道服务商</view><view class="sg-s">合作后台</view>
       </view>
       <navigator class="sg-item" url="/pages/accessibility/index">

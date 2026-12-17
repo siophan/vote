@@ -1,0 +1,173 @@
+const api = require('../../utils/request')
+const { content } = require('../../utils/content')
+const format = require('../../utils/format')
+const ui = require('../../utils/ui')
+const auth = require('../../utils/auth')
+
+Page({
+  data: {
+    store: {},
+    rewardTabs: [],
+    rewardTab: '全部',
+    rewards: [],
+    balance: 0,
+    balanceText: '0',
+    loggedIn: false,
+    loading: true,
+    error: '',
+    redeemingId: null
+  },
+
+  onLoad(options) {
+    this.requestedReward = Number(options.id) || null
+    if (options.tab === 'charity') this.setData({ rewardTab: '公益专区' })
+  },
+
+  onShow() {
+    this.load()
+  },
+
+  onPullDownRefresh() {
+    this.load().finally(() => wx.stopPullDownRefresh())
+  },
+
+  load() {
+    return Promise.all([this.loadProducts(), this.loadBalance()])
+  },
+
+  async loadProducts() {
+    const request = this.request = (this.request || 0) + 1
+    try {
+      const [store, products, charity] = await Promise.all([
+        content('storefront'),
+        api.get('/products', { storefront: true }),
+        api.get('/products', { charity: true })
+      ])
+      if (request !== this.request) return
+      wx.setNavigationBarTitle({ title: store.title || '小红花商城' })
+      const categories = store.flower_categories || []
+      const rewardTabs = ['全部']
+      if (store.flower_enabled) rewardTabs.push(...categories)
+      if (store.charity_enabled) rewardTabs.push('公益专区')
+      const priority = p => p.id === this.requestedReward ? 0 : p.kind === 'charity' ? 3 : p.featured ? 1 : 2
+      const byId = new Map()
+      for (const p of products.concat(charity)) {
+        const isCharity = p.kind === 'charity'
+        if (p.cash_price || !(isCharity ? store.charity_enabled : store.flower_enabled)) continue
+        byId.set(p.id, {
+          ...p,
+          group: isCharity ? '公益专区' : p.store_category || p.category,
+          priceText: format.number(p.price),
+          news: (store.projects || []).find(project => isCharity && project.product_id === p.id) || {}
+        })
+      }
+      this.products = Array.from(byId.values()).sort((a, b) => priority(a) - priority(b))
+      this.setData({
+        store, rewardTabs,
+        rewardIndex: Math.max(0, rewardTabs.indexOf(this.data.rewardTab)),
+        rewardTab: rewardTabs.includes(this.data.rewardTab) ? this.data.rewardTab : '全部',
+        loading: false, error: ''
+      })
+      this.filterRewards()
+    } catch (err) {
+      if (request === this.request) this.setData({ loading: false, error: err.message || '好礼加载失败' })
+    }
+  },
+
+  setRewardTab(e) {
+    const rewardTab = e.currentTarget.dataset.tab
+    this.setData({ rewardTab, rewardIndex: this.data.rewardTabs.indexOf(rewardTab) })
+    this.filterRewards()
+  },
+
+  filterRewards() {
+    const tab = this.data.rewardTab
+    this.setData({ rewards: this.products.filter(p => tab === '全部' || p.group === tab) })
+  },
+
+  loadBalance() {
+    const loggedIn = auth.isLoggedIn()
+    this.setData({ loggedIn })
+    if (!loggedIn) {
+      this.setBalance(0)
+      return Promise.resolve()
+    }
+    return api
+      .get('/me')
+      .then((user) => {
+        getApp().globalData.user = user
+        this.setBalance(user.flower_balance)
+      })
+      .catch(() => {})
+  },
+
+  setBalance(value) {
+    this.setData({ balance: value, balanceText: format.number(value) })
+  },
+
+  showRules() {
+    wx.navigateTo({ url: '/pages/flower-rules/index' })
+  },
+
+  openBalance() {
+    if (!this.data.loggedIn) return this.login()
+    wx.navigateTo({ url: '/pages/ledger/ledger' })
+  },
+
+  login() {
+    auth.ensureLogin().catch(() => {})
+  },
+
+  redeem(e) {
+    const id = Number(e.currentTarget.dataset.id)
+    const product = (this.products || []).find((p) => p.id === id)
+    const blocked = product && product.stock <= 0
+    if (blocked || auth.isLoggedIn()) return this.redeemAt(product)
+    return auth
+      .ensureLogin()
+      .then(() => this.loadBalance())
+      .then(() => this.redeemAt(product))
+      .catch(() => {})
+  },
+
+  redeemAt(product) {
+    if (!product || this.data.redeemingId) return
+    if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
+    if (this.data.balance < product.price) return ui.toast('小红花余额不足，先去参加赛事吧')
+
+    this.setData({ redeemingId: product.id })
+    if (product.kind !== 'charity') {
+      return api
+        .request('/shop/redemptions/' + product.id, { method: 'PUT', auth: true })
+        .then(() => ui.toast('已加入兑换清单'))
+        .catch((err) => {
+          if (!err.cancelled) ui.errorToast(err)
+        })
+        .finally(() => this.setData({ redeemingId: null }))
+    }
+    return ui.confirm(`支持「${product.name}」`, `将使用 ${product.price} 朵小红花，支持后不可撤销。`, '确认支持')
+      .then(async (ok) => {
+        if (!ok) return
+        await api.post('/orders', { product_id: product.id, quantity: 1 })
+        this.load()
+        wx.showModal({
+          title: '感谢你的支持',
+          content: `「${product.name}」已记录到你的公益订单。`,
+          confirmText: '查看订单',
+          cancelText: '继续逛逛',
+          success: (r) => r.confirm && wx.navigateTo({ url: '/pages/orders/orders' })
+        })
+      })
+      .catch((err) => {
+        if (!err.cancelled) ui.errorToast(err)
+      })
+      .finally(() => this.setData({ redeemingId: null }))
+  },
+
+  goOrders() {
+    return auth
+      .ensureLogin()
+      .then(() => wx.navigateTo({ url: '/pages/orders/orders?type=flower' }))
+      .catch(() => {})
+  }
+})

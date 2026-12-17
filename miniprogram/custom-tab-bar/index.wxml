@@ -1,4 +1,4 @@
-<view class="mall-nav {{compact ? 'compact' : ''}}">
+<view class="mall-nav {{compact ? 'compact' : ''}} {{storefront || selected === 2 ? 'storefront' : ''}}">
   <view wx:for="{{tabs}}" wx:key="pagePath" class="mall-tab {{!compact && selected === index ? 'chosen' : ''}}" data-index="{{index}}" bindtap="onTap">
     <image src="/custom-tab-bar/icons/{{item.icon}}-{{!compact && selected === index ? 'on' : 'off'}}.svg"/><text>{{item.text}}</text>
   </view>

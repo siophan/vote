@@ -1,10 +1,67 @@
-.opc-page {
-  min-height: 100vh;
-  background: #F7F3EC;
-  color: #33291F;
-  padding: 12px 15px calc(24px + env(safe-area-inset-bottom));
+@import "./nav.wxss";
+
+.hero{margin:8px 16px 0;min-height:132px;border-radius:18px;background:linear-gradient(120deg,#C8321F 0%,#E8652C 100%);padding:26px 22px;color:#fff;position:relative;overflow:hidden;box-shadow:0 6px 18px rgba(200,50,31,.20)}
+.hero::before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;right:-95px;top:-115px;background:radial-gradient(circle,rgba(255,255,255,.20),rgba(255,255,255,0) 70%)}
+.hero::after{content:"";position:absolute;width:150px;height:150px;border-radius:50%;left:-72px;bottom:-92px;background:rgba(255,255,255,.05)}
+.hero .medal{position:absolute;right:20px;top:24px;z-index:1}
+.hero .h1{font-size:26px;font-weight:900;letter-spacing:.3px;line-height:1.35;position:relative;z-index:2;max-width:248px}
+.hero .sub{margin-top:12px;font-size:14px;font-weight:600;color:#FFE7DA;letter-spacing:.5px;position:relative;z-index:2}
+/* 选项卡 */
+.tabs{display:flex;gap:12px;margin:16px 16px 0}
+.tab{flex:1;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;background:#fff;border:1px solid #EDE4D8;color:#8A7C6E}
+.tab.on{background:#FFF0E8;border:2px solid #EF6A28;color:#D9431C}
+/* 通用白卡 */
+.card{margin:14px 16px 0;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:22px 20px 24px;box-shadow:0 3px 12px rgba(90,60,30,.04)}
+.card .h2{font-size:19px;font-weight:900;line-height:1.4;color:#2B2622}
+.card .desc{margin-top:14px;font-size:15px;line-height:1.85;color:#6E6257}
+.card .row{display:flex;gap:12px;margin-top:22px}
+.card .inp{flex:1;height:56px;background:#F7F3EC;border:1px solid #F0E9DF;border-radius:12px;display:flex;align-items:center;padding:0 16px;font-size:15px;color:#A99C8E;overflow:hidden;white-space:nowrap}
+.card .bind{width:150px;height:56px;background:#EF6A28;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:800;box-shadow:0 4px 12px rgba(239,106,40,.28)}
+/* 区块小标题 */
+.sec-title{display:flex;align-items:center;gap:9px;margin:26px 18px 12px}
+.sec-title .bar{width:4px;height:20px;border-radius:2px;background:#EF6A28}
+.sec-title .h3{font-size:20px;font-weight:900;color:#2B2622}
+/* 权益四宫格 */
+.benefits{margin:0 16px;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:18px 12px;box-shadow:0 3px 12px rgba(90,60,30,.04);display:grid;grid-template-columns:1fr 1fr;gap:14px 8px}
+.benefit{display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 4px}
+.benefit .ic{width:52px;height:52px;border-radius:15px;background:linear-gradient(135deg,#FFF0E6,#FFE2D0);display:flex;align-items:center;justify-content:center;margin-bottom:9px}
+.benefit .h4{font-size:15px;font-weight:900;color:#33291F}
+.benefit .p{margin-top:4px;font-size:12px;line-height:1.5;color:#8B7B6A}
+/* 入驻三步 */
+.steps{margin:0 16px;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:20px 18px;box-shadow:0 3px 12px rgba(90,60,30,.04)}
+.step{display:flex;align-items:flex-start;gap:14px;position:relative;padding-bottom:20px}
+.step:last-child{padding-bottom:0}
+.step:not(:last-child)::before{content:"";position:absolute;left:16px;top:38px;bottom:2px;width:2px;background:#F0E2D5}
+.step .no{flex:none;width:34px;height:34px;border-radius:50%;background:#EF6A28;color:#fff;font-size:16px;font-weight:900;display:flex;align-items:center;justify-content:center;position:relative;z-index:1}
+.step .tx .h4{font-size:16px;font-weight:900;color:#33291F;margin-top:2px}
+.step .tx .p{font-size:13px;color:#8B7B6A;line-height:1.5;margin-top:4px}
+/* 社区风采图 */
+.community{margin:0 16px;border-radius:16px;overflow:hidden;position:relative;box-shadow:0 4px 14px rgba(90,60,30,.10)}
+.community .img{display:block;width:100%;height:190px;object-fit:cover;object-position:center 42%}
+.community .cap{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 14px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62))}
+.community .cap .h4{color:#fff;font-size:17px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+.community .cap .p{color:#FFEBE0;font-size:12px;margin-top:4px;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.foot-note{text-align:center;color:#A8998A;font-size:12px;margin:20px 16px 4px;line-height:1.6}
+
+.hero .medal { width:78px; height:78px }
+.benefit .ic image { width:28px; height:28px }
+.card .inp { min-width:0; padding-right:0 }
+.code-input { width:100%; font-size:15px; color:#33291F }
+.opc-page button.bind { width:150px; flex:none; padding:0; margin:0; line-height:normal }
+@media (min-width:375px) and (max-width:392px) {
+  .hero .medal { width:68px; height:68px; right:12px }
 }
+@media (max-width: 374px) {
+  .opc-page button.bind { width:32% }
+  .card .inp { padding:0 10px }
+  .hero .medal { width:60px; height:60px; right:12px }
+  .hero .h1 { max-width:calc(100% - 54px); font-size:23px }
+  .hero .sub { font-size:13px }
+}
+
+.active-dashboard { padding:0 16px }
 .opc-hero {
+  margin-top:14px;
   background: linear-gradient(135deg, #B3271E, #E8632C);
   border-radius: 16px; padding: 16px; color: #fff;
 }
@@ -12,15 +69,7 @@
   display: inline-block; background: rgba(255, 255, 255, 0.2); border-radius: 99px;
   font-size: 11px; font-weight: 800; padding: 3px 10px;
 }
-.opc-ht { font-size: 20px; font-weight: 900; margin-top: 8px; }
 .opc-hs { font-size: 12.5px; opacity: 0.94; line-height: 1.55; margin-top: 5px; }
-
-.opc-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
-.ot {
-  background: #fff; border: 1.5px solid #ECE3D6; border-radius: 12px;
-  padding: 10px; text-align: center; font-size: 14px; font-weight: 800; color: #7A6B5B;
-}
-.ot.on { background: #FFF0E8; border-color: #E8632C; color: #C44E1E; }
 
 .opc-card {
   background: #fff; border: 1px solid #ECE3D6; border-radius: 15px;
@@ -46,17 +95,6 @@
 .os-v { font-size: 16px; font-weight: 900; color: #C44E1E; }
 .os-l { font-size: 10.5px; color: #7A6B5B; margin-top: 3px; }
 
-.oc-empty-d { font-size: 12.5px; color: #6B5C4C; line-height: 1.6; margin-top: 6px; }
-.bind-row { display: flex; gap: 8px; margin-top: 12px; }
-.bind-inp {
-  flex: 1; background: #F7F3EC; border: 1px solid #ECE3D6; border-radius: 10px;
-  padding: 0 12px; height: 40px; font-size: 13px;
-}
-.bind-btn {
-  width: 78px; height: 40px; line-height: 40px; padding: 0; margin: 0;
-  background: #E8632C; color: #fff; font-size: 13.5px; font-weight: 800; border-radius: 10px;
-}
-
 .oc-h { font-size: 15px; font-weight: 900; margin-bottom: 10px; }
 .tier-hd, .tier-row {
   display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr;
@@ -77,3 +115,6 @@
 .lr-t { font-size: 13px; font-weight: 800; }
 .lr-s { font-size: 11px; color: #7A6B5B; margin-top: 2px; }
 .lr-v { text-align: right; font-size: 12px; }
+
+.application-link { margin-top:12px; color:#C8321F; font-size:15px; font-weight:700 }
+.apply-entry { color:#C8321F; font-weight:700 }

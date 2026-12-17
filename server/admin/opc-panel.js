@@ -22,6 +22,7 @@ function opcPanel({main,api,esc,busy,toast}) {
       <header class="page-head">
         <div><h1>OPC 主理人与分润</h1><p class="hint">累计已结算金额 · 单位为人民币元</p></div>
         <div class="actions">
+          <a class="btn" href="#opc-applications">入驻申请审核 <span id="opc-pending"></span></a>
           <a id="opc-policy" class="btn" href="#opc-policy">${icon("M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z")} 分润比例与档位</a>
           <button id="opc-settle-btn" class="btn">核定上月档位</button>
           <button id="opc-new-btn" class="btn primary" disabled>＋ 新增推广角色</button>
@@ -84,7 +85,12 @@ function opcPanel({main,api,esc,busy,toast}) {
           <td>${r.status==="pending_hold"?`<button class="btn small" data-release="${r.id}">释放结算</button>`:"—"}</td></tr>`)):
         empty(status.value?"暂无"+states[status.value]+"流水":"暂无分润流水",status.value?"可切换状态查看其他流水":"符合分润条件的现金订单支付后，流水会显示在这里。");
     }
-    async function loadData(){await Promise.all([loadPeople(),loadLedger()]);}
+    async function loadData(){
+      const queue=api("/admin/opc/applications",{params:{status:"pending",limit:1}}).then(res=>{
+        $("#opc-pending").textContent=res.counts.pending || "";
+      });
+      await Promise.all([loadPeople(),loadLedger(),queue]);
+    }
     search.oninput=role.onchange=drawPeople;
     status.onchange=()=>busy(null,null,loadLedger);
     $("#opc-promoters").onclick=e=>{

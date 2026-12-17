@@ -1,6 +1,6 @@
 {
   "navigationBarTitleText": "龄花优选",
-  "navigationBarBackgroundColor": "#f7f3ec",
-  "backgroundColor": "#f7f3ec",
+  "navigationBarBackgroundColor": "#FCF6EC",
+  "backgroundColor": "#FCF6EC",
   "enablePullDownRefresh": true
 }

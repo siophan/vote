@@ -7,6 +7,7 @@
     "pages/flowers/flowers",
     "pages/flower-rules/index",
     "pages/mall/mall",
+    "pages/flower-mall/flower-mall",
     "pages/event-detail/event-detail",
     "pages/work/work",
     "pages/mine/mine",
@@ -23,7 +24,15 @@
     "pages/order-services/order-services",
     "pages/support/support",
     "pages/invite-poster/index",
-    "pages/opc/index"
+    "pages/opc/index",
+    "pages/opc/apply",
+    "pages/opc/progress"
+  ],
+  "subpackages": [
+    {
+      "root": "pages/yangge",
+      "pages": ["index", "list", "detail", "signup", "seasons", "rank"]
+    }
   ],
   "window": {
     "navigationBarBackgroundColor": "#F7F3EC",

@@ -16,6 +16,7 @@ from app.schemas import (
     LedgerEntryOut,
     OrderOut,
     ProductOut,
+    StoreProductOut,
     SubmissionOut,
     UserOut,
 )
@@ -129,6 +130,11 @@ def ledger_out(entry: FlowerLedger) -> LedgerEntryOut:
         note=entry.note,
         created_at=aware(entry.created_at),
     )
+
+
+def store_product_out(p: Product, store_category: str) -> StoreProductOut:
+    return StoreProductOut(**product_out(p).model_dump(), store_category=store_category,
+                           display_tag=p.display_tag, is_new=p.is_new, direct_supply=p.direct_supply)
 
 
 def product_out(p: Product) -> ProductOut:

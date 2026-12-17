@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "小红花商城",
+  "navigationBarBackgroundColor": "#FCF6EC",
+  "backgroundColor": "#FCF6EC",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "custom-tab-bar": "/custom-tab-bar/index"
+  }
+}

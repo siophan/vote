@@ -62,3 +62,12 @@
   .opc-metric:first-child div {flex-shrink:0}
   .opc-metric:first-child strong {text-align:right}
 }
+.intake-tabs,.intake-pages {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.intake-pages {padding:14px 20px;border-top:1px solid #e7ede9;justify-content:flex-end}
+.intake-pages small {margin-right:auto}
+.opc-overview :is(.intake-tabs,.intake-pages) .btn {font-size:13px;min-height:32px}
+.intake-review dl {margin:0;display:grid;grid-template-columns:68px minmax(0,1fr);gap:10px 16px;background:#f4f8f6;padding:16px;border-radius:12px;font-size:14px}
+.intake-review dt {color:var(--muted)}
+.intake-review dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.intake-grant {display:grid;gap:12px}
+.intake-review textarea {min-height:88px}

@@ -166,12 +166,11 @@ Page({
   },
 
   goMall() {
-    wx.switchTab({ url: '/pages/mall/mall' })
+    wx.navigateTo({ url: '/pages/flower-mall/flower-mall' })
   },
 
   goCharity() {
-    getApp().globalData.mallCategory = '公益专区'
-    wx.switchTab({ url: '/pages/mall/mall' })
+    wx.navigateTo({ url: '/pages/flower-mall/flower-mall?tab=charity' })
   },
 
   goEvents() {

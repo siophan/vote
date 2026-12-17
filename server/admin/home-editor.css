@@ -14,7 +14,15 @@
 .he-tabs { margin-bottom:16px; gap:4px; border-bottom:1px solid #ccd9d0; }
 .he-tab { font:inherit; background:transparent; border:0; border-bottom:3px solid transparent; margin-bottom:-1px; padding:9px 14px; cursor:pointer; color:#68796f; }
 .he-tab[aria-pressed=true] { color:#1b503d; border-color:#24604c; font-weight:700; }
-.he-slides { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.he-slides { display:grid; grid-template-columns:repeat(var(--slide-columns,4),minmax(0,1fr)); gap:8px; }
+.he-add { background:#f2f8f4; color:var(--he-green); border:1px dashed #78a18e; border-radius:10px; cursor:pointer; font:inherit; font-weight:600; min-height:74px; }
+.he-add:hover,.he-add:focus-visible { background:#e3f1e9; border-color:var(--he-green); }
+.he-order { flex-wrap:wrap; }
+.he-order .he-remove { color:#ad3c2c; border-color:#e9cbc7; }
+.he-grid>p.hint { margin:0; }
+@media(max-width:1140px) {
+  .he-slides { grid-template-columns:repeat(auto-fit,minmax(min(135px,46%),1fr)); }
+}
 .he-slide { cursor:pointer; text-align:left; display:grid; align-content:start; gap:2px; min-width:0; min-height:86px; border:1px solid var(--he-line); border-radius:10px; padding:12px; font:inherit; background:#fff; color:var(--ink); }
 .he-slide small { font-size:11px; font-variant-numeric:tabular-nums; color:#64756c; }
 .he-slide strong,.he-slide span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -77,15 +85,41 @@
 .he-dot[aria-pressed=true]::after { width:16px; background:#df7138; }
 .he-fresh { gap:5px; }
 .he-fresh h3 { margin:0; font-size:4.3cqw; }
-.he-fresh small,.he-fresh button { font-size:2.8cqw; }
-.he-fresh button { margin-left:auto; background:none; color:#96501f; cursor:pointer; border:0; padding:0; }
-.he-works { display:flex; gap:6px; overflow-x:auto; scrollbar-width:thin; margin-top:5px; }
-.he-works article { flex:0 0 37%; min-width:0; overflow:hidden; border-radius:6px; background:white; border:1px solid #e7dfd1; }
-.he-works img { width:100%; height:17cqw; object-fit:cover; display:block; }
+.he-fresh small { font-size:2.8cqw; }
+.he-works { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin-top:5px; }
+.he-works article { flex:0 0 calc(50% - 3px); min-width:0; overflow:hidden; border-radius:6px; background:white; border:1px solid #e7dfd1; }
+.he-works img { width:100%; height:29cqw; object-fit:cover; display:block; }
 .he-works b,.he-works small { padding:2px 4px; font-size:2.9cqw; }
 .he-history { display:grid; grid-template-columns:minmax(80px,auto) 1fr; gap:6px 10px; font-size:13px; }
 .he-history dt { color:var(--muted); }
 .he-history dd { margin:0; overflow-wrap:anywhere; }
+/* 新增赛事轮播按 720 × 896 海报等比排版 */
+.he-custom { --u:calc(100cqw / 720); aspect-ratio:720/896; font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; background:#1a1715; }
+.he-custom .he-shade {
+  position:absolute; inset:0;
+  background:
+    linear-gradient(180deg,transparent,rgba(10,8,6,.35) 45%,rgba(10,8,6,.72)) bottom / 100% 24.55% no-repeat,
+    linear-gradient(90deg,rgba(8,6,5,.62),rgba(8,6,5,.3) 60%,transparent) top left / 78% 66.96% no-repeat,
+    linear-gradient(180deg,rgba(10,8,6,.72),rgba(10,8,6,.5) 40%,rgba(10,8,6,.12) 78%,transparent) top / 100% 62.5% no-repeat;
+}
+.he-custom .he-partners { top:3.795%; left:5%; color:white; }
+.he-custom .he-partners { display:flex; align-items:center; gap:calc(var(--u) * 14); font-size:calc(var(--u) * 24); font-weight:900; letter-spacing:calc(var(--u) * 1); text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 8) #0009; }
+.he-custom .he-partners b { font-size:calc(var(--u) * 22); font-weight:900; padding:0 calc(var(--u) * 20); line-height:calc(var(--u) * 51); border:0; border-radius:calc(var(--u) * 12); color:white; background:linear-gradient(90deg,#c8102e,#e0321e); box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 18) #0004; text-shadow:none; }
+.he-custom .he-copy { top:11.94%; left:5%; right:5%; }
+.he-custom .he-copy small { display:flex; align-items:center; gap:calc(var(--u) * 12); font-size:calc(var(--u) * 23); line-height:calc(var(--u) * 30); font-weight:800; letter-spacing:calc(var(--u) * 1); color:#f5d27a; margin-bottom:calc(var(--u) * 26); text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 8) #0009; }
+.he-custom .he-copy small::before { content:""; width:calc(var(--u) * 9); height:calc(var(--u) * 24); border-radius:calc(var(--u) * 5); background:#f5d27a; }
+.he-custom .he-copy strong, .he-custom .he-copy>div { margin:0; font-size:calc(var(--u) * 74); line-height:1.12; font-weight:900; letter-spacing:calc(var(--u) * 1); text-shadow:0 calc(var(--u) * 3) calc(var(--u) * 12) rgba(0,0,0,.55); }
+.he-custom .he-copy em { color:#f5c84b; }
+.he-custom .he-copy p { margin:calc(var(--u) * 22) 0 0; font-size:calc(var(--u) * 28); line-height:1.5; font-weight:600; color:white; text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 8) #0009; }
+.he-custom .he-actions { top:51.45%; left:5%; gap:calc(var(--u) * 16); }
+.he-custom .he-actions span { display:inline-flex; align-items:center; justify-content:center; height:calc(var(--u) * 74); border-radius:calc(var(--u) * 99); font-weight:900; letter-spacing:calc(var(--u) * 1); }
+.he-custom .he-actions span:first-child { font-size:calc(var(--u) * 38); padding:0 calc(var(--u) * 44); background:linear-gradient(90deg,#f0742e,#e0431e); box-shadow:0 calc(var(--u) * 8) calc(var(--u) * 22) rgba(224,67,30,.4); border:0; }
+.he-custom .he-actions span:last-child { font-size:calc(var(--u) * 31); padding:0 calc(var(--u) * 38); border:calc(var(--u) * 3) solid rgba(255,255,255,.92); background:rgba(20,14,10,.28); }
+.he-custom .he-perks { left:4.722%; right:4.722%; bottom:3.348%; gap:calc(var(--u) * 14); }
+.he-custom .he-perks div { background:#f7f2ea; padding:calc(var(--u) * 18) calc(var(--u) * 14) calc(var(--u) * 20); border-radius:calc(var(--u) * 16); box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 18) #0004; }
+.he-custom .he-perks b { display:block; font-size:calc(var(--u) * 30); font-weight:900; line-height:calc(var(--u) * 40); color:#2a2118; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.he-custom .he-perks small { font-size:calc(var(--u) * 20); font-weight:700; margin-top:calc(var(--u) * 9); line-height:calc(var(--u) * 26); color:#8b7b6a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
 @media(max-width:839px) {
   .he-layout { grid-template-columns:1fr; gap:12px; }
   .he-preview { position:static; grid-row:1; }

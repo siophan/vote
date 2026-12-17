@@ -1,95 +1,47 @@
-<view class="mall-page">
-  <!-- 小红花商城 V15 · 浅黄绿艺术字金卡头部 -->
-  <view class="hero v15-gold">
-    <view class="v15-top">
-      <text class="v15-kicker">{{store.title || '小红花商城'}}</text>
-      <view class="rule-link" bindtap="showRules">规则 ›</view>
-    </view>
-    <view class="art-title">
-      <text class="at-c c1">小</text><text class="at-c c2">红</text><text class="at-c c3">花</text><text class="at-c c4">换</text><text class="at-c c5">好</text><text class="at-c c6">礼</text>
-      <text class="at-star">✦</text>
-    </view>
-    <view class="v15-bal" bindtap="openBalance">
-      <text class="v15-num">{{loggedIn ? balanceText : '登录查看'}}</text>
-      <text class="v15-unit">{{loggedIn ? '朵可用小红花' : '可用小红花 ›'}}</text>
-    </view>
-    <view class="v15-tip">{{store.tip}}</view>
-  </view>
-
-  <view wx:if="{{error}}" class="state" bindtap="load">{{error}} · 点击重试</view>
-  <view wx:elif="{{loading}}" class="state">正在加载商品…</view>
-  <view wx:elif="{{!store.flower_enabled && !store.charity_enabled && !store.cash_enabled}}" class="state">商城暂未开放</view>
-  <block wx:if="{{store.flower_enabled || store.charity_enabled}}">
-  <view class="jtabs">
-    <view wx:for="{{rewardTabs}}" wx:key="*this" class="jt {{rewardTab === item ? 'on' : ''}}" data-tab="{{item}}" bindtap="setRewardTab">{{item}}</view>
-  </view>
-
-  <view class="section-line">
-    <view class="section-left">
-      <view class="section-label">{{rewardTab === '公益专区' || !store.flower_enabled ? '公益专区' : store.flower_title}}</view>
-      <text class="caption">{{rewardTab === '公益专区' || !store.flower_enabled ? store.charity_tip : '小红花换真东西'}}</text>
-    </view>
-    <view class="more" bindtap="goOrders">兑换记录 ›</view>
-  </view>
-
-  <view wx:if="{{!error && !loading && !rewards.length}}" class="state">本分类暂无可兑换好礼</view>
-
-  <view class="product-grid">
-    <view class="product {{item.kind === 'charity' ? 'gy' : ''}}" wx:for="{{rewards}}" wx:key="id">
-      <image class="reward-picture" src="{{item.image_url}}" mode="aspectFill" />
-      <view class="details">
-        <view class="reward-name">{{item.name}}</view>
-        <view wx:if="{{item.kind === 'charity'}}" class="gy-desc">{{item.subtitle}}</view>
-        <view class="gy-desc" wx:if="{{item.news.progress}}">进度 · {{item.news.progress}}</view>
-        <view class="gy-desc" wx:if="{{item.news.result}}">结果 · {{item.news.result}}</view>
-        <view class="need {{item.kind === 'charity' ? 'gy-need' : ''}}">{{item.priceText}} <text>小红花</text></view>
-        <button
-          class="exchange {{item.kind === 'charity' ? 'gy-btn' : ''}}"
-          disabled="{{item.stock <= 0 || (loggedIn && balance < item.price)}}"
-          loading="{{redeemingId === item.id}}"
-          data-id="{{item.id}}"
-          bindtap="redeem"
-        >{{item.stock <= 0 ? '已兑完' : (loggedIn && balance < item.price ? '小红花不足' : (item.kind === 'charity' ? '支持' : '立即兑换'))}}</button>
+<view class="store-page cash-page">
+  <view wx:if="{{error}}" class="store-state" bindtap="load">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading}}" class="store-state">正在加载商品…</view>
+  <view wx:elif="{{!store.cash_enabled}}" class="store-state">龄花优选暂未开放</view>
+  <block wx:else>
+    <view class="store-heading">
+      <view class="store-titles">
+        <view class="store-title">{{store.cash_title || '龄花优选'}}</view>
+        <text class="store-caption">{{store.cash_caption || '源头直供 · 平价好物'}}</text>
       </view>
+      <view class="store-more" role="button" bindtap="showAll">全部好物 ›</view>
     </view>
-  </view>
-
-  </block>
-  <block wx:if="{{store.cash_enabled}}">
-  <view class="section-line offers-heading">
-    <view class="section-left">
-      <view class="section-label">{{store.cash_title}}</view>
-      <text class="caption">源头直供 · 小红花抵现 20%</text>
+    <view class="cash-hero">
+      <image wx:if="{{store.cash_image}}" class="store-cover" mode="aspectFill" src="{{store.cash_image}}"/>
+      <block wx:else>
+        <image class="bag" src="./icons/bag.svg"/>
+        <image class="box" src="./icons/box.svg"/>
+      </block>
+      <view class="source-badge">{{store.cash_badge || '源头直供'}}</view>
+      <view class="cash-headline">{{store.cash_headline}}</view>
+      <view class="cash-description">{{store.cash_description}}</view>
     </view>
-    <view class="more" bindtap="showAll">全部好物 ›</view>
-  </view>
-  <view class="hero orange">
-    <view class="kicker"><text wx:if="{{flowerRate}}">{{flowerRate}} 朵 = 1 元 · </text>最高抵订单金额 20%</view>
-    <view class="headline">{{store.cash_headline}}</view>
-    <view class="lede">{{store.cash_description}}</view>
-  </view>
-  <scroll-view class="category-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-    <view class="pills">
-      <view wx:for="{{categories}}" wx:key="*this" class="pill {{category === item ? 'on' : ''}}" data-name="{{item}}" bindtap="setCategory">{{item}}</view>
+    <view class="categories">
+      <view wx:for="{{categories}}" wx:key="*this" class="store-pill {{category === item ? 'active' : ''}}"
+        role="button" data-name="{{item}}" bindtap="setCategory">{{item}}</view>
     </view>
-  </scroll-view>
-  <view class="product-grid">
-    <view class="product" wx:for="{{offers}}" wx:key="id" data-id="{{item.id}}" bindtap="redeem">
-      <view class="offer-visual">
-        <image src="{{item.image_url}}" mode="aspectFill" />
-        <text class="source">源头直供</text>
-      </view>
-      <view class="details">
-        <view class="offer-name">{{item.name}}</view>
-        <text class="category-tag">{{item.category}}</text>
-        <view class="prices">
-          <text class="now">¥{{item.cashText}}</text>
-          <text wx:if="{{item.oldText}}" class="old">¥{{item.oldText}}</text>
+    <view wx:if="{{!offers.length}}" class="store-state">本分类暂无在售商品</view>
+    <view class="store-grid">
+      <view class="store-card" wx:for="{{offers}}" wx:key="id" data-id="{{item.id}}" bindtap="buy">
+        <view class="offer-visual">
+          <image class="store-photo" src="{{item.image_url}}" mode="aspectFill"/>
+          <text wx:if="{{item.direct_supply !== false}}" class="source">{{store.cash_badge || '源头直供'}}</text>
         </view>
-        <view wx:if="{{item.stock <= 0 || item.max_deduct_cash > 0}}" class="mix">{{item.stock <= 0 ? '已售罄' : item.discountText}}</view>
+        <view class="offer-body">
+          <view class="store-name">{{item.name}}</view>
+          <view class="category-tag">{{item.display_tag || item.store_category || item.category || '精选好物'}}</view>
+          <view class="prices">
+            <text class="now">¥{{item.cashText}}</text>
+            <text class="old" wx:if="{{item.oldText}}">¥{{item.oldText}}</text>
+            <text class="discount" wx:if="{{item.max_deduct_cash > 0}}">{{item.discountText}}</text>
+          </view>
+          <button class="store-action buy" disabled="{{item.stock <= 0}}" data-id="{{item.id}}" catchtap="buy">{{item.stock > 0 ? '购买' : '已售罄'}}</button>
+        </view>
       </view>
     </view>
-  </view>
-  <view wx:if="{{!loading && !error && !offers.length}}" class="state">本分类暂无在售商品</view>
   </block>
 </view>

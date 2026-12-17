@@ -137,8 +137,7 @@ Page({
 
   openReward() {
     if(!this.data.event.reward_product_id) return
-    getApp().globalData.mallRewardId=this.data.event.reward_product_id
-    wx.switchTab({url:'/pages/mall/mall'})
+    wx.navigateTo({ url: '/pages/flower-mall/flower-mall?id=' + this.data.event.reward_product_id })
   },
   goSubmit() {
     wx.navigateTo({ url: `/pages/submit/submit?event_id=${this.data.id}` })

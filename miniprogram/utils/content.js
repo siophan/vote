@@ -4,7 +4,8 @@ const pending = {}
 
 function content(name) {
   if (!pending[name]) {
-    pending[name] = api.get('/content/' + name).then(r => r.content)
+    const params = name === 'brand' ? { event_links: true, yangge_links: true } : undefined
+    pending[name] = api.get('/content/' + name, params).then(r => r.content)
       .finally(() => { delete pending[name] })
   }
   return pending[name]

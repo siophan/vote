@@ -94,6 +94,33 @@ button.banner-action { width: auto; margin: 0; padding: 9rpx 21rpx; border-radiu
 .feature-title { color: #5a3a12; font-size: 24rpx; font-weight: 800; }
 .feature-detail { margin-top: 3px; color: #6b5b45; font-size: 18rpx; line-height: 1.5; }
 
+/* 新增赛事轮播按 720 × 896 海报等比排版 */
+.banner-custom { --u:calc((100vw - 30px) / 720); font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; background:#1a1715; }
+.banner-custom .banner-scrim {
+  position:absolute; inset:0;
+  background:
+    linear-gradient(180deg,transparent,rgba(10,8,6,.35) 45%,rgba(10,8,6,.72)) bottom / 100% 24.55% no-repeat,
+    linear-gradient(90deg,rgba(8,6,5,.62),rgba(8,6,5,.3) 60%,transparent) top left / 78% 66.96% no-repeat,
+    linear-gradient(180deg,rgba(10,8,6,.72),rgba(10,8,6,.5) 40%,rgba(10,8,6,.12) 78%,transparent) top / 100% 62.5% no-repeat;
+}
+.banner-custom .banner-brand { top:3.795%; left:5%; color:white; }
+.banner-custom .media-row { display:flex; align-items:center; gap:calc(var(--u) * 14); font-size:calc(var(--u) * 24); font-weight:900; letter-spacing:calc(var(--u) * 1); text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 8) #0009; }
+.banner-custom .media-seal { font-size:calc(var(--u) * 22); font-weight:900; padding:0 calc(var(--u) * 20); line-height:calc(var(--u) * 51); border:0; border-radius:calc(var(--u) * 12); color:white; background:linear-gradient(90deg,#c8102e,#e0321e); box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 18) #0004; text-shadow:none; }
+.banner-custom .banner-copy { top:11.94%; left:5%; right:5%; }
+.banner-custom .banner-kicker { display:flex; align-items:center; gap:calc(var(--u) * 12); font-size:calc(var(--u) * 23); line-height:calc(var(--u) * 30); font-weight:800; letter-spacing:calc(var(--u) * 1); color:#f5d27a; margin-bottom:calc(var(--u) * 26); text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 8) #0009; }
+.banner-custom .banner-kicker::before { content:""; width:calc(var(--u) * 9); height:calc(var(--u) * 24); border-radius:calc(var(--u) * 5); background:#f5d27a; }
+.banner-custom .banner-heading { margin:0; font-size:calc(var(--u) * 74); line-height:1.12; font-weight:900; letter-spacing:calc(var(--u) * 1); text-shadow:0 calc(var(--u) * 3) calc(var(--u) * 12) rgba(0,0,0,.55); }
+.banner-custom .banner-heading text { color:#f5c84b; }
+.banner-custom .banner-description { margin:calc(var(--u) * 22) 0 0; font-size:calc(var(--u) * 28); line-height:1.5; font-weight:600; color:white; text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 8) #0009; }
+.banner-custom .banner-actions { margin-top:calc(var(--u) * 26); gap:calc(var(--u) * 16); }
+.banner-custom .banner-action { display:inline-flex; align-items:center; justify-content:center; height:calc(var(--u) * 74); border-radius:calc(var(--u) * 99); font-weight:900; letter-spacing:calc(var(--u) * 1); }
+.banner-custom .primary-action { font-size:calc(var(--u) * 38); padding:0 calc(var(--u) * 44); background:linear-gradient(90deg,#f0742e,#e0431e); box-shadow:0 calc(var(--u) * 8) calc(var(--u) * 22) rgba(224,67,30,.4); border:0; }
+.banner-custom .secondary-action { font-size:calc(var(--u) * 31); padding:0 calc(var(--u) * 38); border:calc(var(--u) * 3) solid rgba(255,255,255,.92); background:rgba(20,14,10,.28); }
+.banner-custom .banner-features { left:4.722%; right:4.722%; bottom:3.348%; gap:calc(var(--u) * 14); }
+.banner-custom .feature-tile { background:#f7f2ea; padding:calc(var(--u) * 18) calc(var(--u) * 14) calc(var(--u) * 20); border-radius:calc(var(--u) * 16); box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 18) #0004; }
+.banner-custom .feature-title { display:block; font-size:calc(var(--u) * 30); font-weight:900; line-height:calc(var(--u) * 40); color:#2a2118; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.banner-custom .feature-detail { font-size:calc(var(--u) * 20); font-weight:700; margin-top:calc(var(--u) * 9); line-height:calc(var(--u) * 26); color:#8b7b6a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
 .banner-dots {
   display: flex;
   justify-content: center;
@@ -150,11 +177,12 @@ button.dot-target::before { content: ""; position: absolute; inset: -7px -3px; }
 .r-sec .r-more { padding: 4px 2px; font-size: 13.5px; color: #C44E1E; font-weight: 700; flex: none; }
 .nowrap { white-space: nowrap; }
 
-.r-next { text-align: center; padding: 10px 0; color: #C44E1E; font-size: 14px; font-weight: 700; }
-/* 最新上传：按批次对称双列 */
-.r-vlist-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-bottom: 4px; }
+.r-vlist { height: 182px; margin: 0 -5px; }
+.r-single .r-vc { width: calc(50% - 10px); }
 .r-vc {
-  width: 100%;
+  display: block;
+  box-sizing: border-box;
+  margin: 0 5px;
   min-width: 0;
   background: #fff;
   border: 1px solid #ECE3D6;

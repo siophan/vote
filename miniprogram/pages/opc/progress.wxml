@@ -1,0 +1,45 @@
+<view class="opc-page">
+  <include src="./nav.wxml" />
+  <view class="card" wx:if="{{loading}}">正在查询申请进度…</view>
+  <view class="card" wx:elif="{{error}}" bindtap="retry">{{error}}，点击重试</view>
+  <view class="status-card" wx:elif="{{!status}}">
+    <view class="h2">暂无{{role}}申请</view>
+    <button class="next" bindtap="apply">填写入驻申请</button>
+  </view>
+  <block wx:else>
+    <view class="status-card">
+      <view class="ring {{status}}">
+        <image wx:if="{{status === 'pending'}}" src="./icons/clock.svg" />
+        <text wx:else>{{status === 'approved' ? '✓' : '!'}}</text>
+      </view>
+      <view class="h2">{{status === 'pending' ? '申请已提交 · 审核中' : (status === 'approved' ? '入驻申请已通过' : '入驻申请已驳回')}}</view>
+      <view class="p" wx:if="{{status === 'pending'}}">您的{{role}}申请已收到，<view>平台正在审核，请耐心等待。</view></view>
+      <view class="p" wx:elif="{{status === 'approved'}}">您的{{role}}申请已通过，可返回中心查看专属服务码。</view>
+      <view class="p reason" wx:else>驳回原因：{{reason}}</view>
+      <view class="timeline">
+        <view class="tl-item done">
+          <view class="dotc">✓</view>
+          <view class="tt"><view class="h4">提交申请</view><view class="p">资料已成功提交</view></view>
+        </view>
+        <view class="tl-item done">
+          <view class="dotc">{{status === 'rejected' ? '!' : '✓'}}</view>
+          <view class="tt"><view class="h4">平台{{statusText}}</view><view class="p">{{reviewedAt || '预计 1–3 个工作日完成'}}</view></view>
+        </view>
+        <view class="tl-item {{status === 'approved' ? 'done' : 'wait'}}">
+          <view class="dotc">{{status === 'approved' ? '✓' : '3'}}</view>
+          <view class="tt"><view class="h4">开通{{role}}身份</view><view class="p">{{status === 'approved' ? '已开通' : '审核通过后自动开通'}}</view></view>
+        </view>
+      </view>
+      <button class="next" wx:if="{{status === 'rejected'}}" bindtap="apply">修改资料，重新申请</button>
+      <button class="next" wx:elif="{{status === 'approved'}}" bindtap="center">返回中心查看专属码</button>
+    </view>
+    <view class="card info-card">
+      <view class="h2">申请信息</view>
+      <view class="info-row"><text class="k">服务方向</text><text class="v">{{direction}}</text></view>
+      <view class="info-row"><text class="k">所在社区</text><text class="v">{{community}}</text></view>
+      <view class="info-row"><text class="k">提交时间</text><text class="v">{{submittedAt}}</text></view>
+      <view class="info-row"><text class="k">当前状态</text><text class="v pending">{{statusText}}</text></view>
+    </view>
+    <view class="tip"><text class="b">温馨提示：</text>{{smsHint || '可随时回到本页面查看进度，下拉刷新审核结果。'}}如有疑问，请联系<text bindtap="support">人工客服</text>。</view>
+  </block>
+</view>

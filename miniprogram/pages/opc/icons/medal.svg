@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="medal" width="78" height="78" viewBox="0 0 78 78">
+  <circle cx="39" cy="39" r="35" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.38)" stroke-width="1.5"/>
+  <circle cx="39" cy="39" r="27" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1"/>
+  <path d="M39 21 L43.3 33.2 L56 33.2 L45.8 40.8 L49.8 53 L39 45.6 L28.2 53 L32.2 40.8 L22 33.2 L34.7 33.2 Z" fill="rgba(255,255,255,.88)"/>
+</svg>

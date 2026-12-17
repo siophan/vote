@@ -1,0 +1,36 @@
+@import "./nav.wxss";
+
+.hero{margin:8px 16px 0;min-height:126px;border-radius:18px;background:linear-gradient(120deg,#C8321F 0%,#E8652C 100%);padding:24px 22px;color:#fff;position:relative;overflow:hidden;box-shadow:0 6px 18px rgba(200,50,31,.20)}
+.hero::before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;right:-95px;top:-115px;background:radial-gradient(circle,rgba(255,255,255,.20),rgba(255,255,255,0) 70%)}
+.hero::after{content:"";position:absolute;width:150px;height:150px;border-radius:50%;left:-72px;bottom:-92px;background:rgba(255,255,255,.05)}
+.hero .medal{position:absolute;right:20px;top:22px;z-index:1}
+.hero .h1{font-size:25px;font-weight:900;letter-spacing:.3px;line-height:1.35;position:relative;z-index:2;max-width:250px}
+.hero .sub{margin-top:11px;font-size:14px;font-weight:600;color:#FFE7DA;letter-spacing:.5px;position:relative;z-index:2}
+.card .desc{margin-top:10px;font-size:14px;line-height:1.75;color:#6E6257}
+.app-field{margin-top:16px}
+.app-field .label{display:block;font-size:14px;font-weight:800;color:#4A3F35;margin-bottom:8px}
+.app-field .label .i{color:#E8632C;font-style:normal;margin-right:3px}
+.app-field .box{height:50px;background:#F8F4EE;border:1px solid #EFE7DB;border-radius:11px;display:flex;align-items:center;padding:0 15px;font-size:14px;color:#B2A496}
+.app-field .box.area{height:84px;align-items:flex-start;padding-top:14px;line-height:1.6}
+.opts{display:flex;flex-wrap:wrap;gap:9px}
+.opt{height:38px;padding:0 15px;border-radius:99px;background:#F8F4EE;border:1px solid #EFE7DB;display:flex;align-items:center;font-size:13px;color:#7A6D60;font-weight:700}
+.opt.on{background:#FFF0E8;border-color:#EF6A28;color:#D9431C}
+.submit{margin:20px 16px 0;height:56px;background:#EF6A28;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:900;box-shadow:0 5px 15px rgba(239,106,40,.30)}
+.agree{margin-top:14px;text-align:center;font-size:12px;color:#9C8E80;line-height:1.6}
+.agree .b{color:#C8321F;font-weight:700}
+.card{margin:14px 16px 0;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:20px;box-shadow:0 3px 12px rgba(90,60,30,.04)}
+.card .h2{font-size:18px;font-weight:900;line-height:1.4;color:#2B2622}
+
+.hero .medal { width:74px; height:74px }
+.app-field .selected { color:#33291F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.app-field .entry { width:100%; color:#33291F; font-size:14px }
+.app-field .notes { height:64px; line-height:1.6 }
+.opc-page button.submit { width:calc(100% - 32px); padding:0; line-height:normal }
+@media (max-width: 374px) {
+  .hero .medal { right:10px; width:54px; height:54px }
+  .hero .h1 { font-size:22px }
+  .hero .sub { font-size:13px }
+  .opt { padding:0 9px }
+}
+
+.rejection { margin-top:12px; font-size:14px; color:#C8321F; overflow-wrap:anywhere }

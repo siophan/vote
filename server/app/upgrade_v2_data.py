@@ -427,8 +427,10 @@ def run_upgrade_v2_data(db: Session) -> dict:
         else:
             content_obj = copy.deepcopy(CONTENT_DEFAULTS["brand"])
             rev = 1
-        content_obj["banners"] = v9_banners
-        brand_row.value = {"revision": rev, "content": content_obj}
+        # Keep the published sequence and edits if operators have added slides.
+        if not any(str(b.get("id", "")).startswith("custom-") for b in content_obj.get("banners", [])):
+            content_obj["banners"] = v9_banners
+            brand_row.value = {"revision": rev, "content": content_obj}
 
     # 2. Ensure V15 reward & charity products exist and cash products have realistic cost_cents
     reward_product_map: dict[str, Product] = {}

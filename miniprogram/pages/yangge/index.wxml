@@ -1,0 +1,51 @@
+<view class="yg-page with-tabs">
+  <include src="./header.wxml"/>
+  <view wx:if="{{error}}" class="yg-empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{!ready}}" class="yg-empty">正在加载专题…</view>
+  <block wx:else>
+  <view class="hero" bindtap="seasons">
+    <view class="glow"></view>
+    <text class="snow" style="left:264rpx;top:21rpx">❄</text>
+    <text class="snow" style="left:366rpx;top:82rpx">✦</text>
+    <text class="snow" style="left:469rpx;top:29rpx">❄</text>
+    <view class="pill">60天主题赛事 <text class="a">›</text></view>
+    <view class="side"><view class="strong">{{schedule.title}} · {{period.status}}</view>{{periods[0].start}} {{schedule.venue}}</view>
+  </view>
+  <view class="steps" bindtap="signup">
+    <view class="step"><view class="n">1</view><view class="h4">视频号发布</view><view class="para"><view>拍 30–60 秒</view>竖屏视频</view></view>
+    <view class="step"><view class="n">2</view><view class="h4">复制链接</view><view class="para"><view>作品页转发</view>复制链接</view></view>
+    <view class="step"><view class="n">3</view><view class="h4">粘贴报名</view><view class="para"><view>回赛事页</view>粘贴提交</view></view>
+  </view>
+  <view class="sec-h" bindtap="catalog">
+    <view class="bar"></view><text class="h3">60天主题赛事</text><text class="sub">每半月一赛期 · 共4期</text><text class="more">查看全部 ›</text>
+  </view>
+  <view class="cards2">
+    <view class="ev" wx:for="{{period.events}}" wx:key="key" data-key="{{item.key}}" bindtap="detail">
+      <view class="im">
+        <image class="art" src="{{item.image}}" mode="aspectFill"/>
+        <text class="badge {{item.key === 'health' ? 'green' : ''}}">{{item.key === 'health' ? item.label : '第' + period.id + '期 · ' + period.status}}</text>
+      </view>
+      <view class="bd">
+        <view class="h4">{{item.title}}</view>
+        <view class="para">{{item.summary}}</view>
+        <view class="foot">
+          <text class="state">{{period.status}}</text>
+          <view class="go" data-key="{{item.key}}" catchtap="signup">{{period.state === 'live' ? '去参赛' : '看详情'}} <text class="a">›</text></view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{!period.events.length}}" class="yg-empty">本期暂无已上架赛事</view>
+  <view class="note" bindtap="seasons">{{schedule.rules}}</view>
+  <view bindtap="rank">
+    <view class="rank-h">
+      <view class="bar"></view><text class="h3">人气排行榜</text><text class="sub">60天总榜 · 实时更新</text><text class="live">实时更新</text>
+    </view>
+    <view wx:if="{{top.length}}" class="yg-top">
+      <view wx:for="{{top}}" wx:key="id"><text>{{index + 1}}　{{item.name}}《{{item.title}}》</text><text>{{item.score}} 赞 ›</text></view>
+    </view>
+    <view wx:else class="rank-box">暂无上榜作品</view>
+  </view>
+  </block>
+  <include src="./tabs.wxml"/>
+</view>

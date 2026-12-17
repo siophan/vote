@@ -1,0 +1,74 @@
+@import "../mall/store.wxss";
+
+.reward-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  padding: 16px 15px;
+  color: #FFF3C4;
+  border: 1px solid rgba(255,220,150,.4);
+  background:
+    radial-gradient(circle at 84% 14%, rgba(255,225,150,.34) 10px, transparent 11px),
+    radial-gradient(circle at 68% 66%, rgba(255,225,150,.2) 7px, transparent 8px),
+    radial-gradient(circle at 95% 78%, rgba(255,215,130,.16) 24px, transparent 25px),
+    radial-gradient(circle at 58% 6%, rgba(255,235,170,.18) 12px, transparent 13px),
+    linear-gradient(135deg, #CB3930, #A81E1A 55%, #8C1512);
+}
+.reward-headline { font-size: 21px; color: #FFF6E2; line-height: 1.2; font-weight: 800; margin-top: 2px; letter-spacing: .5px; }
+.gift { position: absolute; pointer-events: none; }
+.gift-a { width: 64px; height: 64px; right: 16px; top: 40px; transform: rotate(-6deg); opacity: .95; }
+.gift-b { width: 40px; height: 40px; right: 62px; bottom: 9px; transform: rotate(9deg); opacity: .85; }
+.rule-link {
+  position: absolute;
+  right: 11px;
+  top: 11px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  color: #9E1B12;
+  border: 1px solid #FFE9A8;
+  background: #FFE9A8;
+  box-shadow: 0 2px 6px rgba(80,5,0,.25);
+}
+.reward-balance { position: relative; display: flex; align-items: center; gap: 9px; margin-top: 9px; }
+.balance-value { color: #FFE9A8; font-size: 30px; font-weight: 900; line-height: 1; }
+.balance-unit { font-size: 12px; color: rgba(255,243,196,.92); }
+.reward-tip {
+  position: relative;
+  display: table;
+  max-width: calc(100% - 86px);
+  margin-top: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,225,150,.4);
+  background: rgba(255,255,255,.14);
+  line-height: 1.45;
+}
+.reward-scroll { width: 100%; }
+.reward-tabs { display: flex; gap: 8px; padding: 2px 0 8px; }
+.reward-tabs .store-pill { flex: none; padding: 8px 16px; font-size: 13.5px; line-height: 18px; }
+.reward-tabs .active { background: #C8322B; border-color: #C8322B; color: white; }
+.reward-page .store-photo { height: 140px; }
+.reward-body { padding: 8px 10px 10px; flex: 1; display: flex; flex-direction: column; }
+.reward-body .store-name { font-size: 13px; line-height: 1.3; }
+.need { color: #C8322B; font-size: 17px; font-weight: 900; line-height: 22px; padding-top: 2px; margin-top: auto; }
+.need .unit { font-size: 10.5px; color: #7A6B5B; font-weight: 500; line-height: 1; }
+.reward-body .exchange { background: #C8322B; border-radius: 7px; margin: 7px 0 0; padding: 6px; }
+.charity .reward-body { background: #F4FAF7; color: #227A59; }
+.charity .store-photo { filter: saturate(.92); }
+.charity-note { font-size: 10.5px; line-height: 1.4; margin-top: 1px; }
+.charity .need { color: #2F9E74; }
+.charity .exchange { background: #2F9E74; }
+@media (max-width: 350px) {
+  .reward-tabs .store-pill { padding: 8px 11px; }
+  .gift-b { width: 30px; height: 30px; right: 32px; }
+  .reward-tip { max-width: calc(100% - 52px); }
+  .balance-value { font-size: 26px; }
+}
+
+.reward-headline { padding-right: 60px; }

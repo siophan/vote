@@ -343,6 +343,13 @@ class ProductOut(BaseModel):
     list_price: int
 
 
+class StoreProductOut(ProductOut):
+    display_tag: str
+    is_new: bool
+    direct_supply: bool
+    store_category: str
+
+
 class QuoteIn(BaseModel):
     product_id: int
     use_flowers: bool = True
@@ -445,6 +452,9 @@ class ProductAdminIn(BaseModel):
     subtitle: str = Field(default="", max_length=200)
     reward_desc: str = Field(default="", max_length=200)
     category: str = Field(default="", max_length=40)
+    display_tag: str = Field(default="", max_length=16)
+    is_new: bool = True
+    direct_supply: bool = True
     kind: str = Field(default="goods", max_length=16)
     price: int = Field(default=0, ge=0)
     cash_price: int = Field(default=0, ge=0)
@@ -465,6 +475,9 @@ class ProductAdminPatch(BaseModel):
     subtitle: str | None = Field(default=None, max_length=200)
     reward_desc: str | None = Field(default=None, max_length=200)
     category: str | None = Field(default=None, max_length=40)
+    display_tag: str | None = Field(default=None, max_length=16)
+    is_new: bool | None = None
+    direct_supply: bool | None = None
     kind: str | None = Field(default=None, max_length=16)
     price: int | None = Field(default=None, ge=0)
     cash_price: int | None = Field(default=None, ge=0)
@@ -483,7 +496,7 @@ class ProductAdminPatch(BaseModel):
     shipping_cost_cents: int | None = Field(default=None, ge=0)
 
 
-class ProductAdminOut(ProductOut):
+class ProductAdminOut(StoreProductOut):
     active: bool
     sort_order: int
     image: str

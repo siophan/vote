@@ -1,0 +1,49 @@
+<view class="opc-page">
+  <include src="./nav.wxml" />
+  <view class="hero">
+    <image class="medal" src="./icons/medal.svg" />
+    <view class="h1">申请成为{{role}}</view>
+    <view class="sub">共建社区 · 服务邻里 · 一起成长</view>
+  </view>
+  <view wx:if="{{loading}}" class="card">正在读取申请资料…</view>
+  <view wx:elif="{{loadError}}" class="card" bindtap="load">资料加载失败，点击重试</view>
+  <form wx:else bindsubmit="submit">
+    <view class="card">
+      <view class="h2">填写申请资料</view>
+      <view class="desc">请如实填写以下信息，平台将在 1–3 个工作日内完成审核，审核通过后即可开通{{role}}身份。</view>
+      <view wx:if="{{reason}}" class="rejection">驳回原因：{{reason}}</view>
+      <view class="app-field">
+        <label class="label" for="realName"><text class="i">*</text>真实姓名</label>
+        <view class="box">
+          <input id="realName" name="realName" value="{{realName}}" class="entry" placeholder="请输入您的真实姓名" placeholder-style="color:#B2A496" maxlength="40" />
+        </view>
+      </view>
+      <view class="app-field">
+        <label class="label" for="phone"><text class="i">*</text>手机号码</label>
+        <view class="box">
+          <input id="phone" name="phone" value="{{phone}}" type="number" class="entry" placeholder="请输入常用手机号码" placeholder-style="color:#B2A496" maxlength="11" />
+        </view>
+      </view>
+      <view class="app-field">
+        <view class="label"><text class="i">*</text>所在社区</view>
+        <picker mode="region" value="{{region}}" bindchange="chooseRegion">
+          <view class="box"><text class="{{community ? 'selected' : ''}}">{{community || '请选择所在城市 / 街道 / 社区'}}</text></view>
+        </picker>
+      </view>
+      <view class="app-field">
+        <view class="label"><text class="i">*</text>服务方向</view>
+        <view class="opts">
+          <view class="opt {{item === direction ? 'on' : ''}}" wx:for="{{directions}}" wx:key="*this" data-name="{{item}}" bindtap="chooseDirection">{{item}}</view>
+        </view>
+      </view>
+      <view class="app-field">
+        <label class="label" for="note">申请说明</label>
+        <view class="box area">
+          <textarea id="note" class="entry notes" name="note" value="{{note}}" maxlength="500" placeholder="简单介绍一下您想为社区做些什么…" placeholder-style="color:#B2A496" />
+        </view>
+      </view>
+    </view>
+    <button class="submit" loading="{{sending}}" disabled="{{sending}}" form-type="submit">{{reason ? '重新提交申请' : '提交申请'}}</button>
+  </form>
+  <view class="agree">提交即表示同意 <text class="b" bindtap="terms">《{{role}}服务协议》</text> 与 <text class="b" bindtap="privacy">《隐私政策》</text></view>
+</view>

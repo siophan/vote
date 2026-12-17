@@ -47,7 +47,8 @@ function imagePicker(input, scope, api, imageUrl = adminImageUrl) {
       status.textContent = "正在上传…";
       const payload = new FormData();
       payload.append("file", selected);
-      const saved = await api("/admin/media/" + scope, {method:"POST", body:payload});
+      const path = scope === "products" ? "/admin/products/image" : "/admin/media/" + scope;
+      const saved = await api(path, {method:"POST", body:payload});
       if (ticket !== version || !field.isConnected) return;
       input.value = saved.image;
       input.dispatchEvent(new Event("input", {bubbles:true}));

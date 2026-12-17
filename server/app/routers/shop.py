@@ -9,17 +9,17 @@ from app.models import Product, RedemptionSelection
 from app.errors import bad_request, not_found
 from app.services.common import insert_ignore
 from app.services.ledger import INSUFFICIENT_BALANCE, lock_user
-from app.schemas import OrderIn, OrderOut, PayParams, ProductOut, QuoteIn, QuoteOut, ShopConfigOut
+from app.schemas import OrderIn, OrderOut, PayParams, ProductOut, StoreProductOut, QuoteIn, QuoteOut, ShopConfigOut
 from app.services import after_sales, storefront as store
 from app.services.orders import cancel_order, confirm_receipt, create_order
 from app.services.payments import request_pay_params, sync_order
-from app.services.presenters import order_out, product_out
+from app.services.presenters import order_out, product_out, store_product_out
 from app.services.pricing import cash_pay_enabled, get_flower_rate, quote, require_cash_pay
 
 router = APIRouter(tags=["shop"])
 
 
-@router.get("/products", response_model=list[ProductOut])
+@router.get("/products", response_model=list[StoreProductOut | ProductOut])
 def list_products(
     db: DB, category: str | None = None, featured: Annotated[bool, Query()] = False,
     storefront: bool = False, charity: bool = False,
@@ -35,7 +35,10 @@ def list_products(
         stmt = stmt.where(Product.featured.is_(True))
     products = db.scalars(stmt.order_by(Product.sort_order, Product.id)).all()
     cfg = store.config(db)
-    return [product_out(p) for p in products if store.enabled(cfg, p)]
+    visible = [p for p in products if store.enabled(cfg, p)]
+    if storefront:
+        return [store_product_out(p, store.category_for(cfg, p)) for p in visible]
+    return [product_out(p) for p in visible]
 
 
 @router.post("/orders", response_model=OrderOut)

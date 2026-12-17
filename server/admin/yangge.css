@@ -1,0 +1,34 @@
+.yg { max-width: 1280px; margin: 0 auto; }
+.yg .yg-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.yg .yg-row > div { flex:1; min-width:170px; }
+.yg h1,.yg h2,.yg p { margin:0; }
+.yg p { margin-top:6px; line-height:1.7; }
+.yg small { display:block; font-size:13px; color:var(--muted); margin-top:5px; }
+.yg-state { color:var(--olive); background:#e4f0e8; padding:6px 12px; border-radius:20px; font-size:13px; }
+.yg-menu { display:flex; overflow:auto; border-bottom:1px solid var(--line); margin:20px 0; }
+.yg-menu button,.yg-slots button { font:inherit; color:var(--muted); cursor:pointer; }
+.yg-menu button { background:none; border:0; border-bottom:3px solid transparent; padding:14px 18px; white-space:nowrap; }
+.yg-menu .chosen { border-color:var(--olive); font-weight:700; color:var(--olive); }
+.yg-slots { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.yg-slots button,.yg-box { background:white; text-align:left; border:1px solid var(--line); border-radius:14px; padding:18px; }
+.yg-slots strong { display:block; font-size:19px; color:var(--ink); margin:9px 0 5px; }
+.yg-slots button:hover { border-color:var(--olive); }
+.yg-slots button.chosen { background:#1f5747; color:white; }
+.yg-slots .chosen small { color:#d1e9df; }
+.yg-slots .chosen strong { color:white; }
+.yg-box { margin:18px 0; padding:22px; box-shadow:var(--shadow); }
+.yg-box article { padding:18px 0 0; margin-top:18px; border-top:1px solid var(--line); }
+.yg-box img,.yg-number { width:72px; height:52px; object-fit:cover; border-radius:10px; }
+.yg-number { display:grid; place-items:center; color:#996047; background:#fff3e7; font-size:19px; }
+.yg-box select { max-width:235px; }
+.yg-scroll { overflow:auto; margin-top:16px; }
+.yg-scroll table { min-width:680px; }
+.yg-scroll td { max-width:320px; overflow-wrap:anywhere; }
+.yg-empty,.yg-pages { text-align:center; color:var(--muted); padding:24px 0 4px; }
+.yg-form label:has(input[type=checkbox]) { display:flex; gap:8px; align-items:center; }
+.yg-form input[type=checkbox] { width:auto; }
+@media(max-width:920px) {
+  .yg-slots { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .yg-slots button,.yg-box { padding:12px; }
+  .yg-menu button { padding:12px 8px; }
+}

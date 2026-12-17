@@ -6,10 +6,13 @@
   <title>龄花里运营后台</title>
   <link rel="stylesheet" href="/admin/app.css">
   <link rel="stylesheet" href="/admin/work-desk.css">
-  <link rel="stylesheet" href="/admin/home-editor.css">
+  <link rel="stylesheet" href="/admin/home-editor.css?v=feed-row">
   <link rel="stylesheet" href="/admin/service-editor.css">
-  <link rel="stylesheet" href="/admin/opc-panel.css?v=opc3">
+  <link rel="stylesheet" href="/admin/opc-panel.css?v=opc24">
+  <link rel="stylesheet" href="/admin/sms.css?v=25">
+  <link rel="stylesheet" href="/admin/yangge.css?v=26">
   <link rel="stylesheet" href="/admin/opc-policy.css?v=opc3">
+  <link rel="stylesheet" href="/admin/store-editor.css?v=split2">
 </head>
 <body>
   <section id="login" class="login" hidden>
@@ -38,6 +41,7 @@
           <summary>赛事运营 <b class="count group-count" data-count="pending_submissions"></b></summary>
           <div class="nav-links">
             <a href="#events" data-tab="events">赛期管理</a>
+            <a href="#yangge" data-tab="yangge">秧歌迎新年</a>
             <a href="#submissions" data-tab="submissions">投稿审核 <b class="count" data-count="pending_submissions"></b></a>
             <a href="#works" data-tab="works">作品管理</a>
             <a href="#rankings" data-tab="rankings">榜单管理</a>
@@ -48,10 +52,12 @@
         <details class="nav-group" name="admin-navigation">
           <summary>商城运营 <b class="count group-count" data-count="pending_shipments"></b></summary>
           <div class="nav-links">
-            <a href="#products" data-tab="products">商品管理</a>
+            <a href="#products" data-tab="products" data-store="cash">龄花优选</a>
+            <a href="#flower-products" data-tab="products" data-store="flower">小红花商城</a>
             <a href="#selections" data-tab="selections">会员兑换清单</a>
             <a href="#orders" data-tab="orders">订单与售后 <b class="count" data-count="pending_shipments"></b></a>
             <a href="#opc" data-tab="opc">OPC 主理人与分润</a>
+            <a href="#opc-applications" data-tab="opc">入驻申请审核</a>
           </div>
         </details>
         <details class="nav-group" name="admin-navigation">
@@ -82,6 +88,7 @@
           <summary>系统管理</summary>
           <div class="nav-links">
             <a href="#accounts" data-tab="accounts">后台账号</a>
+            <a href="#sms" data-tab="sms">短信通知</a>
             <a href="#audit" data-tab="audit">操作记录</a>
           </div>
         </details>
@@ -97,15 +104,19 @@
 
   <dialog id="dialog"></dialog>
   <div id="toast" class="toast" hidden></div>
-  <script src="/admin/media.js"></script>
+  <script src="/admin/media.js?v=split2"></script>
   <script src="/admin/content-editor.js"></script>
-  <script src="/admin/home-editor.js"></script>
+  <script src="/admin/home-editor.js?v=yangge26"></script>
   <script src="/admin/operations.js"></script>
   <script src="/admin/opc-policy.js?v=opc3"></script>
-  <script src="/admin/opc-panel.js?v=opc3"></script>
+  <script src="/admin/opc-panel.js?v=opc24"></script>
+  <script src="/admin/opc-applications.js?v=opc25"></script>
   <script src="/admin/work-qr.js"></script>
   <script src="/admin/work-desk.js"></script>
   <script src="/admin/service-editor.js?v=1216b"></script>
-  <script src="/admin/app.js?v=1216c"></script>
+  <script src="/admin/store-editor.js?v=split2"></script>
+  <script src="/admin/sms.js?v=25"></script>
+  <script src="/admin/yangge.js?v=26"></script>
+  <script src="/admin/app.js?v=yangge26"></script>
 </body>
 </html>

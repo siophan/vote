@@ -1,0 +1,21 @@
+.sms-panel {max-width:1180px;margin:0 auto 40px}
+.sms-panel .page-head,.sms-card header,.sms-keys,.sms-switch,.sms-test,.sms-var {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sms-panel .page-head,.sms-card header,.sms-keys {justify-content:space-between}
+.sms-panel #sms-state,.sms-keys small {font-size:13px;color:var(--muted)}
+.sms-card {background:white;border:1px solid #dce6e0;border-radius:14px;padding:20px 22px;margin:16px 0;min-width:0;box-shadow:0 3px 9px rgba(29,65,50,.04)}
+.sms-card header {margin-bottom:10px}
+.sms-panel .sms-switch {flex-direction:row;margin:0;cursor:pointer;font-weight:600;color:#245c49;gap:7px}
+.sms-switch input {width:17px;height:17px;margin:0;accent-color:#245c49}
+.sms-panel .hint {font-size:13px;line-height:1.65}
+.sms-card label:not(.sms-switch) {display:grid;gap:6px;margin:0;min-width:0}
+.sms-grid,.sms-pair {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.sms-grid,.sms-keys,.sms-test {margin-top:14px}
+.sms-pair {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px}
+.sms-pair .sms-card {margin:0}
+.sms-vars {margin:12px 0}
+.sms-var {margin-bottom:8px;gap:8px}
+.sms-var input,.sms-var select {flex:1;min-width:102px}
+.sms-panel button.btn.small {min-height:30px;font-size:13px}
+.sms-panel button[hidden] {display:none}
+.sms-test select,.sms-test input {width:min(100%,240px)}
+@media(max-width:900px){.sms-pair,.sms-grid {grid-template-columns:1fr}.sms-card {padding:16px}}

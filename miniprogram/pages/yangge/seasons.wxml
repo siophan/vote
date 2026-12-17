@@ -1,0 +1,48 @@
+<view class="yg-page with-tabs">
+  <include src="./header.wxml"/>
+  <view wx:if="{{error}}" class="yg-empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{!ready}}" class="yg-empty">正在加载专题…</view>
+  <block wx:else>
+  <view class="hero" bindtap="catalog">
+    <view class="glow"></view>
+    <text class="snow" style="left:396rpx;top:23rpx">❄</text>
+    <text class="snow" style="left:483rpx;top:88rpx">✦</text>
+    <text class="snow" style="left:322rpx;top:103rpx">❄</text>
+    <view class="season-tag">{{schedule.title}} · {{schedule.subtitle}}</view>
+    <view class="h2">60天<text class="accent">主题赛事</text></view>
+    <view class="sub">{{period.status}} · {{periods[0].start}} {{schedule.venue}}</view>
+    <view class="badge">共 4 期 ›</view>
+  </view>
+  <view class="tl-wrap">
+    <view class="tl-head"><text class="strong">赛事时间轴</text><text class="label-text">每半月一赛期</text><text class="days">60天 · {{periods[0].start}} — {{periods[3].end}}</text></view>
+    <view class="tl">
+      <view class="track"><view style="width:{{(schedule.current - 1) * 100 / 3}}%"></view></view>
+      <view class="nodes">
+        <view wx:for="{{periods}}" wx:key="id" class="node {{item.state === 'ended' ? 'done' : item.state === 'live' ? 'now' : 'wait'}}" data-period="{{item.id}}" bindtap="detail">
+          <view class="dot">{{item.id}}</view><view class="dt">{{item.start}}–{{item.end}}</view><view class="nm">{{item.name}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="sec-h" bindtap="catalog">
+    <view class="bar"></view><text class="h3">四个赛期</text><text class="sub">期期开奖 · 同规则同奖励</text><text class="all">全部 ›</text>
+  </view>
+  <view class="seasons">
+    <view wx:for="{{periods}}" wx:key="id" class="sn {{item.state === 'live' ? 'cur' : item.state}}" data-period="{{item.id}}" bindtap="detail">
+      <view class="thumb"><image class="art" mode="aspectFill" wx:if="{{item.events.length}}" src="{{item.events[0].image}}"/><text class="pn">第{{item.id}}期</text></view>
+      <view class="info">
+        <view class="top"><text class="h4">{{item.name}}</text></view>
+        <view class="date">{{item.start}} — {{item.end}} · 共15天</view>
+        <view class="para">{{item.events.length ? item.events[0].title : "暂无赛事"}} · {{item.theme}}</view>
+        <view class="bot">
+          <text class="state {{item.state}}">{{item.status}}</text>
+          <text wx:if="{{item.future && (item.events.length || item.saved)}}" class="go" data-period="{{item.id}}" catchtap="remind">{{item.saved ? '取消预约' : '预约提醒 ›'}}</text>
+          <text wx:else class="go">查看详情 ›</text>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="note">{{schedule.rules}}</view>
+  </block>
+  <include src="./tabs.wxml"/>
+</view>

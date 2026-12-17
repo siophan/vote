@@ -28,7 +28,8 @@ Page({
     bannerIndex: 0,
     picks: [],
     fresh: [],
-    hasNextBatch: false,
+    freshIndex: 0,
+    feedLoading: true,
     feedError: false,
     rewards: [],
     loading: true,
@@ -97,19 +98,34 @@ Page({
     this.startRotation()
   },
 
+  openSpecial(e) {
+    // Bind the campaign to the configured slide, regardless of its display order.
+    if (e.currentTarget.dataset.slide !== 'custom-yangge') return
+    const page = e.currentTarget.dataset.action === 'signup' ? 'signup' : 'index'
+    wx.navigateTo({ url: '/pages/yangge/' + page })
+    return true
+  },
+
   onBannerPrimary(e) {
+    if (this.openSpecial(e)) return
     const slide = this.data.banners.find((b) => b.id === e.currentTarget.dataset.slide)
     if (!slide) return
     this.bannerLink(slide.primary_target || (slide.id === 'shop' ? 'mall' : 'events'))
   },
 
   onBannerSecondary(e) {
+    if (this.openSpecial(e)) return
     const slide = this.data.banners.find((b) => b.id === e.currentTarget.dataset.slide)
     if (!slide) return
     this.bannerLink(slide.secondary_target || ({ community: 'submit', sponsor: 'home_events', shop: 'home_rewards' })[slide.id])
   },
 
   bannerLink(target) {
+    const event = /^event_(submit|detail):([1-9][0-9]{0,8})$/.exec(target)
+    if (event) {
+      const path = event[1] === 'submit' ? '/pages/submit/submit?event_id=' : '/pages/event-detail/event-detail?id='
+      return wx.navigateTo({ url: path + event[2] })
+    }
     if (target === 'events') return this.goEvents()
     if (target === 'mall') return this.goMall()
     if (target === 'submit') return this.goSubmit()
@@ -128,16 +144,27 @@ Page({
 
   async load() {
     const brand = await showBrand(this)
-    if (brand && brand.banners) this.setData({ banners: brand.banners })
+    if (brand?.banners?.length) {
+      const currentId = this.data.banners[this.data.bannerIndex]?.id
+      const index = brand.banners.findIndex(item => item.id === currentId)
+      const slides = brand.banners.map(b => {
+        if (!b.id.startsWith('custom-')) return b
+        const goldComma = b.line.endsWith('，')
+        return { ...b, custom: true, line: goldComma ? b.line.slice(0, -1) : b.line, goldComma }
+      })
+      this.setData({ banners: slides, bannerIndex: this.hasBannerConfig && index >= 0 ? index : 0 })
+      this.hasBannerConfig = true
+    }
     this.setData({ error: '' })
     const freshReq = api
-      .get('/works/feed', { limit: brand?.feed_limit || 12 })
+      .get('/works/feed', { order: 'latest', prioritize_recommended: false, limit: brand?.feed_limit || 12 })
       .then((works) => {
-        this.batchSize = Math.max(1, Math.min(10, Number(brand?.batch_size) || 2))
-        this.feed = works
-        this.showBatch(0)
+        const fresh = works.map(w => ({
+          ...w, cover: workCover(w, w.cover), when: uploadTime(w.created_at)
+        }))
+        this.setData({ fresh, freshIndex: 0, feedLoading: false, feedError: false })
       })
-      .catch(() => this.setData({ feedError: true }))
+      .catch(() => this.setData({ feedLoading: false, feedError: true }))
 
     return Promise.all([api.get('/seasons'), freshReq])
       .then(([calendar]) => {
@@ -170,18 +197,8 @@ Page({
     wx.nextTick(() => wx.pageScrollTo({ selector: '#featured-events', offsetTop: this.headerOffset, duration: 260 }))
   },
 
-  showBatch(offset) {
-    this.feedOffset = offset
-    const fresh = this.feed.slice(offset, offset + this.batchSize).map(w => ({
-      ...w, cover: workCover(w, w.cover), when: uploadTime(w.created_at)
-    }))
-    this.setData({ fresh, newestId: this.feed[0]?.id || null, feedError: false, hasNextBatch: this.feed.length > this.batchSize })
-  },
-
-  nextBatch() {
-    if (!this.feed?.length) return
-    const next = this.feedOffset + this.batchSize
-    this.showBatch(next >= this.feed.length ? 0 : next)
+  onFreshChange(e) {
+    this.setData({ freshIndex: e.detail.current })
   },
 
   openEvent(e) {
@@ -200,9 +217,13 @@ Page({
     wx.navigateTo({ url: '/pages/submit/submit' })
   },
 
-  goMall(e) {
-    getApp().globalData.mallRewardId = e?.currentTarget?.dataset.id || null
+  goMall() {
     wx.switchTab({ url: '/pages/mall/mall' })
+  },
+
+  goRewards(e) {
+    const id = e.currentTarget.dataset.id
+    wx.navigateTo({ url: '/pages/flower-mall/flower-mall' + (id ? '?id=' + id : '') })
   },
 
   onShareAppMessage() {

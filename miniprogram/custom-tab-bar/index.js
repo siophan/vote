@@ -23,6 +23,7 @@ const tabs = [
 Component({
   properties: {
     compact: Boolean,
+    storefront: Boolean,
     sectionPage: { type: Boolean, value: false, observer(value) { if (value) this.setData({ selected: 4 }) } }
   },
   data: {

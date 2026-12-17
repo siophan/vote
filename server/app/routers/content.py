@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.deps import CurrentAdmin, DB
 from app.errors import bad_request
 from app.models import AppSetting, Product
-from app.services.storefront import Storefront, Guide
+from app.services.storefront import Storefront, Guide, normalize, move_categories
 from app.services.opc import Distribution, DEFAULT_RULES
 from app.rules import LEVELS
 from app.services.common import insert_ignore
@@ -21,7 +21,8 @@ DEFAULTS["levels"] = {"items":[{"threshold":t,"name":n} for t,n in LEVELS]}
 DEFAULTS.update(storefront=Storefront().model_dump(), guide=Guide().model_dump(), distribution=DEFAULT_RULES)
 Key = Literal["storefront","guide","distribution","brand", "faq", "user", "privacy","levels","showcase","posters"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
-Target = Literal["events", "mall", "submit", "home_events", "home_rewards", "services", "support"]
+EventTarget = Annotated[str, StringConstraints(pattern=r"^event_(submit|detail):[1-9][0-9]{0,8}$")]
+Target = Literal["events", "mall", "submit", "home_events", "home_rewards", "services", "support"] | EventTarget
 
 
 class Feature(BaseModel):
@@ -30,7 +31,7 @@ class Feature(BaseModel):
 
 
 class Banner(BaseModel):
-    id: Literal["community","sponsor","shop"]
+    id: str = Field(pattern=r"^(community|sponsor|shop|custom-[a-z0-9]{1,32})$")
     image: str = Field(default="", max_length=500)
     name: Text
     kicker: Text
@@ -55,12 +56,17 @@ class Brand(BaseModel):
     sponsor_caption: Text
     feed_limit: int = Field(ge=1, le=40)
     batch_size: int = Field(ge=1, le=10)
-    banners: list[Banner] = Field(min_length=3,max_length=3)
+    banners: list[Banner] = Field(min_length=3, max_length=10)
 
     @model_validator(mode="after")
     def validate_slots(self):
-        if len({s.id for s in self.banners}) != 3 or self.batch_size > self.feed_limit:
-            raise ValueError("轮播模板不可重复，每批数量不能超过作品池")
+        ids = {s.id for s in self.banners}
+        if len(ids) != len(self.banners) or not {"community", "sponsor", "shop"} <= ids:
+            raise ValueError("请保留三张基础轮播，轮播标识不能重复")
+        if any(s.id.startswith("custom-") and not s.image.strip() for s in self.banners):
+            raise ValueError("请上传新增轮播的背景图")
+        if self.batch_size > self.feed_limit:
+            raise ValueError("每批数量不能超过作品池")
         return self
 
 
@@ -134,13 +140,16 @@ MODELS = dict(storefront=Storefront, guide=Guide, distribution=Distribution, lev
 
 
 @router.get("/content/{name}")
-def public_content(name: Key, db: DB):
+def public_content(name: Key, db: DB, event_links: bool = False, yangge_links: bool = False):
     setting = db.get(AppSetting, "content:" + name)
     result = setting.value if setting else {"revision":0,"content":DEFAULTS[name]}
     if name == "distribution":
         raise bad_request("请在分润后台查看配置")
     if name == "storefront":
-        cfg = result["content"]
+        from app.rules import asset_url
+        cfg = normalize(result["content"])
+        for key in ("cash_image", "flower_image"):
+            cfg[key] = asset_url(cfg[key]) or ""
         ids = set(db.scalars(select(Product.id).where(Product.kind == "charity", Product.active.is_(True))))
         return dict(result, content=dict(cfg, projects=[p for p in cfg["projects"]
                     if cfg["charity_enabled"] and p["published"] and p["product_id"] in ids]))
@@ -153,6 +162,24 @@ def public_content(name: Key, db: DB):
         if content["logo"].startswith("upload:"):
             content["logo"] = asset_url(content["logo"])
         content["banners"] = [dict(b, image=asset_url(b.get("image")) or "") for b in content["banners"]]
+        if any(b["id"] == "custom-yangge" for b in content["banners"]):
+            from app.services.yangge import settings
+            campaign = settings(db, public=False)
+            if not campaign.published or (campaign.hide_legacy_banner and not yangge_links):
+                content["banners"] = [b for b in content["banners"] if b["id"] != "custom-yangge"]
+            elif yangge_links:
+                for banner in content["banners"]:
+                    if banner["id"] == "custom-yangge":
+                        banner.update(primary_target="yangge_signup", secondary_target="yangge_center")
+        # Older mini-programs treat unknown targets as a scroll to the home event list.
+        if not event_links:
+            for banner in content["banners"]:
+                for field in ("primary_target", "secondary_target"):
+                    target = banner.get(field) or ""
+                    if target.startswith("event_submit:"):
+                        banner[field] = "submit"
+                    elif target.startswith("event_detail:"):
+                        banner[field] = "events"
         return dict(result, content=content)
     return result
 
@@ -161,6 +188,8 @@ def public_content(name: Key, db: DB):
 def editable_content(name: Key, db: DB, admin: CurrentAdmin):
     setting = db.get(AppSetting, "content:" + name)
     result = setting.value if setting else {"revision":0,"content":DEFAULTS[name]}
+    if name == "storefront":
+        return dict(result, content=normalize(result["content"]))
     if name == "brand":
         return dict(result, content=Brand.model_validate(result["content"]).model_dump())
     return result
@@ -169,6 +198,8 @@ def editable_content(name: Key, db: DB, admin: CurrentAdmin):
 class Update(BaseModel):
     revision: int = Field(ge=0)
     content: dict
+    category_area: Literal["cash", "flower"] | None = None
+    category_moves: dict[str, str] = Field(default_factory=dict)
 
 
 @router.put("/admin/content/{name}")
@@ -191,6 +222,12 @@ def save_content(name: Key, data: Update, db: DB, admin: CurrentAdmin):
     before = setting.value
     if before["revision"] != data.revision:
         raise bad_request("其他管理员已保存，请刷新后重新编辑")
+    if name == "storefront":
+        # Old clients may not know both pages' banner fields.
+        original = normalize(before["content"])
+        value = {**original, **{k: v for k, v in value.items() if k in data.content}}
+        if data.category_area:
+            move_categories(db, data.category_area, original, value, data.category_moves)
     db.add(AppSetting(key=f"{key}:{data.revision}", value=before))
     setting.value = {"revision":data.revision+1,"content":value}
     db.commit()

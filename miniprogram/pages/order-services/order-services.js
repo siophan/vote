@@ -63,6 +63,10 @@ Page({
       .catch(ui.errorToast)
   },
 
+  openOpc(e) {
+    wx.navigateTo({ url: e.currentTarget.dataset.url })
+  },
+
   goAuth(e) {
     const url = e.currentTarget.dataset.url
     auth.ensureLogin().then(() => wx.navigateTo({ url })).catch(ui.errorToast)

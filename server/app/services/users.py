@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.errors import bad_request
 from app.rules import normalize_city
-from app.models import Order, SeasonReservation, ServiceBooking, Submission, User
+from app.models import OpcApplication, Order, SeasonReservation, ServiceBooking, Submission, User
 from app.services import after_sales, shipping
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation, deleted_openid_prefix
@@ -262,6 +262,7 @@ def delete_account(db: Session, user_id: int) -> User:
         .values(finder_nickname=None, finder_user_name=None, feed_token=None, description="")
         .execution_options(synchronize_session=False)
     )
+    db.execute(delete(OpcApplication).where(OpcApplication.user_id == user.id))
     db.execute(delete(ServiceBooking).where(ServiceBooking.user_id == user.id))
     db.execute(delete(SeasonReservation).where(SeasonReservation.user_id == user.id))
     db.commit()

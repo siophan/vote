@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, UploadFile
 from PIL import Image, ImageOps
 from sqlalchemy import select
 
-from app.services import after_sales
+from app.services import after_sales, storefront
 from app.deps import DB, CurrentAdmin, get_current_admin
 from app.config import UPLOADS_DIR
 from app.errors import bad_request
@@ -27,7 +27,7 @@ from app.schemas import (
     SettingsOut,
 )
 from app.services.payments import mark_refund_offline, refund_order, retry_refund
-from app.services.presenters import product_out
+from app.services.presenters import store_product_out
 from app.services.pricing import get_flower_rate, set_flower_rate
 from app.services.products import create_product, update_product
 
@@ -110,9 +110,9 @@ def save_image(file, db, folder_name):
     return {"image": f"upload:{folder_name}/{name}"}
 
 
-def product_admin_out(p: Product) -> ProductAdminOut:
+def product_admin_out(p: Product, cfg=None) -> ProductAdminOut:
     return ProductAdminOut(
-        **product_out(p).model_dump(),
+        **store_product_out(p, storefront.category_for(cfg, p) if cfg else p.category).model_dump(),
         active=p.active,
         sort_order=p.sort_order,
         image=p.image,
@@ -122,15 +122,20 @@ def product_admin_out(p: Product) -> ProductAdminOut:
 
 
 @router.get("/products", response_model=Page[ProductAdminOut])
-def admin_products(db: DB, pg: PG, q: str = "", mode: Literal["cash", "flower"] | None = None) -> Page[ProductAdminOut]:
+def admin_products(db: DB, pg: PG, q: str = "", mode: Literal["cash", "flower", "exchange", "charity"] | None = None) -> Page[ProductAdminOut]:
     stmt = select(Product)
-    if mode:
+    if mode == "charity":
+        stmt = stmt.where(Product.kind == "charity")
+    elif mode == "exchange":
+        stmt = stmt.where(Product.kind == "goods", Product.cash_price == 0)
+    elif mode:
         stmt = stmt.where(Product.cash_price > 0 if mode == "cash" else Product.cash_price == 0)
     q = q.strip()
     if q:
         stmt = stmt.where(Product.name.ilike(_like(q), escape="\\"))
     products, total = _page(db, stmt, pg, Product.sort_order, Product.id)
-    return Page(items=[product_admin_out(p) for p in products], total=total)
+    cfg = storefront.config(db)
+    return Page(items=[product_admin_out(p, cfg) for p in products], total=total)
 
 
 @router.post("/products", response_model=ProductAdminOut)

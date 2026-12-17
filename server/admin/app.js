@@ -181,7 +181,7 @@
   const desk = createWorkDesk({main,api,esc,busy,toast,copy,pager,fmtTime,safeUrl,showLikes,refreshCounts,
     reasons:REJECT_REASONS, allowed:key=>me.tabs.includes(key), pageSize:PAGE_SIZE});
   const services = serviceEditor({main, api, esc, busy, toast, beijingIso, beijingLocal});
-  const TABS = { overview: renderOverview, submissions: ()=>desk("review"), works: ()=>desk("works"), awards: ()=>desk("awards"), eventstats: ()=>desk("stats"), orders: renderOrders, products: renderProducts, opc: renderOpc, services: ()=>services("academy"), diet: ()=>services("diet"), retreat: ()=>services("retreat"), bookings: ()=>services("bookings"), support: renderSupport, events: ops.programme, content: ()=>homeEditor({main,api,busy,toast}), help: ()=>contentEditor({main,api,busy,toast},['faq','user','privacy']), audit: ops.audit, rankings: ()=>desk("ranking"), selections: ops.selections, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
+  const TABS = { yangge: ()=>yanggePanel({main,api,esc,busy,toast,fmtTime}), sms: ()=>smsPanel({main,api,esc,busy,toast,fmtTime}), overview: renderOverview, submissions: ()=>desk("review"), works: ()=>desk("works"), awards: ()=>desk("awards"), eventstats: ()=>desk("stats"), orders: renderOrders, products: renderProducts, opc: renderOpc, services: ()=>services("academy"), diet: ()=>services("diet"), retreat: ()=>services("retreat"), bookings: ()=>services("bookings"), support: renderSupport, events: ops.programme, content: ()=>homeEditor({main,api,busy,toast}), help: ()=>contentEditor({main,api,busy,toast},['faq','user','privacy']), audit: ops.audit, rankings: ()=>desk("ranking"), selections: ops.selections, users: renderUsers, risk: renderRisk, rules: renderRules, accounts: renderAccounts };
 
   const nav = $("#nav");
   const navToggle = $("#nav-toggle");
@@ -205,11 +205,14 @@
 
   function route() {
     const policy = location.hash === "#opc-policy";
-    const requested = policy ? "opc" : location.hash.slice(1);
+    const storePage = Object.hasOwn(storeRoutes,location.hash.slice(1)) && storeRoutes[location.hash.slice(1)];
+    const applications = location.hash === "#opc-applications";
+    const requested = storePage ? "products" : (policy || applications) ? "opc" : location.hash.slice(1);
     const tab = me.tabs.includes(requested) && Object.hasOwn(TABS,requested) ? requested : me.tabs[0];
     nav.querySelectorAll("a[data-tab]").forEach(link => {
       link.hidden = !me.tabs.includes(link.dataset.tab);
-      if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
+      const matchesOpc = tab !== "opc" || link.hash === (applications ? "#opc-applications" : "#opc");
+      if (matchesOpc && link.dataset.tab === tab && (!link.dataset.store || link.dataset.store === (storePage?.area || "cash"))) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
     nav.querySelectorAll(".nav-group").forEach(group => {
@@ -224,7 +227,9 @@
     const dlg = $("#dialog");
     if (dlg.open) dlg.close();
     main.innerHTML = "";
-    if (policy && tab === "opc") {
+    if (applications && tab === "opc") {
+      busy(null, null, () => opcApplications({main, api, esc, busy, toast, fmtTime}));
+    } else if (policy && tab === "opc") {
       busy(null,null,()=>opcPolicy({main,api,esc,busy,toast,back:()=>{location.hash="opc";}}));
     } else {
       busy(null,null,()=>TABS[tab]());
@@ -493,18 +498,9 @@
 
   // ---------- products ----------
 
-  const prodState = { q: "", mode: "", page: 1 };
-  const PRODUCT_CATEGORIES = {
-    flower: ["好物兑换", "暖心日用", "食养好物", "公益专区"],
-    cash: ["精选好物", "日用百货", "药膳养生", "适老用品", "节气礼盒"],
-  };
+  const prodState = { q: "", mode: "cash", page: 1 };
+  const PRODUCT_CATEGORIES = {};
   let productRequest = 0;
-  const KIND_TEXT = { goods: "实物", charity: "公益" };
-
-  function prodType(p) {
-    return p.cash_price > 0 ? "现金" : p.kind === "charity" ? "公益" : "花兑";
-  }
-
   async function renderSupport() {
     main.innerHTML = '<div class="page-head"><h1>客服与社群</h1><a class="btn" href="#help">管理常见问答</a></div><form id="support-config" class="panel"></form>';
     const f = $("#support-config");
@@ -555,26 +551,32 @@
     return p.cash_price > 0 ? `${yuan(p.cash_price)} · 最多抵 ${yuan(p.max_deduct_cash)}` : `${p.price} 朵`;
   }
 
-  function renderProducts() {
-    main.innerHTML = `<div class="page-head"><div><h1>商品管理</h1><p class="hint">现金商品用现金标价，小红花只能抵扣一部分；花兑商品纯用小红花兑换。</p></div>
-      <button class="btn" id="store-config">商城设置与公益</button><button class="btn primary small" id="prod-new" type="button">新建商品</button></div>
-      <form class="toolbar" id="rate-bar">抵扣汇率：每 1 元 <input name="rate" type="number" min="1" max="10000" step="1" style="width:100px" required> 朵
-        <button class="btn small">保存</button></form>
-      <form class="toolbar" id="prod-bar"><input type="search" name="q" placeholder="搜索商品名称" value="${esc(prodState.q)}">
-        <select name="mode" aria-label="计价方式"><option value="">全部商品</option><option value="flower">积分兑换</option><option value="cash">现金商品</option></select><button class="btn small">筛选</button></form>
-      <div class="table-wrap"><table><thead><tr><th>ID</th><th>图片</th><th>名称</th><th>分类</th><th>类型</th><th>价格</th><th class="num">库存</th><th>上架</th><th>精选</th><th></th></tr></thead>
-      <tbody id="prod-body"></tbody></table></div><div id="prod-pager"></div>`;
-    $("#store-config").onclick=()=>busy(null,null,()=>contentEditor({main,api,busy,toast,back:renderProducts},["storefront"]));
-    busy(null,null,()=>api("/admin/content/storefront")).then(row=>{
-      if (!row || !live(rateForm)) return;
-      PRODUCT_CATEGORIES.flower = [...row.content.flower_categories, "公益专区"];
-      PRODUCT_CATEGORIES.cash = row.content.cash_categories;
-    });
-    $("#prod-new").addEventListener("click", () => editProduct(null));
+  async function renderProducts() {
+    const page = storeRoutes[location.hash.slice(1)] || storeRoutes.products;
+    const root = document.createElement("section");
+    root.className = "store-console";
+    main.replaceChildren(root);
+    const record = await api("/admin/content/storefront");
+    if (!live(root)) return;
+    const view = storeEditor({root, api, esc, busy, toast, record, page, reload:renderProducts});
+    if (page.type !== "list") return;
+    const mode = page.mode;
+    Object.assign(prodState, {mode, q:"", page:1});
+    PRODUCT_CATEGORIES.cash = record.content.cash_categories.filter(c=>c!=="新品上架");
+    PRODUCT_CATEGORIES.flower = record.content.flower_categories;
+    view.innerHTML = `<form class="toolbar" id="prod-bar">
+      <input type="search" name="q" placeholder="搜索名称" aria-label="搜索名称">
+      <button class="btn small">搜索</button>
+      <button class="btn primary" id="prod-new" type="button">＋ ${mode==="charity"?"新增公益项目":mode==="cash"?"新增商品":"新增兑换商品"}</button></form>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>主图</th><th>名称</th><th>分类</th><th>展示</th><th>价格</th><th class="num">库存</th><th>上架</th><th>精选</th><th>操作</th></tr></thead>
+      <tbody id="prod-body"></tbody></table></div><div id="prod-pager"></div>
+      <form class="toolbar" id="rate-bar" ${mode === "cash" ? "" : "hidden"}>抵扣汇率　每 1 元 <input name="rate" type="number" min="1" max="10000" step="1" style="width:100px" required> 朵
+        <button class="btn small">保存</button></form>`;
+    $("#prod-new").onclick = () => editProduct(null);
     const bar = $("#prod-bar");
-    bar.mode.value = prodState.mode;
-    bar.mode.addEventListener("change", () => bar.requestSubmit());
-    bar.addEventListener("submit", (e) => { e.preventDefault(); Object.assign(prodState, { q: bar.q.value.trim(), mode: bar.mode.value, page: 1 }); loadProducts(); });
+    bar.onsubmit = e => {e.preventDefault(); prodState.q=bar.q.value.trim(); prodState.page=1; loadProducts();};
+    loadProducts();
+    if (mode !== "cash") return;
     const rateForm = $("#rate-bar");
     rateForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -584,7 +586,6 @@
       if (res) { rateForm.rate.value = res.flower_rate; toast("汇率已保存"); }
     });
     busy(null, null, () => api("/admin/settings")).then((s) => { if (s && live(rateForm)) rateForm.rate.value = s.flower_rate; });
-    loadProducts();
   }
 
   async function loadProducts() {
@@ -600,11 +601,11 @@
       const tr = document.createElement("tr");
       const img = safeUrl(p.image_url);
       tr.innerHTML = `<td>${p.id}</td><td>${img ? `<img class="thumb" src="${esc(img)}" alt="" loading="lazy">` : `<span class="thumb"></span>`}</td>
-        <td><b>${esc(p.name)}</b>${p.subtitle ? `<div class="meta">${esc(p.subtitle)}</div>` : ""}</td><td>${esc(p.category)}</td>
-        <td>${prodType(p)}</td><td>${prodPrice(p)}</td><td class="num">${p.stock}</td>
+        <td><b>${esc(p.name)}</b>${p.subtitle ? `<div class="meta">${esc(p.subtitle)}</div>` : ""}</td><td>${esc(p.store_category || "未分类")}</td>
+        <td>${p.kind==="charity" ? "公益专区" : !p.storefront ? "商城隐藏" : p.cash_price ? [p.is_new && "新品",p.direct_supply && "源头直供",esc(p.display_tag)].filter(Boolean).join(" · ") || "现金" : "花兑"}</td><td>${prodPrice(p)}</td><td class="num">${p.stock}</td>
         <td><label class="check"><input type="checkbox" data-f="active" ${p.active ? "checked" : ""}></label></td>
         <td><label class="check"><input type="checkbox" data-f="featured" ${p.featured ? "checked" : ""}></label></td>
-        <td><button class="btn small" data-edit>编辑</button></td>`;
+        <td><button class="btn small" data-edit>编辑</button> ${p.kind==="charity"?'<button class="btn small" data-news>进度与结果</button>':""}</td>`;
       tr.querySelectorAll("[data-f]").forEach((box) => box.addEventListener("change", async () => {
         const f = box.dataset.f;
         box.disabled = true;
@@ -618,6 +619,8 @@
         } finally { box.disabled = false; }
       }));
       tr.querySelector("[data-edit]").addEventListener("click", () => editProduct(p));
+      if (p.kind==="charity") tr.querySelector("[data-news]").onclick = () =>
+        busy(null,null,()=>editCharityNews({api,esc,busy,toast,product:p,root:body}));
       body.append(tr);
     });
     pagerEl.replaceChildren(data.total > PAGE_SIZE ? pager(prodState.page, data.total, (pg) => { prodState.page = pg; loadProducts(); }) : "");
@@ -626,24 +629,29 @@
   function editProduct(p) {
     const dlg = $("#dialog");
     const isNew = !p;
-    const mode0 = p ? (p.cash_price > 0 ? "cash" : "flower") : (prodState.mode || "flower");
+    const charity = prodState.mode === "charity";
+    const mode0 = prodState.mode === "cash" ? "cash" : "flower";
     const fenText = (n) => (n / 100).toFixed(2);
     dlg.innerHTML = `<form method="dialog">
-      <h2>${isNew ? "新建商品" : `编辑商品 · ${esc(p.name)}`}</h2>
+      <h2>${isNew ? (charity ? "新增公益项目" : mode0==="cash" ? "新增现金商品" : "新增兑换商品") : `编辑 · ${esc(p.name)}`}</h2>
       <label>名称<input name="name" maxlength="100" required value="${esc(p?.name)}"></label>
-      <label>副标题<input name="subtitle" maxlength="200" value="${esc(p?.subtitle)}"></label>
-      <div><span class="hint">计价方式</span><div class="actions">
-        <label class="check"><input type="radio" name="mode" value="flower" ${mode0 === "flower" ? "checked" : ""}> 小红花</label>
-        <label class="check"><input type="radio" name="mode" value="cash" ${mode0 === "cash" ? "checked" : ""}> 现金</label></div></div>
+      <label>${charity?"项目说明":"副标题"}<input name="subtitle" maxlength="200" value="${esc(p?.subtitle)}"></label>
+      <input type="hidden" name="mode" value="${mode0}">
+      <input type="hidden" name="kind" value="${charity?"charity":"goods"}">
+      <div data-mode="cash" class="store-flags">
+        <label>展示标签<input name="display_tag" maxlength="16" placeholder="留空则显示分类" value="${esc(p?.display_tag)}"></label>
+        <label class="check"><input name="is_new" type="checkbox" ${p?.is_new!==false?"checked":""}> 新品上架</label>
+        <label class="check"><input name="direct_supply" type="checkbox" ${p?.direct_supply!==false?"checked":""}> 源头直供</label>
+      </div>
       <div class="grid2"><label>商品分类<select name="category"></select></label>
-        <label>奖励说明<input name="reward_desc" maxlength="200" value="${esc(p?.reward_desc)}"></label></div>
+        <label ${charity || mode0==="cash" ? "hidden" : ""}>奖励说明<input name="reward_desc" maxlength="200" value="${esc(p?.reward_desc)}"></label></div>
       <label>商品主图<input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
         <small class="hint">支持 JPG、PNG、WebP，最大 8 MB</small></label>
       <img class="product-preview" alt="主图预览" hidden>
       <details><summary>使用图片网址或文件名</summary><label>图片地址<input name="image" maxlength="500" value="${esc(p?.image)}"></label></details>
       <div class="grid2" data-mode="flower">
         <label>价格（朵）<input name="price" type="number" min="1" step="1" value="${p && p.price > 0 ? p.price : ""}"></label>
-        <label>类型<select name="kind">${Object.entries(KIND_TEXT).map(([k, t]) => `<option value="${k}" ${p?.kind === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+        </div>
       <div class="grid2" data-mode="cash">
         <label>现金价（元）<input name="cash_price" inputmode="decimal" placeholder="如 39.90" value="${p && p.cash_price > 0 ? fenText(p.cash_price) : ""}"></label>
         <label>最多抵扣（元）<input name="max_deduct_cash" inputmode="decimal" placeholder="如 15.00，须小于现金价" value="${p && p.cash_price > 0 ? fenText(p.max_deduct_cash) : ""}"></label></div>
@@ -651,12 +659,12 @@
         <label>单件成本（元）<input name="cost_cents" inputmode="decimal" value="${fenText(p?.cost_cents ?? 0)}"></label>
         <label>每单运费成本（元）<input name="shipping_cost_cents" inputmode="decimal" value="${fenText(p?.shipping_cost_cents ?? 0)}"></label>
       </div>
-      <label>参考价 / 划线价（元，可选）<input name="list_price" inputmode="decimal" value="${p?.list_price ? fenText(p.list_price) : ""}"></label>
+      <label ${mode0==="cash"?"":"hidden"}>参考价 / 划线价（元，可选）<input name="list_price" inputmode="decimal" value="${p?.list_price ? fenText(p.list_price) : ""}"></label>
       <div class="grid2"><label>库存<input name="stock" type="number" min="0" step="1" required value="${p ? p.stock : 999}"></label>
         <label>排序（小的在前）<input name="sort_order" type="number" step="1" required value="${p ? p.sort_order : 0}"></label></div>
       <div class="actions"><label class="check"><input type="checkbox" name="active" ${!p || p.active ? "checked" : ""}> 上架</label>
         <label class="check"><input type="checkbox" name="featured" ${p?.featured ? "checked" : ""}> 精选</label>
-        <label class="check"><input type="checkbox" name="storefront" ${p?.storefront ? "checked" : ""}> 龄花优选商城展示（现金商品标为源头直供）</label></div>
+        <label class="check" ${charity?"hidden":""}><input type="checkbox" name="storefront" ${!charity && (!p || p.storefront) ? "checked" : ""}> 在${mode0==="cash"?"龄花优选":"小红花商城"}展示</label></div>
       <p class="error" hidden></p>
       <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn primary" value="save">保存</button></div>
     </form>`;
@@ -683,25 +691,11 @@
     form.image.addEventListener("input", () => { form.photo.value = ""; updatePreview(); });
     dlg.addEventListener("close", () => { if (objectURL) URL.revokeObjectURL(objectURL); }, { once: true });
     updatePreview();
-    form.kind.onchange = () => {
-      if (form.kind.value === "charity") {
-        form.category.value = "公益专区";
-        form.storefront.checked = false;
-      }
-    };
-    const remembered = p ? { [mode0]: p.category } : {};
-    let previousMode;
-    const sync = () => {
-      const mode = form.mode.value;
-      if (previousMode) remembered[previousMode] = form.category.value;
-      const category = remembered[mode] ?? PRODUCT_CATEGORIES[mode][0];
-      const options = [...new Set([...PRODUCT_CATEGORIES[mode], category])];
-      form.category.replaceChildren(...options.map(c => new Option(c || "未分类", c, false, c === category)));
-      previousMode = mode;
-      form.querySelectorAll("[data-mode]").forEach((el) => { el.hidden = el.dataset.mode !== mode; });
-    };
-    form.querySelectorAll("[name=mode]").forEach((r) => r.addEventListener("change", sync));
-    sync();
+    const groups = charity ? ["公益专区"] : PRODUCT_CATEGORIES[mode0];
+    const category = charity ? "公益专区" : p?.store_category || groups[0] || "";
+    const options = [...new Set([...groups, category])];
+    form.category.replaceChildren(...options.map(c=>new Option(c || "未分类",c,false,c===category)));
+    form.querySelectorAll("[data-mode]").forEach(el=>el.hidden=el.dataset.mode!==mode0);
     form.addEventListener("submit", async (e) => {
       if (e.submitter?.value !== "save") return;
       e.preventDefault();
@@ -713,6 +707,7 @@
         stock: Number(form.stock.value), sort_order: Number(form.sort_order.value),
         active: form.active.checked, featured: form.featured.checked, storefront: form.storefront.checked,
       };
+      if (p && !charity && body.category === p.store_category) delete body.category;
       if (!body.name) return fail("请填写名称");
       if (!Number.isInteger(body.stock) || body.stock < 0) return fail("库存需为不小于 0 的整数");
       // Orders move stock while the form is open: send it only when the operator changed it,
@@ -736,6 +731,7 @@
         if (body.storefront && cap > Math.floor(cash / 5)) return fail("龄花优选的抵扣上限不能超过售价的 20%");
         const original = form.list_price.value.trim() ? toFen(form.list_price.value) : 0;
         if (!Number.isFinite(original) || (original !== 0 && original <= cash)) return fail("划线价须高于现金售价");
+        Object.assign(body, {display_tag:form.display_tag.value.trim(),is_new:form.is_new.checked,direct_supply:form.direct_supply.checked});
         Object.assign(body, { kind: "goods", price: 0, cash_price: cash, max_deduct_cash: cap, list_price: original });
       } else {
         const price = Number(form.price.value);

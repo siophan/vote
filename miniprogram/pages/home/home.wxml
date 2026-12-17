@@ -3,14 +3,15 @@
   <view class="r-endorse">
     <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}</view>
 
-  <!-- ① Banner 三张轮播 -->
+  <!-- ① 按后台发布顺序轮播 -->
   <view class="banner-frame" bindtouchstart="startSwipe" bindtouchend="endSwipe">
     <view
       wx:for="{{banners}}"
       wx:key="id"
       wx:for-item="banner"
-      class="banner banner-{{banner.id}} {{index === bannerIndex ? 'active' : ''}}"
+      class="banner banner-{{banner.id}} {{banner.custom ? 'banner-custom' : ''}} {{index === bannerIndex ? 'active' : ''}}"
       aria-hidden="{{index !== bannerIndex}}"
+      data-slide="{{banner.id}}" bindtap="openSpecial"
     >
       <image wx:if="{{banner.image}}" src="{{banner.image}}" mode="aspectFill" class="banner-art"/>
       <view class="banner-scrim"></view>
@@ -23,13 +24,13 @@
       <text wx:if="{{banner.id === 'shop'}}" class="market-stamp">源头直供 · 平价</text>
       <view class="banner-copy">
         <view class="banner-kicker">{{banner.kicker}}</view>
-        <view class="banner-heading">{{banner.line}}
+        <view class="banner-heading">{{banner.line}}<text wx:if="{{banner.goldComma}}">，</text>
           <view>{{banner.prefix}}<text>{{banner.highlight}}</text></view>
         </view>
         <text class="banner-description">{{banner.description}}</text>
         <view class="banner-actions">
-          <button class="banner-action primary-action" data-slide="{{banner.id}}" bindtap="onBannerPrimary">{{banner.primary}}</button>
-          <button class="banner-action secondary-action" data-slide="{{banner.id}}" bindtap="onBannerSecondary">{{banner.secondary}}</button>
+          <button class="banner-action primary-action" data-slide="{{banner.id}}" data-action="signup" catchtap="onBannerPrimary">{{banner.primary}}</button>
+          <button class="banner-action secondary-action" data-slide="{{banner.id}}" catchtap="onBannerSecondary">{{banner.secondary}}</button>
         </view>
       </view>
       <view class="banner-features">
@@ -46,35 +47,37 @@
     </button>
   </view>
 
-  <!-- ② 最新上传，按后台设置分批展示 -->
+  <!-- ② 最新上传，单行按投稿时间倒序滚动 -->
   <view id="fresh-section" class="r-sec">
     <view class="r-lft">
       <view class="r-h3">最新上传</view>
       <text class="r-sub">伙伴们的最新投稿</text>
     </view>
-    <text class="r-more" bindtap="goEvents">查看更多 ›</text>
   </view>
-  <view class="r-vlist-grid" wx:if="{{fresh.length}}">
-    <navigator wx:for="{{fresh}}" wx:key="id" class="r-vc" url="/pages/work/work?id={{item.id}}">
-      <view class="r-im">
-        <image src="{{item.cover}}" mode="aspectFill"/>
-        <text wx:if="{{item.id === newestId}}" class="r-new">NEW</text>
-        <text class="r-play">▶</text>
-      </view>
-      <view class="r-bd">
-        <view class="r-t">{{item.title}}</view>
-        <view class="r-d">
-          <view class="r-meta-l">
-            <text class="r-name">{{item.nickname}}</text>
-            <text wx:if="{{item.when}}" class="r-tm"> · {{item.when}}</text>
-          </view>
-          <text class="r-heart">♡ {{item.likes}}</text>
+  <swiper wx:if="{{fresh.length}}" class="r-vlist {{fresh.length === 1 ? 'r-single' : ''}}"
+    display-multiple-items="{{fresh.length > 1 ? 2 : 1}}" current="{{freshIndex}}" bindchange="onFreshChange"
+    autoplay="{{fresh.length > 2}}" circular="{{fresh.length > 2}}" interval="3000" duration="500">
+    <swiper-item wx:for="{{fresh}}" wx:key="id">
+      <navigator class="r-vc" url="/pages/work/work?id={{item.id}}">
+        <view class="r-im">
+          <image src="{{item.cover}}" mode="aspectFill"/>
+          <text wx:if="{{index === 0}}" class="r-new">NEW</text>
+          <text class="r-play">▶</text>
         </view>
-      </view>
-    </navigator>
-  </view>
-  <view wx:if="{{!fresh.length}}" class="r-empty">{{feedError ? '作品暂时无法加载，下拉重试' : '暂无已审核作品'}}</view>
-  <view wx:if="{{hasNextBatch}}" class="r-next" bindtap="nextBatch" role="button">换一批 ›</view>
+        <view class="r-bd">
+          <view class="r-t">{{item.title}}</view>
+          <view class="r-d">
+            <view class="r-meta-l">
+              <text class="r-name">{{item.nickname}}</text>
+              <text wx:if="{{item.when}}" class="r-tm"> · {{item.when}}</text>
+            </view>
+            <text class="r-heart">♡ {{item.likes}}</text>
+          </view>
+        </view>
+      </navigator>
+    </swiper-item>
+  </swiper>
+  <view wx:elif="{{!feedLoading}}" class="r-empty">{{feedError ? '作品暂时无法加载，下拉重试' : '暂无已审核作品'}}</view>
 
   <!-- ③ 正在发生（对称双列 6 场，统一「参加赛事」按钮） -->
   <view id="featured-events">
@@ -147,10 +150,10 @@
         <view class="r-h3">参加赛事，赢取好礼</view>
         <text class="r-sub">小红花可回商城兑换</text>
       </view>
-      <text class="r-more nowrap" bindtap="goMall">查看商城 ›</text>
+      <text class="r-more nowrap" bindtap="goRewards">查看商城 ›</text>
     </view>
     <view class="r-gifts">
-      <view wx:for="{{rewards}}" wx:key="id" class="r-gt" data-id="{{item.id}}" bindtap="goMall">
+      <view wx:for="{{rewards}}" wx:key="id" class="r-gt" data-id="{{item.id}}" bindtap="goRewards">
         <view class="r-im">
           <image src="{{item.cover}}" mode="widthFix"/>
         </view>

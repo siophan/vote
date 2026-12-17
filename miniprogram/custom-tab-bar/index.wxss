@@ -10,3 +10,8 @@
 .mall-nav.compact { height: calc(60px + env(safe-area-inset-bottom)); padding: 0 0 calc(4px + env(safe-area-inset-bottom)); background: #FFFDF8; }
 .compact .mall-tab { gap: 2px; font-size: 10px; font-weight: 400; line-height: normal; }
 .compact .mall-tab image { width: 21px; height: 21px; }
+
+.mall-nav.storefront { height: calc(62px + env(safe-area-inset-bottom)); padding-top: 5px; }
+.storefront .mall-tab { font-weight: 400; font-size: 10px; }
+.storefront .mall-tab.chosen { font-weight: 800; color: #C44E1E; }
+.storefront .mall-tab image { width: 22px; height: 22px; }

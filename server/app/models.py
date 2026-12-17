@@ -68,6 +68,51 @@ class User(TimestampMixin, Base):
         return (self.openid or "").startswith("lhl-preview-")
 
 
+class YanggeWork(TimestampMixin, Base):
+    __tablename__ = "yangge_works"
+    __table_args__ = (
+        Index("uq_yangge_video", "video_url", unique=True,
+              postgresql_where=text("status <> 'rejected'"), sqlite_where=text("status <> 'rejected'")),
+        Index("ix_yangge_list", "status", "period", "event_key"),
+        UniqueConstraint("feed_token", name="uq_yangge_token"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    period: Mapped[int] = mapped_column(Integer)
+    event_key: Mapped[str] = mapped_column(String(40))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    video_url: Mapped[str] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(12), default="pending")
+    title: Mapped[str] = mapped_column(String(100), default="")
+    cover: Mapped[str] = mapped_column(String(500), default="")
+    feed_token: Mapped[str | None] = mapped_column(String(500))
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("admin_accounts.id"))
+
+
+class YanggeVote(Base):
+    __tablename__ = "yangge_votes"
+    work_id: Mapped[int] = mapped_column(ForeignKey("yangge_works.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class YanggeReservation(Base):
+    __tablename__ = "yangge_reservations"
+    period: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class YanggeAward(Base):
+    __tablename__ = "yangge_awards"
+    work_id: Mapped[int] = mapped_column(ForeignKey("yangge_works.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), primary_key=True)
+    title: Mapped[str] = mapped_column(String(60))
+    flowers: Mapped[int] = mapped_column(Integer)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("admin_accounts.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Season(Base):
     __tablename__ = "seasons"
     sort_order: Mapped[int] = mapped_column(Integer,default=0,server_default="0")
@@ -261,6 +306,9 @@ class Product(TimestampMixin, Base):
     subtitle: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     reward_desc: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     category: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    display_tag: Mapped[str] = mapped_column(String(16), nullable=False, default="", server_default="")
+    is_new: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    direct_supply: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     kind: Mapped[str] = mapped_column(String(16), nullable=False, default="goods")
     price: Mapped[int] = mapped_column(Integer, nullable=False)
     image: Mapped[str] = mapped_column(String(500), nullable=False, default="")
@@ -479,6 +527,55 @@ class Promoter(TimestampMixin, Base):
     channel_center_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
 
     user: Mapped[User | None] = relationship(lazy="selectin")
+
+
+class OpcApplication(Base):
+    """One immutable submission per attempt. Only a pending attempt may be reviewed."""
+
+    __tablename__ = "opc_applications"
+    __table_args__ = (
+        CheckConstraint("type IN ('OPC_MANAGER','CHANNEL_CENTER')", name="role"),
+        CheckConstraint("status IN ('pending','approved','rejected')", name="status"),
+        Index("uq_opc_pending_user_role", "user_id", "type", unique=True,
+              postgresql_where=text("status = 'pending'"), sqlite_where=text("status = 'pending'")),
+        Index("ix_opc_applicant_history", "user_id", "type", "id"),
+        Index("ix_opc_review_queue", "status", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    type: Mapped[str] = mapped_column(String(20))
+    real_name: Mapped[str] = mapped_column(String(40))
+    phone: Mapped[str] = mapped_column(String(11))
+    region: Mapped[list] = mapped_column(JSON)
+    community: Mapped[str] = mapped_column(String(100))
+    direction: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    reason: Mapped[str | None] = mapped_column(String(300))
+    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("admin_accounts.id"))
+    promoter_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SmsDelivery(Base):
+    """One record per review. Never copy an applicant's phone or text into the log."""
+
+    __tablename__ = "sms_deliveries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("opc_applications.id", ondelete="CASCADE"), unique=True
+    )
+    scene: Mapped[str] = mapped_column(String(16))
+    recipient: Mapped[str] = mapped_column(String(16))
+    template: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(default=0)
+    result: Mapped[str | None] = mapped_column(String(128))
+    biz_id: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class UserAttribution(Base):

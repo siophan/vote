@@ -65,6 +65,8 @@ def test_filters_recommendations_and_export(client):
     assert action(client,w,"tag",3,"红梅").is_success
     for order in ("popular","latest"):
         assert client.get(B+"/works/feed?order="+order).json()[0]["id"]==w
+    latest = client.get(B+"/works/feed?order=latest&prioritize_recommended=false&limit=1")
+    assert [row["id"] for row in latest.json()] == [second]
     res=client.get(D+"?tag=红梅&view=works&status=home&event=1&mode=link",headers=ADMIN)
     assert res.json()["total"]==1
     assert client.get(D+"/options",headers=ADMIN).json()["tags"]==["红梅"]

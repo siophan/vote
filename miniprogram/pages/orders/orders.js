@@ -276,6 +276,11 @@ Page({
   },
 
   goMall() {
+    if (this.flowersOnly) {
+      const stack = getCurrentPages()
+      if (stack[stack.length - 2]?.route === 'pages/flower-mall/flower-mall') return wx.navigateBack()
+      return wx.redirectTo({ url: '/pages/flower-mall/flower-mall' })
+    }
     wx.switchTab({ url: '/pages/mall/mall' })
   }
 })

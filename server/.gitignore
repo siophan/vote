@@ -5,4 +5,5 @@ __pycache__/
 .env
 static/uploads/*
 !static/uploads/.gitkeep
-static/assets/
+static/assets/*
+!static/assets/opc-community.png

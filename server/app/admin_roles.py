@@ -2,7 +2,7 @@ from typing import Literal
 
 Role = Literal["admin", "editor", "reviewer", "commerce", "service", "members", "support"]
 ROLE_TABS = {
-    "admin": ["overview","events","submissions","works","rankings","awards","eventstats","orders","selections","products","opc","services","diet","retreat","bookings","support","content","help","users","risk","rules","accounts","audit"],
+    "admin": ["overview","events","submissions","works","rankings","awards","eventstats","orders","selections","products","opc","services","diet","retreat","bookings","support","content","help","users","risk","rules","accounts","sms","audit"],
     "editor": ["events","content","works","rankings","awards","eventstats"],
     "reviewer": ["submissions","rankings","risk","eventstats"],
     "commerce": ["orders","products","selections","opc"],
@@ -10,7 +10,11 @@ ROLE_TABS = {
     "members": ["users","risk","rules"],
     "support": ["support","help"],
 }
+for role in ("admin", "editor", "reviewer"):
+    ROLE_TABS[role].append("yangge")
+
 RESOURCES = {
+    "yangge": "yangge",
     "work-desk":"rankings", "works":"works", "awards":"awards", "event-stats":"eventstats",
     "programme":"events", "submissions":"submissions", "rankings":"rankings",
     "risk":"risk", "likes":"risk", "invitations":"risk", "users":"users", "flower-rules":"rules",
@@ -23,6 +27,13 @@ def permitted(role, path, params):
     if role == "admin" or path in ("me","me/password"):
         return True
     resource = path.split("/",1)[0]
+    if resource == "yangge" and path != "yangge":
+        if path.endswith("/review"):
+            return role == "reviewer"
+        if path.endswith("/settings"):
+            return role == "editor"
+        if path.endswith("/award"):
+            return False
     tab = RESOURCES.get(resource)
     if resource == "media":
         tab = params.get("scope")

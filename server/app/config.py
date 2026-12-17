@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://localhost/linghuali"
     JWT_SECRET: str = "change-me"
     JWT_EXPIRE_DAYS: int = 30
+    SMS_ENCRYPTION_KEY: str = ""
     WECHAT_APPID: str = ""
     WECHAT_SECRET: str = ""
     WECHAT_MOCK_LOGIN: bool = True

@@ -1,3 +1,5 @@
 {
-  "navigationBarTitleText": "OPC 主理人中心"
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "OPC 主理人中心",
+  "backgroundColor": "#F7F3EC"
 }

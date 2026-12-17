@@ -6,9 +6,7 @@ const ui = require('./utils/ui')
 
 App({
   globalData: {
-    user: null,
-    // 从小红花页跳到商城时预选的分类
-    mallCategory: null
+    user: null
   },
 
   onLaunch(options) {

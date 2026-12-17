@@ -29,6 +29,7 @@ def level_info(growth_value: int, levels=LEVELS) -> tuple[str, str | None, int |
 
 
 REASON_TEXT = {
+    "yangge_award": "秧歌迎新年赛事奖励",
     "signup_bonus": "新人礼",
     "enroll_bonus": "报名奖励",
     "submission_approved": "投稿通过",

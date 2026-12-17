@@ -1,0 +1,8 @@
+<view class="opc-top" style="padding-top:{{statusHeight}}px">
+  <view class="opc-nav" style="height:{{navHeight}}px">
+    <view class="opc-back" bindtap="goBack" aria-role="button" aria-label="返回">
+      <image src="./icons/back.svg" />
+    </view>
+    {{navTitle}}
+  </view>
+</view>

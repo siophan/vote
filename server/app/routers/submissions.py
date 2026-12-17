@@ -35,15 +35,16 @@ router = APIRouter(tags=["submissions"])
 
 @router.get("/works/feed")
 def public_works(db: DB, order: Literal["latest", "popular"] = "latest", category: str = "", limit: int = 8,
-                 season_id: int | None = None):
+                 season_id: int | None = None, prioritize_recommended: bool = True):
     stmt = rankable(select(Submission).join(Event))
     if season_id is not None:
         stmt = stmt.where(Event.season_id == season_id)
     if category:
         stmt = stmt.where(False)
-    flag = WorkControl.homepage if order == "latest" else WorkControl.popular
-    recommended = Submission.id.in_(select(WorkControl.work_id).where(flag))
-    stmt = stmt.order_by(case((recommended, 0), else_=1))
+    if order == "popular" or prioritize_recommended:
+        flag = WorkControl.homepage if order == "latest" else WorkControl.popular
+        recommended = Submission.id.in_(select(WorkControl.work_id).where(flag))
+        stmt = stmt.order_by(case((recommended, 0), else_=1))
     sort = Submission.created_at.desc() if order == "latest" else Submission.like_count.desc()
     works = db.scalars(stmt.order_by(sort, Submission.id.desc()).limit(min(40, max(1, limit)))).unique()
     return [

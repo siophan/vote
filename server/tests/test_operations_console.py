@@ -6,6 +6,38 @@ from tests.test_shop import ADDRESS
 ROOT="/api/v1"
 
 
+def test_home_add_reorder_remove_banner(client):
+    path = ROOT + "/admin/content/brand"
+    original = client.get(path, headers=ADMIN).json()
+    draft = deepcopy(original)
+    banners = draft["content"]["banners"]
+    extra = dict(banners[0], id="custom-yangge", name="秧歌迎新年", image="yangge.webp",
+                 primary_target="event_submit:154", secondary_target="event_detail:154")
+    for invalid in (dict(extra, image=""), dict(extra, id=banners[0]["id"]),
+                    dict(extra, primary_target="event_submit:0")):
+        banners.append(invalid)
+        assert client.put(path, headers=ADMIN, json=draft).status_code == 400
+        banners.pop()
+    banners.append(extra)
+    assert client.put(path, headers=ADMIN, json=draft).is_success
+    saved = client.get(path, headers=ADMIN).json()
+    assert saved["content"]["banners"] == banners
+    public = client.get(ROOT + "/content/brand").json()["content"]["banners"]
+    assert public[-1]["image"].endswith("/yangge.webp")
+    assert public[-1]["primary_target"] == "submit"
+    assert public[-1]["secondary_target"] == "events"
+    direct = client.get(ROOT + "/content/brand?event_links=true").json()["content"]["banners"]
+    assert direct[-1]["primary_target"] == "event_submit:154"
+    assert direct[-1]["secondary_target"] == "event_detail:154"
+    ordered = saved["content"]["banners"]
+    ordered.insert(0, ordered.pop())
+    reordered = client.put(path, headers=ADMIN, json=saved).json()
+    assert client.get(ROOT + "/content/brand").json()["content"]["banners"][0]["id"] == extra["id"]
+    reordered["content"]["banners"].pop(0)
+    assert client.put(path, headers=ADMIN, json=reordered).json()["content"] == original["content"]
+    assert client.get(path + "/versions", headers=ADMIN).json()[-1] == original
+
+
 def test_publish_defaults_revision_and_permissions(client):
     staff=client.post(ROOT+"/admin/accounts",headers=ADMIN,json={
         "username":"support-staff","password":"support-fixture-pass","role":"support"}).json()

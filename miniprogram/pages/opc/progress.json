@@ -1,0 +1,6 @@
+{
+  "enablePullDownRefresh": true,
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "申请进度",
+  "backgroundColor": "#F7F3EC"
+}

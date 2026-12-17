@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.deps import CurrentAdmin, CurrentUser, DB
 from app.errors import bad_request, not_found
 from app.models import AppSetting, CommissionLedger, MonthlyTier, Promoter, User, UserAttribution, utcnow
+from app.routers import opc_applications
 from app.services.orders import lock_order
 from app.services.opc import (
     BEIJING,
@@ -29,6 +30,7 @@ from app.services.opc import (
 )
 
 router = APIRouter(tags=["opc"])
+router.include_router(opc_applications.router)
 
 
 class PromoterCreateIn(BaseModel):
@@ -171,6 +173,7 @@ def my_opc_dashboard(user: CurrentUser, db: DB) -> dict:
         for t, cfg in build_tiers(rules).items()
     ]
     return {
+        "applications": opc_applications.dashboard_applications(db, user.id),
         "is_manager": manager is not None,
         "is_channel_center": channel is not None,
         "manager": _promoter_dict(db, manager) if manager else None,
@@ -226,8 +229,8 @@ def admin_list_promoters(
 
 @router.post("/admin/opc/promoters")
 def admin_create_promoter(data: PromoterCreateIn, _: CurrentAdmin, db: DB) -> dict:
-    if data.user_id is not None and db.get(User, data.user_id) is None:
-        raise bad_request("关联用户不存在")
+    if data.user_id is not None:
+        opc_applications.check_new_role(db, data.user_id, data.type)
     if data.channel_center_id is not None:
         ch = db.get(Promoter, data.channel_center_id)
         if ch is None or ch.type != "CHANNEL_CENTER":
@@ -260,9 +263,8 @@ def admin_update_promoter(promoter_id: int, data: PromoterUpdateIn, _: CurrentAd
         p.name = data.name.strip()
     if data.status is not None:
         p.status = data.status
-    if data.user_id is not None:
-        if db.get(User, data.user_id) is None:
-            raise bad_request("关联用户不存在")
+    if data.user_id is not None and data.user_id != p.user_id:
+        opc_applications.check_new_role(db, data.user_id, p.type)
         p.user_id = data.user_id
         clear_self_attributions(db, p, data.user_id)
     if data.channel_center_id is not None and p.type == "OPC_MANAGER":
