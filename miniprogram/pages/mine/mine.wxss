@@ -4,7 +4,7 @@
 .sec-desc { display: flex; align-items: center; flex: 0 0 auto; min-height: 72rpx; padding-left: 20rpx; color: var(--muted); font-size: var(--fs-sm); }
 
 /* 头卡：第一行头像 + 名字（占满宽度），第二行小红花徽章，再下面是成长进度 */
-.hero { background: linear-gradient(135deg, var(--brand-soft), var(--paper-deep)); border: 2rpx solid rgba(181, 70, 26, 0.15); border-radius: var(--radius-lg); padding: var(--card-pad); margin-bottom: var(--gap-card); }
+.hero { background: linear-gradient(135deg, var(--brand-soft), var(--line)); border: 2rpx solid rgba(181, 70, 26, 0.15); border-radius: var(--radius-lg); padding: var(--card-pad); margin-bottom: var(--gap-card); }
 .hero .r1 { display: flex; align-items: center; gap: 24rpx; }
 .mine-page .avatar { width: 112rpx; height: 112rpx; border-radius: 50%; background: #fff; box-shadow: 0 4rpx 12rpx rgba(150, 80, 20, .18); }
 .hu { flex: 1; min-width: 0; }
@@ -16,7 +16,7 @@
 .flower-pill .n { font-size: var(--fs-xl); line-height: 1.2; font-weight: 900; color: var(--brand-deep); }
 .flower-pill .l { font-size: var(--fs-sm); font-weight: 700; color: var(--muted); }
 .hero .prog { height: 14rpx; background: rgba(181, 70, 26, .14); border-radius: 999rpx; margin: 24rpx 0 12rpx; overflow: hidden; }
-.hero .prog .fill { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--amber)); border-radius: 999rpx; }
+.hero .prog .fill { display: block; height: 100%; background: var(--brand); border-radius: 999rpx; }
 .hero .lvl { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16rpx; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 .hero .lvl .bold { color: var(--brand-deep); font-weight: 800; }
 

@@ -48,7 +48,7 @@ picker .r-form-tip { display: flex; align-items: center; min-height: 96rpx; }
 .r-req { color: var(--brand-deep); }
 .r-cpr { margin-left: auto; display: inline-flex; align-items: center; min-height: 72rpx; padding: 0 0 0 24rpx; color: var(--brand-deep); font-size: var(--fs-sm); font-weight: 700; }
 .textarea.r-link { height: 160rpx; line-height: 1.5; word-break: break-all; }
-.link-placeholder, .entry-placeholder { color: var(--placeholder); }
+.link-placeholder, .entry-placeholder { color: var(--muted); }
 .picker-box.is-fixed { background: var(--cream); }
 /* 多组别可选时「›」靠右 */
 .picker-arrow { margin-left: auto; padding-left: 16rpx; }

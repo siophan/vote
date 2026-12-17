@@ -21,7 +21,7 @@
 .app-field { margin-top: 32rpx; }
 .app-field .i { margin-right: 6rpx; color: var(--brand-deep); font-style: normal; }
 /* 输入框外壳沿用 .input / .picker-box 的外观；未选择时显示占位色 */
-.app-field .box { min-height: 100rpx; padding: 0 30rpx; color: var(--placeholder); }
+.app-field .box { min-height: 100rpx; padding: 0 30rpx; color: var(--muted); }
 .app-field .selected { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-field .entry { width: 100%; color: var(--ink); font-size: var(--fs-md); }
 .app-field .box.area { min-height: 168rpx; align-items: flex-start; padding-top: 28rpx; padding-bottom: 20rpx; line-height: 1.6; }

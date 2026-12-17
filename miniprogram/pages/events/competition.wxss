@@ -10,7 +10,7 @@
 /* 作品两列：图定高，名称最多两行，点赞数贴底 */
 .r-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-card); }
 .r-gi { display: flex; flex-direction: column; background: var(--paper); border: 2rpx solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
-.r-vim { position: relative; height: 212rpx; background: var(--paper-deep); }
+.r-vim { position: relative; height: 212rpx; background: var(--line); }
 .r-vim image { width: 100%; height: 100%; display: block; }
 .r-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 64rpx; height: 64rpx; border-radius: 50%; border: 2rpx solid white; background: rgba(0,0,0,.42); display: flex; align-items: center; justify-content: center; }
 .r-play:after { content: ""; border-style: solid; border-width: 12rpx 0 12rpx 20rpx; border-color: transparent transparent transparent white; margin-left: 6rpx; }

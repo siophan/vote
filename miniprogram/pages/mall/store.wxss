@@ -38,7 +38,7 @@
   border-radius: var(--radius-md);
   overflow: hidden;
 }
-.store-photo { width: 100%; background: var(--paper-deep); }
+.store-photo { width: 100%; background: var(--line); }
 /* 商品名最多两行，不再单行截断 */
 .store-name { font-size: var(--fs-md); line-height: 1.4; font-weight: 800; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .store-page button.store-action {
@@ -50,7 +50,7 @@
   font-weight: 800;
   line-height: 1.3;
 }
-.store-page button.store-action[disabled] { background: var(--paper-deep); color: var(--muted); }
+.store-page button.store-action[disabled] { background: var(--line); color: var(--muted); }
 .store-state { text-align: center; color: var(--muted); padding: 84rpx 0; font-size: var(--fs-md); }
 
 .store-cover { position: absolute; width: 100%; height: 100%; left: 0; top: 0; opacity: .54; pointer-events: none; }

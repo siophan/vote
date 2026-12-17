@@ -6,7 +6,7 @@
   position: relative;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  background: var(--paper-deep);
+  background: var(--line);
   box-shadow: 0 12rpx 40rpx rgba(90, 60, 30, 0.14);
 }
 .banner-frame::before {
