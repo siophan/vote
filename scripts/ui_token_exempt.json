@@ -37,5 +37,8 @@
   ],
   "pages/submit/submit.wxss": [
     "#ffe2af"
+  ],
+  "pages/flower-rules/index.wxss": [
+    "#eaf1f9"
   ]
 }
