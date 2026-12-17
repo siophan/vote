@@ -6,6 +6,8 @@ page { --yangge-red-soft: #FCEAEC; }
 .page.yg-page { padding-top: 0; }
 .yg-header { position: sticky; top: 0; z-index: 6; margin: 0 calc(-1 * var(--page-x)) var(--gap-title); background: var(--cream); }
 .yg-title { position: relative; display: flex; align-items: center; justify-content: center; font-size: var(--fs-xl); line-height: 1.3; font-weight: 900; letter-spacing: 1rpx; }
+/* 大字模式下导航标题保持默认字号（原生导航栏标题也不随大字放大）：大字档 --fs-lg = 默认档 --fs-xl */
+.large .yg-title { font-size: var(--fs-lg); }
 .yg-back { position: absolute; left: 0; top: 0; width: 96rpx; height: 100%; display: flex; align-items: center; justify-content: center; }
 .chevron { width: 18rpx; height: 18rpx; border-left: 4rpx solid; border-bottom: 4rpx solid; transform: rotate(45deg); }
 

@@ -2,7 +2,7 @@
   <view class="entry-nav" style="padding-top:{{statusHeight}}px">
     <view class="nav-row" style="height:{{navHeight}}px">
       <view class="nav-back" bindtap="goBack" aria-role="button" aria-label="返回">‹</view>
-      报名投稿
+      <view class="nav-title">报名投稿</view>
     </view>
   </view>
   <view wx:if="{{loadError}}" class="r-form-tip" bindtap="loadEvents">{{loadError}} · 点击重试</view>

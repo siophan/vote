@@ -19,6 +19,8 @@
   font-weight: 800;
   color: var(--ink);
 }
+/* 大字模式下导航标题保持默认字号（原生导航栏标题也不随大字放大）：大字档 --fs-lg = 默认档 --fs-xl */
+.large .opc-nav { font-size: calc(var(--fs-lg) * 1.06); }
 .opc-back {
   position: absolute;
   left: 0;

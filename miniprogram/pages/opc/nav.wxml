@@ -3,6 +3,6 @@
     <view class="opc-back" bindtap="goBack" aria-role="button" aria-label="返回">
       <image src="./icons/back.svg" />
     </view>
-    {{navTitle}}
+    <view class="nav-title">{{navTitle}}</view>
   </view>
 </view>
