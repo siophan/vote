@@ -263,7 +263,7 @@ button.btn-block { width: 100%; }
 
 /* 表单 */
 .field { margin-top: 28rpx; }
-.field-label { display: block; color: var(--muted); font-size: var(--fs-sm); margin-bottom: 12rpx; font-weight: 700; }
+.field-label { display: block; color: var(--ink); font-size: var(--fs-md); line-height: 1.4; margin-bottom: 12rpx; font-weight: 700; }
 .input, .picker-box, .textarea {
   width: 100%;
   min-height: 96rpx;
