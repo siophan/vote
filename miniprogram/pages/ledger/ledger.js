@@ -1,9 +1,10 @@
 const api = require('../../utils/request')
 const format = require('../../utils/format')
+const largeText = require('../../utils/large-text')
 
 const PAGE_SIZE = 30
 
-Page({
+Page(Object.assign({}, largeText.mixin, {
   data: { balance: '0', items: [], total: 0, page: 0, hasMore: true, loading: false, error: '' },
 
   onLoad() {
@@ -60,4 +61,4 @@ Page({
         this.setData({ loading: false, error: err.message })
       })
   }
-})
+}))
