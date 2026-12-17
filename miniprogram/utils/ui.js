@@ -14,7 +14,7 @@ function confirm(title, content, confirmText = '确定') {
       title,
       content,
       confirmText,
-      confirmColor: '#d97945',
+      confirmColor: '#B5461A',
       cancelColor: '#78685b',
       success: (res) => resolve(!!res.confirm),
       fail: () => resolve(false)
@@ -30,7 +30,7 @@ function notice(title, content) {
       content,
       showCancel: false,
       confirmText: '知道了',
-      confirmColor: '#d97945',
+      confirmColor: '#B5461A',
       complete: () => resolve()
     })
   })

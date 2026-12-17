@@ -91,7 +91,7 @@ Page({
           content: '1. 回到微信，打开「文件传输助手」或任意聊天\n2. 长按输入框，粘贴并发送\n3. 点一下发出的链接，就能看视频',
           showCancel: false,
           confirmText: '知道了',
-          confirmColor: '#d97945'
+          confirmColor: '#B5461A'
         })
       }
     })

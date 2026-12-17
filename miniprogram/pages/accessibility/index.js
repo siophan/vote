@@ -2,9 +2,10 @@ const api = require('../../utils/request')
 const auth = require('../../utils/auth')
 const access = require('../../utils/accessibility')
 const ui = require('../../utils/ui')
+const largeText = require('../../utils/large-text')
 Page({
-  data: { prefs: access.read(), loggedIn: false, busy: false, ready: false, error: '' },
-  onShow() { this.load() },
+  data: { largeText: !!access.read().large_text, prefs: access.read(), loggedIn: false, busy: false, ready: false, error: '' },
+  onShow() { largeText.mixin.onShow.call(this); this.load() },
   async load() {
     const token = auth.getToken()
     this.setData({ loggedIn: !!token, ready: !token, prefs: access.read(), error: '' })
@@ -12,7 +13,7 @@ Page({
     try {
       const prefs = await api.get('/me/accessibility')
       if (token !== auth.getToken()) return
-      access.store(prefs); this.setData({ prefs, ready: true })
+      access.store(prefs); this.setData({ prefs, ready: true, largeText: !!prefs.large_text })
     } catch (e) { this.setData({ error: e.message }) }
   },
   async change(e) {
@@ -23,7 +24,7 @@ Page({
     try {
       if (token) await api.request('/me/accessibility', { method: 'PUT', auth: true, data: prefs })
       if (token !== auth.getToken()) return this.load()
-      access.store(prefs); this.setData({ prefs })
+      access.store(prefs); this.setData({ prefs, largeText: !!prefs.large_text })
       if (e.currentTarget.dataset.key === 'narration') { if (prefs.narration) access.speak('mine'); else access.stop() }
     } catch (err) { ui.errorToast(err); this.load() }
     finally { this.setData({ busy: false }) }
