@@ -46,5 +46,8 @@
     "#a81e1a",
     "#8c1512",
     "#ffe9a8"
+  ],
+  "pages/order-services/order-services.wxss": [
+    "#eaf1f7"
   ]
 }
