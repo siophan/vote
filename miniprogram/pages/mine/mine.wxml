@@ -1,10 +1,10 @@
-<view class="ref-page mine-v16 {{prefs.large_text ? 'large' : ''}}">
+<view class="page with-tab mine-page {{prefs.large_text ? 'large' : ''}}">
   <!-- 顶部媒体共建条 -->
-  <view class="r-endorse">
-    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}
+  <view class="endorse">
+    <text class="endorse-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}
   </view>
 
-  <!-- 三合一头卡（个人 + 小红花直达商城 + 等级进度） -->
+  <!-- 三合一头卡（个人 + 小红花直达商城 + 等级进度）：名字区占满一行，小红花徽章在第二行 -->
   <view class="hero">
     <view class="r1">
       <view class="avatar" bindtap="go" data-url="/pages/profile/profile">
@@ -14,12 +14,12 @@
         <view class="nm">{{user.nickname || '登录 / 注册'}}</view>
         <view class="sub">{{user ? '银龄会员 · 已加入 ' + center.days + ' 天' + (user.city ? ' · ' + user.city : '') : '欢迎来到' + (brand.name || '龄花里')}}</view>
       </view>
+    </view>
+    <view class="r2">
       <view class="flower-pill" bindtap="goMall">
         <image src="/pages/mine/icons/flower.svg"/>
-        <view>
-          <view class="n">{{user ? balance : '—'}}</view>
-          <view class="l">小红花 ›</view>
-        </view>
+        <text class="n">{{user ? balance : '—'}}</text>
+        <text class="l">小红花 ›</text>
       </view>
     </view>
     <view class="prog"><view class="fill" style="width:{{user ? percent : 0}}%"></view></view>
@@ -30,7 +30,7 @@
     </view>
   </view>
 
-  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 重试</view>
+  <view wx:if="{{error}}" class="card empty" bindtap="refresh">{{error}} · 重试</view>
 
   <!-- 三项统计 -->
   <view class="stats">
@@ -54,7 +54,7 @@
       <view class="redeem-title">可兑奖 · 小红花商城</view>
       <view class="redeem-sub">{{user ? balance + ' 朵小红花，' : ''}}去换实物好礼</view>
     </view>
-    <text class="redeem-go">去兑奖 ›</text>
+    <text class="banner-go redeem-go">去兑奖 ›</text>
   </view>
   <navigator class="order-banner" url="/pages/order-services/order-services">
     <view class="ob-ic"><image src="./icons/order-slip.svg"/></view>
@@ -62,11 +62,11 @@
       <view class="ob-t">订单与服务</view>
       <view class="ob-s">查订单 · 办售后 · 找服务</view>
     </view>
-    <text class="ob-go">进入 ›</text>
+    <text class="banner-go ob-go">进入 ›</text>
   </navigator>
 
   <!-- 今日进度（V16 2×2 大字四格） -->
-  <view class="secttl"><text class="bar"></text><text class="t">今日进度</text><text class="more">每天零点重新计算</text></view>
+  <view class="sec-head"><view class="sec-title">今日进度</view><text class="sec-desc">每天零点重新计算</text></view>
   <view class="todo-grid">
     <view class="td-card" bindtap="showRules">
       <view class="td-t">每日打卡</view>
@@ -93,7 +93,7 @@
   </view>
 
   <!-- 小红花可以去哪里（2×2 宫格） -->
-  <view class="secttl"><text class="bar"></text><text class="t">小红花可以去哪里</text><text class="more" bindtap="go" data-url="/pages/ledger/ledger">收支明细 ›</text></view>
+  <view class="sec-head"><view class="sec-title">小红花可以去哪里</view><text class="sec-more" bindtap="go" data-url="/pages/ledger/ledger">收支明细 ›</text></view>
   <view class="where-grid">
     <view class="wh-card" bindtap="goMall">
       <view class="wh-t"><view class="where-icon shop"><image src="./icons/shop.svg"/></view>商城兑换</view>
@@ -113,19 +113,19 @@
     </view>
   </view>
 
-  <!-- 作品榜单 -->
-  <view class="secttl">
-    <text class="bar"></text><text class="t">作品榜单</text>
-    <text class="more" bindtap="toggleRanks">{{expanded ? '收起榜单' : '按点赞排序'}}{{myRank ? ' · 我排第 ' + myRank : (more && !expanded ? ' · 展开' : '')}}</text>
+  <!-- 作品榜单：有可展开内容时右侧是链接样式，否则是说明文字 -->
+  <view class="sec-head">
+    <view class="sec-title">作品榜单</view>
+    <text class="{{expanded || more ? 'sec-more' : 'sec-desc'}}" bindtap="toggleRanks">{{expanded ? '收起榜单' : '按点赞排序'}}{{myRank ? ' · 我排第 ' + myRank : (more && !expanded ? ' · 展开' : '')}}</text>
   </view>
   <view class="seg">
     <text class="{{scope === 'all' ? 'on' : ''}}" data-scope="all" bindtap="selectRank">全国</text>
     <text class="{{scope === 'city' ? 'on' : ''}}" data-scope="city" bindtap="selectRank">同城</text>
   </view>
-  <view class="panel ranks">
-    <navigator class="rrow" wx:for="{{ranks}}" wx:key="id" url="/pages/work/work?id={{item.id}}">
+  <view class="card ranks">
+    <navigator class="row rrow" wx:for="{{ranks}}" wx:key="id" url="/pages/work/work?id={{item.id}}">
       <text class="rk g{{item.rank}}">{{item.rank}}</text>
-      <view>
+      <view class="row-main">
         <view class="t">{{item.title}}<text wx:if="{{item.mine}}" class="mine-tag">我的</text></view>
         <view class="d">{{item.category}}{{item.city ? ' · ' + item.city : ''}}</view>
       </view>
