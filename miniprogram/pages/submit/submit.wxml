@@ -95,7 +95,7 @@
   <view class="r-fld">
     <view class="r-lb">参赛组别</view>
     <picker range="{{groups}}" value="{{groupIndex}}" disabled="{{groups.length < 2}}" bindchange="onGroup">
-      <view class="picker-box {{groups.length < 2 ? 'is-fixed' : ''}}">{{entryGroup || '请选择组别'}}{{groups.length > 1 ? '　›' : ''}}</view>
+      <view class="picker-box {{groups.length < 2 ? 'is-fixed' : ''}}">{{entryGroup || '请选择组别'}}<text wx:if="{{groups.length > 1}}" class="picker-arrow">›</text></view>
     </picker>
   </view>
   <view class="r-notice">

@@ -66,7 +66,6 @@
 .reward-tabs { display: inline-flex; padding: 4rpx var(--page-x) 16rpx 0; }
 .reward-tabs .chip { flex: none; font-weight: 800; }
 .reward-tabs .chip:last-child { margin-right: 0; }
-.reward-tabs .chip.active { background: var(--price); border-color: var(--price); color: #fff; }
 
 /* 商品卡：图定高，名称占两行高度，价格与按钮贴底对齐 */
 .reward-page .store-photo { height: 280rpx; }
