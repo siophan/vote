@@ -40,5 +40,11 @@
   ],
   "pages/flower-rules/index.wxss": [
     "#eaf1f9"
+  ],
+  "pages/flower-mall/flower-mall.wxss": [
+    "#cb3930",
+    "#a81e1a",
+    "#8c1512",
+    "#ffe9a8"
   ]
 }
