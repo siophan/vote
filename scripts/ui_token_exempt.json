@@ -55,5 +55,9 @@
   ],
   "pages/yangge/detail.wxss": [
     "#ffe9b8"
+  ],
+  "pages/yangge/seasons.wxss": [
+    "#ffe9b8",
+    "#ffd86b"
   ]
 }

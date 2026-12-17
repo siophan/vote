@@ -1,56 +1,49 @@
 @import "./common.wxss";
+/* 赛期总览：容器、区块标题、卡片、按钮、标签走 app.wxss 标准类；字号不低于 f6297a5 时的值 */
 
-.hero { margin: 3rpx 32rpx 0; height: 188rpx; border-radius: 23rpx; background: linear-gradient(105deg,#E8632C,#C8102E); position: relative; overflow: hidden; box-shadow: 0 12rpx 29rpx rgba(200,16,46,.22); }
-.hero .glow { position: absolute; right: -15rpx; top: -73rpx; width: 293rpx; height: 293rpx; border-radius: 50%; background: radial-gradient(circle,rgba(255,220,150,.55),transparent 70%); }
-.hero .snow { position: absolute; color: rgba(255,255,255,.55); font-size: 31rpx; }
-.hero .season-tag { position: absolute; left: 26rpx; top: 23rpx; color: #FFE9B8; font-size: 27rpx; font-weight: 800; letter-spacing: 2rpx; }
-.hero .h2 { position: absolute; left: 26rpx; top: 60rpx; color: #fff; font-size: 56rpx; font-weight: 900; letter-spacing: 1rpx; text-shadow: 0 3rpx 12rpx rgba(0,0,0,.2); }
-.hero .h2 .accent { font-style: normal; color: #FFD86B; }
-.hero .sub { position: absolute; left: 28rpx; top: 136rpx; color: #fff; font-size: 26rpx; font-weight: 600; opacity: .92; }
-.hero .badge { position: absolute; right: 23rpx; bottom: 21rpx; background: rgba(255,255,255,.2); border: 1rpx solid rgba(255,255,255,.5); color: #fff; font-size: 27rpx; font-weight: 800; padding: 10rpx 22rpx; border-radius: 145rpx; }
+/* 头图：内容在文档流里，大字下跟着变高；说明和「共 4 期」一行放不下时换行 */
+.hero { position: relative; overflow: hidden; min-height: 188rpx; padding: 24rpx 28rpx; border-radius: var(--radius-lg); background: linear-gradient(105deg, var(--brand), var(--yangge-red)); box-shadow: 0 12rpx 29rpx rgba(200, 16, 46, 0.22); }
+.hero .glow { position: absolute; right: -15rpx; top: -73rpx; width: 293rpx; height: 293rpx; border-radius: 50%; background: radial-gradient(circle, rgba(255, 220, 150, 0.55), transparent 70%); }
+.hero .snow { position: absolute; color: rgba(255, 255, 255, 0.55); font-size: var(--fs-lg); line-height: 1; }
+.hero .season-tag { position: relative; color: #FFE9B8; font-size: calc(var(--fs-sm) * 1.04); line-height: 1.4; font-weight: 800; letter-spacing: 2rpx; }
+.hero .h2 { position: relative; margin-top: 4rpx; color: #fff; font-size: var(--fs-3xl); line-height: 1.25; font-weight: 900; letter-spacing: 1rpx; text-shadow: 0 3rpx 12rpx rgba(0, 0, 0, 0.2); }
+.hero .h2 .accent { color: #FFD86B; }
+.hero .foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12rpx 16rpx; margin-top: 8rpx; }
+.hero .sub { color: #fff; font-size: var(--fs-sm); line-height: 1.4; font-weight: 600; opacity: 0.92; }
+.hero .badge { flex: none; padding: 8rpx 22rpx; border-radius: 999rpx; background: rgba(255, 255, 255, 0.2); border: 2rpx solid rgba(255, 255, 255, 0.5); color: #fff; font-size: calc(var(--fs-sm) * 1.04); line-height: 1.4; font-weight: 800; }
 
-.tl-wrap { margin: 26rpx 32rpx 0; }
-.tl-head { display: flex; align-items: baseline; gap: 12rpx; }
-.tl-head .strong { font-size: 33rpx; font-weight: 900; }
-.tl-head .label-text { font-size: 25rpx; color: #8A7A68; font-weight: 600; }
-.tl-head .days { margin-left: auto; color: #C8102E; font-size: 26rpx; font-weight: 900; }
-.tl { margin-top: 23rpx; position: relative; height: 136rpx; }
-.tl .track { position: absolute; left: 75rpx; right: 75rpx; top: 21rpx; height: 7rpx; border-radius: 4rpx; background: #D9CDBB; }
-.tl .nodes { position: absolute; top: 0; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; }
-.tl .node { width: 150rpx; text-align: center; position: relative; }
-.tl .node .dot { width: 48rpx; height: 48rpx; border-radius: 50%; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 25rpx; font-weight: 900; color: #fff; border: 4rpx solid #FAF4EC; }
-.tl .node.done .dot { background: #C8102E; box-shadow: 0 0 0 3rpx #C8102E; }
-.tl .node.now .dot { background: linear-gradient(135deg,#F0742E,#E0431E); box-shadow: 0 0 0 4rpx rgba(224,67,30,.25); }
-.tl .node.wait .dot { background: #D9CDBB; }
-.tl .node .dt { font-size: 22rpx; color: #8A7A68; margin-top: 9rpx; font-weight: 700; }
-.tl .node .nm { font-size: 26rpx; color: #33291F; margin-top: 4rpx; font-weight: 800; }
+/* 赛事时间轴：标题和说明一行，日期范围另起一行；四列等分，日期过长时在「–」处折行 */
+.tl-wrap { margin-top: var(--gap-section); }
+.tl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4rpx 12rpx; }
+.tl-head .sec-title { flex: none; }
+.tl-head .label-text { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.tl-head .days { flex: 1 0 100%; padding-left: 24rpx; color: var(--brand-deep); font-size: var(--fs-sm); line-height: 1.5; font-weight: 900; }
+.tl { position: relative; margin-top: var(--gap-title); }
+.tl .track { position: absolute; left: 12.5%; right: 12.5%; top: 21rpx; height: 7rpx; border-radius: 999rpx; background: var(--line); overflow: hidden; }
+.tl .track > view { height: 100%; background: var(--brand); }
+.tl .nodes { position: relative; display: flex; }
+.tl .node { flex: 1; min-width: 0; padding: 0 4rpx 8rpx; text-align: center; }
+.tl .node .dot { width: 48rpx; height: 48rpx; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 4rpx solid var(--cream); background: var(--line); color: var(--muted); font-size: var(--fs-sm); line-height: 1; font-weight: 900; }
+.tl .node.done .dot { background: var(--yangge-red); color: #fff; box-shadow: 0 0 0 3rpx var(--yangge-red); }
+.tl .node.now .dot { background: var(--yangge-red); color: #fff; box-shadow: 0 0 0 6rpx rgba(200, 16, 46, 0.25); }
+.tl .node .dt { margin-top: 8rpx; color: var(--muted); font-size: var(--fs-sm); line-height: 1.35; font-weight: 700; }
+.tl .node .nm { margin-top: 4rpx; color: var(--ink); font-size: var(--fs-sm); line-height: 1.35; font-weight: 800; }
 
-.sec-h { display: flex; align-items: baseline; gap: 13rpx; margin: 29rpx 32rpx 18rpx; }
-.sec-h .bar { width: 7rpx; height: 31rpx; border-radius: 4rpx; background: #E0431E; }
-.sec-h .h3 { font-size: 36rpx; font-weight: 900; }
-.sec-h .sub { font-size: 25rpx; color: #8A7A68; font-weight: 600; }
-.sec-h .all { margin-left: auto; font-size: 27rpx; color: #C8102E; font-weight: 800; }
-
-.seasons { margin: 0 32rpx; display: flex; flex-direction: column; gap: 18rpx; }
-.sn { background: #fff; border: 1rpx solid #EEE4D6; border-radius: 22rpx; padding: 20rpx 20rpx; display: flex; gap: 20rpx; box-shadow: 0 4rpx 18rpx rgba(90,60,30,.05); }
-.sn.cur { border: 2rpx solid #E8632C; box-shadow: 0 7rpx 23rpx rgba(224,67,30,.14); }
-.sn .thumb { width: 156rpx; height: 156rpx; border-radius: 15rpx; overflow: hidden; flex: none; position: relative; }
-.sn .thumb .art { width: 100%; height: 100%; display: block; }
-.sn .thumb .pn { position: absolute; left: 0; top: 0; background: linear-gradient(90deg,#C8102E,#E8632C); color: #fff; font-size: 23rpx; font-weight: 900; padding: 5rpx 14rpx; border-bottom-right-radius: 12rpx; }
-.sn.wait .thumb .art { filter: grayscale(.7) brightness(.92); }
+/* 赛期卡 */
+.sn { display: flex; gap: 20rpx; padding: 20rpx; }
+.sn.cur { border-color: var(--brand); box-shadow: 0 7rpx 23rpx rgba(232, 99, 44, 0.14); }
+.sn .thumb { position: relative; flex: none; width: 156rpx; height: 156rpx; border-radius: var(--radius-sm); overflow: hidden; background: var(--cream); }
+.sn .thumb .art { display: block; width: 100%; height: 100%; }
+.sn .thumb .pn { position: absolute; left: 0; top: 0; padding: 4rpx 14rpx; border-bottom-right-radius: var(--radius-sm); background: var(--yangge-red); color: #fff; font-size: var(--fs-sm); line-height: 1.4; font-weight: 900; }
+.sn.wait .thumb .art { filter: grayscale(0.7) brightness(0.92); }
 .sn .info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.sn .info .top { display: flex; align-items: center; gap: 9rpx; }
-.sn .info .h4 { font-size: 33rpx; font-weight: 900; }
-.sn .info .date { font-size: 23rpx; color: #8A7A68; font-weight: 700; margin-top: 6rpx; }
-.sn .info .para { font-size: 26rpx; color: #6B5B4A; line-height: 1.45; margin-top: 8rpx; margin-bottom: 12rpx; overflow: hidden; }
-.sn .info .bot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; }
-.sn .state { font-size: 23rpx; font-weight: 800; padding: 8rpx 18rpx; border-radius: 145rpx; }
-.sn .state.live { color: #C8102E; background: #FCEAEC; }
-.sn .state.soon { color: #B8860B; background: #FBF1DA; }
-.sn .state.wait { color: #9A8B79; background: #EFEAE2; }
-.sn .go { font-size: 26rpx; font-weight: 800; color: #fff; background: linear-gradient(90deg,#F0742E,#E0431E); padding: 14rpx 28rpx; border-radius: 145rpx; }
-.sn.wait .go { background: #D9CDBB; }
-
-.note { margin: 19rpx 32rpx 0; background: #FFF7E6; border: 1rpx solid #F0DFB0; border-radius: 18rpx; padding: 20rpx 24rpx; font-size: 25rpx; color: #8A6A16; line-height: 1.6; font-weight: 600; }
-.track > view { height: 100%; background:linear-gradient(90deg,#C8102E,#E8632C); }
-.sn.wait .go { color:#fff; background:#9A7255; }
+.sn .info .h4 { font-size: calc(var(--fs-lg) * 1.04); line-height: 1.3; font-weight: 900; }
+.sn .info .date { margin-top: 6rpx; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; font-weight: 700; }
+.sn .info .para { margin: 8rpx 0 16rpx; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.sn .info .bot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12rpx; }
+.sn .state { font-weight: 800; }
+.sn .state.live { background: var(--yangge-red-soft); color: var(--yangge-red); }
+.sn .state.soon { background: var(--gold-soft); color: var(--gold); }
+.sn .state.wait, .sn .state.ended { background: var(--cream); color: var(--muted); }
+.sn .go { background: var(--yangge-red); color: #fff; }
+.sn.wait .go { background: var(--muted); }
