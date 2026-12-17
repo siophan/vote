@@ -5,9 +5,9 @@
   <block wx:else>
   <view class="hero" bindtap="catalog">
     <view class="glow"></view>
-    <text class="snow" style="left:396rpx;top:23rpx">❄</text>
-    <text class="snow" style="left:483rpx;top:88rpx">✦</text>
-    <text class="snow" style="left:322rpx;top:103rpx">❄</text>
+    <text class="snow" style="left:440rpx;top:20rpx">❄</text>
+    <text class="snow" style="left:500rpx;top:66rpx">✦</text>
+    <text class="snow" style="left:420rpx;top:88rpx">❄</text>
     <view class="season-tag">{{schedule.title}} · {{schedule.subtitle}}</view>
     <view class="h2">60天<text class="accent">主题赛事</text></view>
     <view class="sub">{{period.status}} · {{periods[0].start}} {{schedule.venue}}</view>
