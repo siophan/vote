@@ -78,10 +78,10 @@
 /* 大字下放不下一行时两行均分，避免最后一个字单独成行（不支持 balance 的机型按普通折行） */
 .os-l { margin-top: 6rpx; font-size: var(--fs-sm); line-height: 1.3; color: var(--muted); text-wrap: balance; }
 
-/* 五档分润表：标题自然折行；这张卡左右留白略小，默认字号下标题一行放得下；数字列不换行 */
+/* 五档分润表：标题自然折行；这张卡左右留白略小，默认字号下标题一行放得下；数字列不换行；第二列加宽，大字下「月成交额起点」不贴「主理人」 */
 .tier-card { padding-left: 20rpx; padding-right: 20rpx; }
 .oc-h { margin-bottom: 20rpx; font-size: var(--fs-md); line-height: 1.3; font-weight: 900; }
-.tier-hd, .tier-row { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; column-gap: 8rpx; align-items: center; padding: 16rpx 4rpx; font-size: var(--fs-sm); }
+.tier-hd, .tier-row { display: grid; grid-template-columns: 1fr 1.7fr 1fr 1fr; column-gap: 8rpx; align-items: center; padding: 16rpx 4rpx; font-size: var(--fs-sm); }
 .tier-hd > text, .tier-row > text { white-space: nowrap; }
 .tier-hd { color: var(--muted); font-weight: 800; border-bottom: 2rpx solid var(--line); }
 .tier-row { border-bottom: 2rpx dashed var(--line); }
