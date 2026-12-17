@@ -75,24 +75,24 @@
   pointer-events: none;
 }
 .banner-brand { position: absolute; top: 2.3%; left: 4.7%; color: #fff6e0; }
-.media-row { display: flex; align-items: center; gap: 12rpx; font-size: 22rpx; font-weight: 700; letter-spacing: 1rpx; text-shadow: 0 1rpx 6rpx rgba(0,0,0,.55); }
-.media-seal { padding: 9rpx 16rpx; border-radius: 8rpx; background: linear-gradient(135deg,#a3121a,#c41e26); border: 1rpx solid #f4dcbc; color: #fff3ce; font-size: 19rpx; font-weight: 800; }
-.market-stamp { position: absolute; top: 3.04%; right: 5.28%; padding: 12rpx 18rpx; background: linear-gradient(135deg,#e8833a,#d96a22); border: 2rpx solid #ffe8cd; border-radius: 12rpx; transform: rotate(4deg); font-size: 21rpx; font-weight: 900; }
+.media-row { display: flex; align-items: center; gap: 12rpx; font-size: 26rpx; font-weight: 700; letter-spacing: 1rpx; text-shadow: 0 1rpx 6rpx rgba(0,0,0,.55); }
+.media-seal { padding: 9rpx 16rpx; border-radius: 8rpx; background: linear-gradient(135deg,#a3121a,#c41e26); border: 1rpx solid #f4dcbc; color: #fff3ce; font-size: 23rpx; font-weight: 800; }
+.market-stamp { position: absolute; top: 10.5%; right: 5.28%; padding: 12rpx 18rpx; background: linear-gradient(135deg,#e8833a,#d96a22); border: 2rpx solid #ffe8cd; border-radius: 12rpx; transform: rotate(4deg); font-size: 25rpx; font-weight: 900; }
 .banner-copy { position: absolute; top: 11%; left: 4.7%; right: 4.7%; }
 .banner-sponsor .banner-kicker { margin-bottom: 10%; }
-.banner-kicker { display: flex; align-items: center; gap: 10rpx; margin-bottom: 7%; font-weight: 600; font-size: 21rpx; letter-spacing: 2rpx; color: #fff3ce; }
+.banner-kicker { display: flex; align-items: center; gap: 10rpx; margin-bottom: 7%; font-weight: 700; font-size: 27rpx; letter-spacing: 2rpx; color: #fff3ce; }
 .banner-kicker::before { content: ""; width: 25rpx; height: 3rpx; background: #d4af37; }
-.banner-heading { font-size: 59rpx; font-weight: 900; line-height: 1.18; letter-spacing: 1rpx; text-shadow: 0 3rpx 12rpx rgba(0,0,0,.45); }
+.banner-heading { font-size: 66rpx; font-weight: 900; line-height: 1.18; letter-spacing: 1rpx; text-shadow: 0 3rpx 12rpx rgba(0,0,0,.45); }
 .banner-heading text { color: #ffd98a; }
-.banner-description { display: block; margin-top: 10rpx; white-space: pre-line; color: #f3ebda; font-size: 22rpx; line-height: 1.45; text-shadow: 0 2rpx 8rpx rgba(0,0,0,.55); }
-.banner-actions { display: flex; gap: 12rpx; margin-top: 12rpx; }
-button.banner-action { width: auto; margin: 0; padding: 9rpx 21rpx; border-radius: 40rpx; color: white; font-size: 25rpx; line-height: 1.4; font-weight: 700; letter-spacing: 1rpx; }
+.banner-description { display: block; margin-top: 14rpx; white-space: pre-line; color: #f3ebda; font-size: 27rpx; line-height: 1.5; font-weight: 600; text-shadow: 0 2rpx 8rpx rgba(0,0,0,.55); }
+.banner-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
+button.banner-action { width: auto; margin: 0; padding: 12rpx 30rpx; border-radius: 40rpx; color: white; font-size: 31rpx; line-height: 1.4; font-weight: 700; letter-spacing: 1rpx; }
 .primary-action { background: linear-gradient(135deg,#e8833a,#d96a22); box-shadow: 0 6rpx 18rpx rgba(217,106,34,.5); }
 .secondary-action { border: 2rpx solid rgba(255,255,255,.85); background: rgba(255,255,255,.12); }
 .banner-features { position: absolute; bottom: 3.04%; left: 4.72%; right: 4.72%; display: flex; gap: 6rpx; }
-.feature-tile { flex: 1; min-width: 0; border-radius: 7px; background: rgba(255,255,255,.93); padding: 9px 7px 6px; }
-.feature-title { color: #5a3a12; font-size: 24rpx; font-weight: 800; }
-.feature-detail { margin-top: 3px; color: #6b5b45; font-size: 18rpx; line-height: 1.5; }
+.feature-tile { flex: 1; min-width: 0; border-radius: 7px; background: rgba(255,255,255,.93); padding: 9px 6rpx 7px 8rpx; }
+.feature-title { color: #5a3a12; font-size: 29rpx; font-weight: 800; }
+.feature-detail { margin-top: 3px; color: #6b5b45; font-size: 21rpx; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 新增赛事轮播按 720 × 896 海报等比排版 */
 .banner-custom { --u:calc((100vw - 30px) / 720); font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; background:#1a1715; }
