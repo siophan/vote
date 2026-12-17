@@ -1,7 +1,7 @@
 <brand-bar home/>
 <view class="ref-home">
   <view class="r-endorse">
-    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}</view>
+    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}</view>
 
   <!-- ① 按后台发布顺序轮播 -->
   <view class="banner-frame" bindtouchstart="startSwipe" bindtouchend="endSwipe">

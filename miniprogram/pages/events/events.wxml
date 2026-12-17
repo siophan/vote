@@ -1,6 +1,6 @@
 <view class="ref-page">
   <view class="r-endorse">
-    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}</view>
+    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}</view>
   <view wx:if="{{error}}" class="r-empty" bindtap="load">{{error}} · 点击重试</view>
   <view class="r-season" wx:if="{{current}}">
     <text class="r-tag">{{current.label}} · {{current.status}}</text>

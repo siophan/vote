@@ -17,4 +17,4 @@
   </view>
 </template>
 <template name="steps"><view class="v-steps"><view><text>1</text>视频号发布</view><view><text>2</text>复制链接</view><view><text>3</text>粘贴报名</view></view></template>
-<template name="endorse"><view class="v-endorse"><text>报</text>《老年日报》媒体共建 · 龄花里银发健康生活赛事平台</view></template>
+<template name="endorse"><view class="v-endorse"><text>报</text>《老年日报》媒体共建 · 龄花里银龄风采赛事平台</view></template>

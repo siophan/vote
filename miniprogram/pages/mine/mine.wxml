@@ -1,7 +1,7 @@
 <view class="ref-page mine-v16 {{prefs.large_text ? 'large' : ''}}">
   <!-- 顶部媒体共建条 -->
   <view class="r-endorse">
-    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银发健康生活赛事平台'}}
+    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}
   </view>
 
   <!-- 三合一头卡（个人 + 小红花直达商城 + 等级进度） -->
