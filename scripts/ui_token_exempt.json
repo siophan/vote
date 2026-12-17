@@ -25,7 +25,10 @@
     "#4877ac",
     "#699dc8",
     "#eaf2f7",
-    "#eaf5f0"
+    "#eaf5f0",
+    "#f8a359",
+    "#eb7139",
+    "#e86830"
   ],
   "custom-tab-bar/index.wxss": [
     "#6e5f50",
