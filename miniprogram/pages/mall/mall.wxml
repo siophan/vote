@@ -1,15 +1,13 @@
-<view class="store-page cash-page">
-  <view wx:if="{{error}}" class="store-state" bindtap="load">{{error}} · 点击重试</view>
-  <view wx:elif="{{loading}}" class="store-state">正在加载商品…</view>
-  <view wx:elif="{{!store.cash_enabled}}" class="store-state">龄花优选暂未开放</view>
+<view class="page with-tab cash-page {{largeText ? 'large' : ''}}">
+  <view wx:if="{{error}}" class="card empty" bindtap="load">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading}}" class="card empty">正在加载商品…</view>
+  <view wx:elif="{{!store.cash_enabled}}" class="card empty">龄花优选暂未开放</view>
   <block wx:else>
-    <view class="store-heading">
-      <view class="store-titles">
-        <view class="store-title">{{store.cash_title || '龄花优选'}}</view>
-        <text class="store-caption">{{store.cash_caption || '源头直供 · 平价好物'}}</text>
-      </view>
-      <view class="store-more" role="button" bindtap="showAll">全部好物 ›</view>
+    <view class="sec-head has-note">
+      <view class="sec-title">{{store.cash_title || '龄花优选'}}</view>
+      <view class="sec-more" role="button" bindtap="showAll">全部好物 ›</view>
     </view>
+    <view class="sec-note">{{store.cash_caption || '源头直供 · 平价好物'}}</view>
     <view class="cash-hero">
       <image wx:if="{{store.cash_image}}" class="store-cover" mode="aspectFill" src="{{store.cash_image}}"/>
       <block wx:else>
@@ -20,11 +18,11 @@
       <view class="cash-headline">{{store.cash_headline}}</view>
       <view class="cash-description">{{store.cash_description}}</view>
     </view>
-    <view class="categories">
-      <view wx:for="{{categories}}" wx:key="*this" class="store-pill {{category === item ? 'active' : ''}}"
+    <scroll-view class="chip-scroll categories" scroll-x enhanced show-scrollbar="{{false}}">
+      <view wx:for="{{categories}}" wx:key="*this" class="chip {{category === item ? 'active' : ''}}"
         role="button" data-name="{{item}}" bindtap="setCategory">{{item}}</view>
-    </view>
-    <view wx:if="{{!offers.length}}" class="store-state">本分类暂无在售商品</view>
+    </scroll-view>
+    <view wx:if="{{!offers.length}}" class="card empty">本分类暂无在售商品</view>
     <view class="store-grid">
       <view class="store-card" wx:for="{{offers}}" wx:key="id" data-id="{{item.id}}" bindtap="buy">
         <view class="offer-visual">
@@ -33,13 +31,13 @@
         </view>
         <view class="offer-body">
           <view class="store-name">{{item.name}}</view>
-          <view class="category-tag">{{item.display_tag || item.store_category || item.category || '精选好物'}}</view>
+          <view class="tag ok category-tag">{{item.display_tag || item.store_category || item.category || '精选好物'}}</view>
           <view class="prices">
             <text class="now">¥{{item.cashText}}</text>
             <text class="old" wx:if="{{item.oldText}}">¥{{item.oldText}}</text>
-            <text class="discount" wx:if="{{item.max_deduct_cash > 0}}">{{item.discountText}}</text>
           </view>
-          <button class="store-action buy" disabled="{{item.stock <= 0}}" data-id="{{item.id}}" catchtap="buy">{{item.stock > 0 ? '购买' : '已售罄'}}</button>
+          <view class="tag gold discount" wx:if="{{item.max_deduct_cash > 0}}">{{item.discountText}}</view>
+          <button class="btn btn-small btn-primary btn-block buy" hover-class="btn-hover" disabled="{{item.stock <= 0}}" data-id="{{item.id}}" catchtap="buy">{{item.stock > 0 ? '购买' : '已售罄'}}</button>
         </view>
       </view>
     </view>

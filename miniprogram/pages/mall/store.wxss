@@ -1,58 +1,57 @@
-page { background: #FCF6EC; }
+/* 商城共用样式：龄花优选（mall）与小红花商城（flower-mall）都引入 */
 .store-page {
-  padding: 0 15px calc(76px + env(safe-area-inset-bottom));
-  color: #33291F;
-  font-family: "Noto Sans CJK SC", "PingFang SC", sans-serif;
-  font-size: 16px;
-  line-height: normal;
+  padding: 0 var(--page-x) calc(200rpx + env(safe-area-inset-bottom));
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.5;
 }
 .store-heading {
-  margin: 14px 2px 9px;
+  margin: 28rpx 0 var(--gap-title);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 12rpx;
 }
-.store-titles { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
-.store-title { display: flex; align-items: center; gap: 6px; font-size: 16.5px; line-height: 21.5px; font-weight: 800; }
-.store-title::before { content: ""; width: 4px; height: 16px; border-radius: 3px; background: #E8632C; }
-.store-caption { font-size: 10.5px; color: #7A6B5B; font-weight: 500; margin-left: 2px; }
-.store-more { flex: none; font-size: 12px; color: #C44E1E; font-weight: 700; }
+.store-titles { display: flex; flex-wrap: wrap; align-items: baseline; gap: 16rpx; min-width: 0; }
+.store-title { display: flex; align-items: center; gap: 12rpx; font-size: var(--fs-xl); line-height: 1.3; font-weight: 800; }
+.store-title::before { content: ""; width: 8rpx; height: 38rpx; border-radius: 8rpx; background: var(--brand); }
+.store-caption { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
+.store-more { display: flex; align-items: center; min-height: 72rpx; flex: none; font-size: var(--fs-sm); color: var(--brand-deep); font-weight: 700; }
 .store-pill {
-  background: #fff;
-  color: #7A6B5B;
-  border: 1px solid #ECE3D6;
-  border-radius: 99px;
+  background: var(--paper);
+  color: var(--muted);
+  border: 2rpx solid var(--line);
+  border-radius: 999rpx;
   font-weight: 800;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.store-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.store-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-card); }
 .store-card {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: #fff;
-  border: 1px solid #EADBC6;
-  border-radius: 12px;
+  background: var(--paper);
+  border: 2rpx solid var(--line);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(90,60,30,.05);
 }
-.store-photo { width: 100%; background: #F4E9D9; }
-.store-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; }
+.store-photo { width: 100%; background: var(--paper-deep); }
+/* 商品名最多两行，不再单行截断 */
+.store-name { font-size: var(--fs-md); line-height: 1.4; font-weight: 800; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .store-page button.store-action {
   width: 100%;
-  min-height: 0;
+  min-height: 76rpx;
   color: white;
   text-align: center;
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 800;
-  line-height: 20px;
+  line-height: 1.3;
 }
-.store-page button.store-action[disabled] { background: #D9CDB8; color: #665744; }
-.store-state { text-align: center; color: #7A6B5B; padding: 42px 0; font-size: 14px; }
+.store-page button.store-action[disabled] { background: var(--paper-deep); color: var(--muted); }
+.store-state { text-align: center; color: var(--muted); padding: 84rpx 0; font-size: var(--fs-md); }
 
 .store-cover { position: absolute; width: 100%; height: 100%; left: 0; top: 0; opacity: .54; pointer-events: none; }
 .source-badge, .reward-headline { position: relative; }
