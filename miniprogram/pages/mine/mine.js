@@ -97,6 +97,8 @@ Page({
         likes: likes >= 10000 ? +(likes / 10000).toFixed(1) + '万' : format.number(likes),
         percent: next ? Math.min(100, Math.round((100 * user.growth_value) / next)) : 100
       })
+      // 服务端的无障碍设置已写回本地，tabBar 的大字模式跟着同步
+      ui.syncTab(this, 4)
     } catch (err) {
       if (err.statusCode === 401) this.refresh()
       else this.setData({ error: err.message })

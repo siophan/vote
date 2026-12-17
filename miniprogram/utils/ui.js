@@ -1,3 +1,5 @@
+const access = require('./accessibility')
+
 function toast(title) {
   wx.showToast({ title: String(title || ''), icon: 'none', duration: 2300 })
 }
@@ -56,10 +58,10 @@ function channelsLink(text) {
   return found ? found[0].match(/^[\x21-\x7e]*/)[0] : value
 }
 
-// tab 页 onShow 时同步自定义 tabBar 高亮
+// tab 页 onShow 时同步自定义 tabBar 高亮和大字模式（在无障碍设置里切换后回到 tab 页，tabBar 要立即跟上）
 function syncTab(page, index) {
   if (typeof page.getTabBar === 'function' && page.getTabBar()) {
-    page.getTabBar().setData({ selected: index })
+    page.getTabBar().setData({ selected: index, largeText: !!access.read().large_text })
   }
 }
 
