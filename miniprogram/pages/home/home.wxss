@@ -1,42 +1,5 @@
 /* 首页：页面容器、区块标题、卡片、按钮走 app.wxss 标准类；这里只放首页专属样式 */
 
-/* 媒体共建条 */
-.endorse {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12rpx;
-  background: var(--gold-soft);
-  border: 2rpx solid rgba(138, 106, 22, 0.3);
-  border-radius: var(--radius-sm);
-  padding: 12rpx 20rpx;
-  margin-bottom: 24rpx;
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-  color: var(--gold);
-  font-weight: 700;
-  text-align: center;
-  word-break: keep-all; overflow-wrap: anywhere;
-}
-.endorse-seal {
-  width: 40rpx;
-  height: 40rpx;
-  border-radius: 8rpx;
-  background: var(--gold);
-  color: #fff;
-  font-size: var(--fs-xs);
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  flex: none;
-}
-
-/* 区块标题下的说明：标题与「查看全部」同一行，说明另起一行 */
-.sec-head.has-note { margin-bottom: 4rpx; }
-.sec-note { padding-left: 24rpx; margin-bottom: var(--gap-title); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
-
 /* 首页轮播按设计稿 720 × 896 比例展示后台配置的图片。
    横幅是画面本身，配色按豁免表保留；字号用 calc(var(--fs-3xl) * k)，默认档不低于 5337879 时的值 */
 .banner-frame {

@@ -16,10 +16,6 @@ page { --yangge-red-soft: #FCEAEC; }
 .yg-tab image { width: 48rpx; height: 48rpx; }
 .yg-tab.on { color: var(--brand-deep); font-weight: 900; }
 
-/* 区块标题下的说明行（与赛事页一致） */
-.sec-head.has-note { margin-bottom: 4rpx; }
-.sec-note { padding-left: 24rpx; margin-bottom: var(--gap-title); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
-
 /* 规则说明条（首页、赛期、榜单共用） */
 .yg-rules { margin-top: var(--gap-card); padding: 20rpx 24rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.3); border-radius: var(--radius-sm); color: var(--gold); font-size: var(--fs-sm); line-height: 1.6; font-weight: 600; }
 

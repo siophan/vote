@@ -1,13 +1,6 @@
 @import "./competition.wxss";
 /* 赛事中心：页面容器、区块标题、卡片、列表行、按钮、标签走 app.wxss 标准类 */
 
-/* 媒体共建条（与首页、我的一致） */
-.endorse { display: flex; align-items: center; justify-content: center; gap: 12rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.3); border-radius: var(--radius-sm); padding: 12rpx 20rpx; margin-bottom: 24rpx; font-size: var(--fs-sm); line-height: 1.45; color: var(--gold); font-weight: 700; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
-.endorse-seal { width: 40rpx; height: 40rpx; border-radius: 8rpx; background: var(--gold); color: #fff; font-size: var(--fs-xs); line-height: 1; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
-
-.sec-head.has-note { margin-bottom: 4rpx; }
-.sec-note { padding-left: 24rpx; margin-bottom: var(--gap-title); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
-
 /* 本期赛季头卡 */
 .r-season { position: relative; margin-bottom: var(--gap-card); }
 .r-season .r-tag { display: inline-block; padding: 6rpx 20rpx; border: 2rpx solid rgba(255,255,255,.55); border-radius: 999rpx; background: var(--brand-deep); font-size: var(--fs-sm); line-height: 1.4; font-weight: 700; }

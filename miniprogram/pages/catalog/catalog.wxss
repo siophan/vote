@@ -7,8 +7,6 @@
 
 /* 二级页的区块标题沿用改前 46rpx，不低于原值 */
 .sec-title { font-size: var(--fs-2xl); }
-.sec-head.has-note { margin-bottom: 4rpx; }
-.sec-note { padding-left: 24rpx; margin-bottom: var(--gap-title); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
 .cat-section { margin-top: var(--gap-section); }
 .cat-section .sec-head { margin-top: 0; }
 

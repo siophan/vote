@@ -2,8 +2,8 @@
 /* 小红花商城：页面容器、区块标题、chip、空态走 app.wxss 标准类；商品卡沿用 store.wxss（与龄花优选共用）。
    顶部横幅是节庆红色插画区，红色与金色写进豁免表 */
 
-.sec-head.has-note { margin-bottom: 4rpx; }
-.sec-note { padding-left: 24rpx; margin-bottom: var(--gap-title); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+/* 说明行文案来自后台，允许长串断行 */
+.sec-note { overflow-wrap: anywhere; }
 .reward-page .sec-head { margin-top: 8rpx; }
 .reward-page .card.empty { margin-top: var(--gap-card); }
 

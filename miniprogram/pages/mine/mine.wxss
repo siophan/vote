@@ -1,9 +1,5 @@
 /* 我的：页面容器、区块标题、卡片、列表行、空状态走 app.wxss 标准类；大字模式靠 .large 覆盖字号变量，不再逐个选择器放大 */
 
-/* 媒体共建条（与首页、赛事一致） */
-.endorse { display: flex; align-items: center; justify-content: center; gap: 12rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.3); border-radius: var(--radius-sm); padding: 12rpx 20rpx; margin-bottom: 24rpx; font-size: var(--fs-sm); line-height: 1.45; color: var(--gold); font-weight: 700; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
-.endorse-seal { width: 40rpx; height: 40rpx; border-radius: 8rpx; background: var(--gold); color: #fff; font-size: var(--fs-xs); line-height: 1; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
-
 /* 区块标题右侧：可点的用 .sec-more（brand-deep），说明文字用 muted */
 .sec-desc { display: flex; align-items: center; flex: 0 0 auto; min-height: 72rpx; padding-left: 20rpx; color: var(--muted); font-size: var(--fs-sm); }
 
