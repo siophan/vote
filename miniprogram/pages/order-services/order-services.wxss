@@ -1,6 +1,5 @@
 /* 订单与客服：容器（含 tabBar 留位）、区块标题、卡片、按钮走 app.wxss 标准类；
    大字由根节点 .large 统一放大，不再单独写 .large .xx。字号不低于改前。 */
-.page { min-height: 100vh; }
 
 /* 顶部头卡、客服头卡 */
 .os-hero { display: flex; align-items: center; gap: 28rpx; min-height: 196rpx; }

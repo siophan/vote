@@ -10,6 +10,8 @@
 .qr-empty { display: flex; align-items: center; justify-content: center; padding: 16rpx; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .qrc .t { font-size: var(--fs-md); line-height: 1.4; font-weight: 900; color: var(--ink); }
 .qrc .d { flex: 1; margin-top: 8rpx; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+/* 服务时间（如「工作日 9:00—20:00」）整段不拆行 */
+.qrc .d .hours { white-space: nowrap; }
 .qrc .cp { margin-top: 16rpx; background: var(--brand-soft); color: var(--brand-deep); }
 
 /* 回复时间 / 微信号 / 电话 / 邮箱 */

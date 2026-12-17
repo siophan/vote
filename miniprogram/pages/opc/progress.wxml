@@ -33,7 +33,7 @@
       <button class="btn btn-primary btn-block next" hover-class="btn-hover" wx:if="{{status === 'rejected'}}" bindtap="apply">修改资料，重新申请</button>
       <button class="btn btn-primary btn-block next" hover-class="btn-hover" wx:elif="{{status === 'approved'}}" bindtap="center">返回中心查看专属码</button>
     </view>
-    <view class="card opc-box info-card">
+    <view class="card info-card">
       <view class="h2">申请信息</view>
       <view class="info-row"><text class="k">服务方向</text><text class="v">{{direction}}</text></view>
       <view class="info-row"><text class="k">所在社区</text><text class="v">{{community}}</text></view>
