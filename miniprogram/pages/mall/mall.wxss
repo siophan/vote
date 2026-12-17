@@ -65,5 +65,5 @@
 .old { font-size: var(--fs-sm); color: var(--muted); text-decoration: line-through; }
 .discount { margin-top: 6rpx; max-width: 100%; white-space: normal; border-radius: var(--radius-sm); }
 .offer-body > view:nth-last-child(2) { margin-bottom: 16rpx; }
-.offer-body .buy { margin-top: auto; }
+.offer-body .buy { margin-top: auto; font-size: var(--fs-md); }
 .offer-body .buy[disabled] { background: var(--paper-deep); color: var(--muted); opacity: 1; box-shadow: none; }

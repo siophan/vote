@@ -18,7 +18,7 @@
   background: rgba(255,255,255,.085);
 }
 .svc-hero { border-radius: var(--radius-lg); padding: 32rpx 36rpx; }
-.svc-hero-t { position: relative; font-size: var(--fs-xl); line-height: 1.3; font-weight: 800; letter-spacing: 1rpx; }
+.svc-hero-t { position: relative; font-size: calc(var(--fs-xl) * 1.08); line-height: 1.3; font-weight: 800; letter-spacing: 1rpx; }
 .svc-hero-d { position: relative; font-size: var(--fs-md); line-height: 1.6; font-weight: 600; margin-top: 12rpx; }
 
 /* 三模块快速锚点 */
@@ -48,7 +48,7 @@
 .mod-head::before { right: -20%; width: 49%; }
 .mod-head.green { background: linear-gradient(110deg,#56b58b,#329e77); }
 .mod-head.blue { background: linear-gradient(110deg,#699dc8,#4877ac); }
-.mh-no { color: rgba(255,255,255,.49); font-size: calc(var(--fs-3xl) * 1.16); font-weight: 700; line-height: 1; }
+.mh-no { color: rgba(255,255,255,.49); font-size: calc(var(--fs-3xl) * 1.17); font-weight: 700; line-height: 1; }
 .mh-tx { flex: 1; min-width: 0; }
 .mh-t { font-size: var(--fs-xl); line-height: 1.3; font-weight: 800; letter-spacing: 2rpx; }
 .mh-s { margin-top: 4rpx; font-size: var(--fs-sm); line-height: 1.45; font-weight: 600; }
@@ -146,7 +146,7 @@
 .vp-play-big {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 116rpx; height: 116rpx; border-radius: 50%;
-  background: rgba(232, 99, 44, 0.92); color: #fff; font-size: var(--fs-2xl);
+  background: rgba(232, 99, 44, 0.92); color: #fff; font-size: calc(var(--fs-2xl) * 1.05);
   display: flex; align-items: center; justify-content: center;
   border: 4rpx solid #fff;
 }
@@ -156,6 +156,6 @@
   padding: 8rpx 20rpx; border-radius: 999rpx; white-space: nowrap;
 }
 .vp-bd { padding: 28rpx 30rpx 36rpx; }
-.vp-name { font-size: var(--fs-lg); line-height: 1.35; font-weight: 900; }
+.vp-name { font-size: calc(var(--fs-lg) * 1.04); line-height: 1.35; font-weight: 900; }
 .vp-sub { font-size: var(--fs-sm); color: rgba(255, 240, 232, 0.85); margin-top: 8rpx; }
 .vp-desc { font-size: var(--fs-md); color: rgba(255, 255, 255, 0.85); line-height: 1.6; margin-top: 16rpx; }
