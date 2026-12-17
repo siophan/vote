@@ -52,5 +52,8 @@
   ],
   "pages/yangge/common.wxss": [
     "#fceaec"
+  ],
+  "pages/yangge/detail.wxss": [
+    "#ffe9b8"
   ]
 }

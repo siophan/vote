@@ -36,6 +36,7 @@ page { --yangge-red-soft: #FCEAEC; }
 .yg-caption { display: flex; align-items: center; gap: 20rpx; justify-content: space-between; font-size: var(--fs-sm); line-height: 1.4; font-weight: 700; }
 .yg-caption text:first-child { flex: 1; min-width: 0; }
 .yg-caption text:last-child { flex: none; display: inline-flex; align-items: center; min-height: 72rpx; padding: 0 0 0 16rpx; color: var(--brand-deep); }
+.yg-video .empty { padding: 48rpx 8rpx; text-wrap: balance; }
 .yg-screen { display: block; width: 100%; height: 50vh; background: var(--ink); border-radius: var(--radius-sm); }
 .yg-vote { margin-top: 8rpx; letter-spacing: 2rpx; }
 .yg-vote.inactive { background: var(--muted); box-shadow: none; }
