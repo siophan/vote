@@ -47,3 +47,6 @@
 .sn .state.wait, .sn .state.ended { background: var(--cream); color: var(--muted); }
 .sn .go { background: var(--yangge-red); color: #fff; }
 .sn.wait .go { background: var(--muted); }
+
+/* 「全部 ›」在 f6297a5 调到 27rpx，是硬下限：标准 .sec-more 的 26rpx 再放大一点 */
+.sec-head .sec-more { font-size: calc(var(--fs-sm) * 1.04); }
