@@ -1,33 +1,33 @@
-<view class="community {{prefs.large_text ? 'large' : ''}}">
-  <view class="svc-hero">
+<view class="page with-tab {{largeText ? 'large' : ''}}">
+  <view class="card card-hero svc-hero">
     <view class="t">别着急，我们都在</view>
     <view class="d">不会操作、报名卡住、兑换有问题——找人工客服；<view>想找伴儿一起参赛、聊聊家常——进银龄社群。</view></view>
   </view>
   <view class="qrrow">
-    <view class="qrc">
+    <view class="card card-warm qrc">
       <image wx:if="{{contact.contact_qr}}" class="qimg" src="{{contact.contact_qr}}" mode="aspectFit" show-menu-by-longpress bindtap="preview" data-kind="contact_qr"/>
       <view wx:else class="qimg qr-empty">{{contact.wechat ? '可复制微信号添加' : '客服微信暂未开放'}}</view>
       <view class="t">添加客服微信</view>
       <view class="d">一对一{{contact.hours ? ' · ' + contact.hours : ''}}</view>
-      <text wx:if="{{contact.wechat}}" class="cp" bindtap="copy">复制微信号</text>
-      <text wx:elif="{{contact.contact_qr}}" class="cp" bindtap="preview" data-kind="contact_qr">查看二维码</text>
+      <text wx:if="{{contact.wechat}}" class="btn btn-small cp" bindtap="copy">复制微信号</text>
+      <text wx:elif="{{contact.contact_qr}}" class="btn btn-small cp" bindtap="preview" data-kind="contact_qr">查看二维码</text>
     </view>
-    <view class="qrc">
+    <view class="card card-warm qrc">
       <image wx:if="{{contact.group_qr}}" class="qimg" src="{{contact.group_qr}}" mode="aspectFit" show-menu-by-longpress bindtap="preview" data-kind="group_qr"/>
       <view wx:else class="qimg qr-empty">请联系客服进群</view>
       <view class="t">进银龄社群</view>
       <view class="d">{{contact.group_name || '银龄社群'}}{{contact.group_size != null ? ' · ' + contact.group_size + ' 位老伙伴' : ''}}</view>
-      <text wx:if="{{contact.group_qr}}" class="cp" bindtap="preview" data-kind="group_qr">扫码进群</text>
+      <text wx:if="{{contact.group_qr}}" class="btn btn-small cp" bindtap="preview" data-kind="group_qr">扫码进群</text>
     </view>
   </view>
-  <view class="timebar" wx:if="{{contact.response || contact.wechat || contact.phone || contact.email}}">
+  <view class="card card-warm timebar" wx:if="{{contact.response || contact.wechat || contact.phone || contact.email}}">
     <image src="./clock.svg"/>
     <view>{{contact.response}}<text wx:if="{{contact.wechat}}">{{contact.response ? ' · ' : ''}}客服微信号 <text class="em" bindtap="copy">{{contact.wechat}}</text></text><text wx:if="{{contact.phone}}" bindtap="call">{{contact.response || contact.wechat ? ' · ' : ''}}拨打 {{contact.phone}}</text><text wx:if="{{!contact.phone && !contact.wechat && contact.email}}" selectable>{{contact.response ? ' · ' : ''}}客服邮箱 {{contact.email}}</text></view>
   </view>
-  <view class="faq-title">大家常问的几件事</view>
-  <view class="questions">
+  <view class="sec-head"><view class="sec-title">大家常问的几件事</view></view>
+  <view class="card card-warm questions">
     <view class="question" wx:for="{{faq}}" wx:key="q" data-index="{{index}}" bindtap="toggle">
-      <view class="faq"><text class="q">{{index + 1}}</text><text>{{item.q}}</text><text class="arr">{{open === index ? '⌄' : '›'}}</text></view>
+      <view class="faq"><text class="q">{{index + 1}}</text><text class="faq-q">{{item.q}}</text><text class="arr">{{open === index ? '⌄' : '›'}}</text></view>
       <view class="answer" wx:if="{{open === index}}">{{item.a}}</view>
     </view>
     <view class="retry" wx:if="{{faqError}}" bindtap="loadFaq">常见问题加载失败，点此重试</view>
