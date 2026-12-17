@@ -1,7 +1,7 @@
-<view class="yg-page with-tabs">
+<view class="page with-tab yg-page {{largeText ? 'large' : ''}}">
   <include src="./header.wxml"/>
-  <view wx:if="{{error}}" class="yg-empty" bindtap="refresh">{{error}} · 点击重试</view>
-  <view wx:elif="{{!ready}}" class="yg-empty">正在加载专题…</view>
+  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{!ready}}" class="empty">正在加载专题…</view>
   <block wx:else>
   <view class="banner">
     <view class="glow"></view>
@@ -9,31 +9,34 @@
     <view class="sub">{{schedule.title}} · 每期佳作集结，实时更新</view>
     <view class="live">● 实时</view>
   </view>
-  <view class="tabs">
-    <view wx:for="{{tabs}}" wx:key="*this" class="tb {{index === active ? 'on' : ''}}" data-index="{{index}}" bindtap="choose">{{item}}</view>
-  </view>
+  <scroll-view class="tabs-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="tabs">
+      <view wx:for="{{tabs}}" wx:key="*this" class="chip {{index === active ? 'active' : ''}}" data-index="{{index}}" bindtap="choose">{{item}}</view>
+    </view>
+  </scroll-view>
   <block wx:if="{{rows.length}}">
-    <view class="podium">
+    <view class="card podium">
       <view class="pt"><text class="strong">本期人气 TOP 3</text> · 按有效点赞排序</view>
-      <view class="row">
+      <view class="pod-row">
         <view wx:for="{{podium}}" wx:key="id" data-index="{{index}}" bindtap="preview" class="p {{index === 0 ? 'first' : index === 1 ? 'second' : 'third'}}">
-          <view class="av"><image wx:if="{{item.avatar}}" mode="aspectFill" class="avatar" src="{{item.avatar}}"/><view wx:else class="avatar"></view></view>
+          <view class="av"><image wx:if="{{item.avatar}}" mode="aspectFill" class="ava" src="{{item.avatar}}"/><view wx:else class="ava"></view></view>
           <view class="nm">{{item.name}}</view><view class="vote">{{item.score}} 赞</view>
           <view class="medal"><text class="place">{{index + 1}}</text></view>
         </view>
       </view>
     </view>
-    <view class="list-h"><text class="strong">完整榜单</text><text class="label-text">{{active ? tabs[active] : '60天主题赛事'}} · 有效点赞</text></view>
-    <view class="list">
-      <view wx:for="{{rows}}" wx:key="id" data-index="{{index}}" bindtap="preview" class="li {{index < 3 ? 'top' : ''}}">
-        <view class="rk">{{index + 1}}</view><view class="av"><image wx:if="{{item.avatar}}" mode="aspectFill" class="avatar" src="{{item.avatar}}"/><view wx:else class="avatar"></view></view>
+    <view class="sec-head has-note"><view class="sec-title">完整榜单</view></view>
+    <view class="sec-note">{{active ? tabs[active] : '60天主题赛事'}} · 有效点赞</view>
+    <view class="card list">
+      <view wx:for="{{rows}}" wx:key="id" data-index="{{index}}" bindtap="preview" class="row li {{index < 3 ? 'top' : ''}}">
+        <view class="rk">{{index + 1}}</view><view class="av"><image wx:if="{{item.avatar}}" mode="aspectFill" class="ava" src="{{item.avatar}}"/><view wx:else class="ava"></view></view>
         <view class="mid"><view class="nm">{{item.name}}</view><view class="tt">第{{item.period}}期 · {{item.eventTitle}} · {{item.title}}</view><view class="tt" wx:for="{{item.awards}}" wx:key="kind" wx:for-item="prize">{{prize.title}}</view></view>
         <view class="right"><view class="v">{{item.score}}</view><view class="u">赞</view></view>
       </view>
     </view>
   </block>
-  <view wx:else class="list yg-empty">{{loading ? '正在加载…' : '暂无上榜作品'}}</view>
-  <view class="note">{{schedule.rules}}</view>
+  <view wx:else class="card empty">{{loading ? '正在加载…' : '暂无上榜作品'}}</view>
+  <view class="yg-rules">{{schedule.rules}}</view>
   <include src="./player.wxml"/>
   </block>
   <include src="./tabs.wxml"/>
