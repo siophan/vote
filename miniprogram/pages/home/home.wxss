@@ -59,11 +59,13 @@
 button.banner-action { display: flex; align-items: center; width: auto; min-height: 76rpx; margin: 0; padding: 0 30rpx; border-radius: 999rpx; color: white; font-size: calc(var(--fs-3xl) * 0.56); line-height: 1.3; font-weight: 700; letter-spacing: 1rpx; }
 .primary-action { background: linear-gradient(135deg,#e8833a,#d96a22); box-shadow: 0 6rpx 18rpx rgba(217,106,34,.5); }
 .secondary-action { border: 2rpx solid rgba(255,255,255,.85); background: rgba(255,255,255,.12); }
-/* 底部三个小卡：不定高，副标题最多两行、不截断 */
+/* 底部三个小卡：不定高，副标题最多两行、不截断；左右内边距按 eb62a84 收窄，默认字号下 7 个字能放一行 */
 .banner-features { position: absolute; bottom: 3.04%; left: 4.72%; right: 4.72%; display: flex; align-items: stretch; gap: 8rpx; }
-.feature-tile { flex: 1; min-width: 0; border-radius: var(--radius-sm); background: rgba(255,255,255,.93); padding: 16rpx 12rpx 14rpx 16rpx; }
+.feature-tile { flex: 1; min-width: 0; border-radius: var(--radius-sm); background: rgba(255,255,255,.93); padding: 16rpx 6rpx 14rpx 8rpx; }
 .feature-title { color: var(--ink); font-size: calc(var(--fs-3xl) * 0.52); line-height: 1.35; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feature-detail { margin-top: 4rpx; color: var(--muted); font-size: calc(var(--fs-3xl) * 0.47); line-height: 1.35; }
+.feature-detail { margin-top: 4rpx; color: var(--muted); font-size: calc(var(--fs-3xl) * 0.47); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+/* keep-all 只在标点处换行；下面三条内置副标题没有标点，整句会被硬折成「……开 / 展」，改回逐字换行并均分两行 */
+.banner-community .feature-tile:nth-child(odd) .feature-detail, .banner-sponsor .feature-tile:nth-child(2) .feature-detail { word-break: normal; text-wrap: balance; }
 
 /* 后台新增的赛事轮播按 720 × 896 海报等比排版（--u = 横幅宽 / 720） */
 .banner-custom { --u:calc((100vw - 64rpx) / 720); font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; background:var(--ink); }
@@ -87,8 +89,8 @@ button.banner-action { display: flex; align-items: center; width: auto; min-heig
 .banner-custom .banner-action { display:inline-flex; align-items:center; justify-content:center; min-height:76rpx; height:auto; border-radius:999rpx; font-weight:900; letter-spacing:calc(var(--u) * 1); }
 .banner-custom .primary-action { font-size:calc(var(--fs-3xl) * 0.66); padding:0 calc(var(--u) * 44); background:linear-gradient(90deg,var(--brand),#e0321e); box-shadow:0 calc(var(--u) * 8) calc(var(--u) * 22) rgba(224,67,30,.4); border:0; }
 .banner-custom .secondary-action { font-size:calc(var(--fs-3xl) * 0.56); padding:0 calc(var(--u) * 38); border:calc(var(--u) * 3) solid rgba(255,255,255,.92); background:rgba(20,14,10,.28); }
-.banner-custom .banner-features { left:4.722%; right:4.722%; bottom:3.348%; gap:calc(var(--u) * 14); }
-.banner-custom .feature-tile { background:var(--paper-warm); padding:calc(var(--u) * 18) calc(var(--u) * 14) calc(var(--u) * 20); border-radius:calc(var(--u) * 16); box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 18) rgba(0,0,0,.27); }
+.banner-custom .banner-features { left:4.722%; right:4.722%; bottom:3.348%; gap:calc(var(--u) * 8); }
+.banner-custom .feature-tile { background:var(--paper-warm); padding:calc(var(--u) * 18) calc(var(--u) * 6) calc(var(--u) * 20) calc(var(--u) * 8); border-radius:calc(var(--u) * 16); box-shadow:0 calc(var(--u) * 6) calc(var(--u) * 18) rgba(0,0,0,.27); }
 .banner-custom .feature-title { display:block; font-size:calc(var(--fs-3xl) * 0.52); font-weight:900; line-height:1.35; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .banner-custom .feature-detail { font-size:calc(var(--fs-3xl) * 0.47); font-weight:700; margin-top:calc(var(--u) * 9); line-height:1.35; color:var(--muted); }
 
