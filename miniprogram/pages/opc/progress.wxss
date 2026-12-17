@@ -1,36 +1,43 @@
 @import "./nav.wxss";
 
-.card{margin:14px 16px 0;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:20px;box-shadow:0 3px 12px rgba(90,60,30,.04)}
-.card .h2{font-size:18px;font-weight:900;line-height:1.4;color:#2B2622}
-.status-card{margin:16px 16px 0;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:28px 22px 24px;text-align:center;box-shadow:0 3px 12px rgba(90,60,30,.04)}
-.status-card .ring{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,#FFF0E6,#FFDCC4);display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
-.status-card .h2{font-size:21px;font-weight:900;color:#2B2622}
-.status-card .p{margin-top:10px;font-size:14px;line-height:1.75;color:#6E6257}
-.timeline{margin:22px 0 0;text-align:left}
-.tl-item{display:flex;gap:13px;position:relative;padding-bottom:22px}
-.tl-item:last-child{padding-bottom:0}
-.tl-item:not(:last-child)::before{content:"";position:absolute;left:13px;top:30px;bottom:2px;width:2px;background:#EFE4D7}
-.tl-item .dotc{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative;z-index:1;font-size:14px;font-weight:900;color:#fff}
-.tl-item.done .dotc{background:#E8632C}
-.tl-item.wait .dotc{background:#EFE4D7;color:#A8998A}
-.tl-item .tt .h4{font-size:15px;font-weight:900;color:#33291F;margin-top:3px}
-.tl-item .tt .p{font-size:12.5px;color:#8B7B6A;margin-top:3px;line-height:1.5}
-.tl-item.wait .tt .h4{color:#9C8E80}
-.info-card{margin:14px 16px 0}
-.info-row{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px dashed #EFE7DB;font-size:14px}
-.info-row:last-child{border-bottom:0}
-.info-row .k{color:#9C8E80}
-.info-row .v{font-weight:800;color:#4A3F35}
-.tip{margin:16px 16px 0;background:#FFF6EE;border:1px solid #F5E2CE;border-radius:13px;padding:14px 16px;font-size:13px;line-height:1.7;color:#9A6B3E}
-.tip .b{color:#C8321F}
+/* OPC 申请进度：卡片、按钮走 app.wxss 标准类；页面不再自带 .card。字号不低于改前（px 换算成 rpx 后比较）。 */
+.opc-box { margin-top: 28rpx; }
 
-.ring image { width:42px; height:42px }
-.tip .b { font-weight:700 }
-.info-row .k { flex:none }
-.info-row .v { margin-left:12px; text-align:right; word-break:break-all }
-.info-row .pending { color:#C8321F }
+/* 状态卡 */
+.status-card { margin-top: 32rpx; padding: 56rpx 44rpx 48rpx; text-align: center; }
+.status-card .ring { width: 160rpx; height: 160rpx; margin: 0 auto 32rpx; border-radius: 50%; background: var(--brand-soft); display: flex; align-items: center; justify-content: center; }
+.ring image { width: 84rpx; height: 84rpx; }
+.status-card .ring.approved { color: var(--olive-dark); background: var(--olive-soft); font-size: calc(var(--fs-3xl) * 1.43); }
+.status-card .ring.rejected { color: var(--danger); font-size: calc(var(--fs-3xl) * 1.43); }
+.status-card .h2 { font-size: calc(var(--fs-xl) * 1.11); line-height: 1.4; font-weight: 900; color: var(--ink); }
+.status-card .p { margin-top: 20rpx; font-size: var(--fs-md); line-height: 1.75; color: var(--muted); }
+.status-card .reason { color: var(--danger); word-break: break-all; text-align: left; }
+.status-card button.next { margin-top: 40rpx; font-size: var(--fs-lg); }
 
-.status-card .ring.approved { color:#227A59; background:#E2F4EB; font-size:40px }
-.status-card .ring.rejected { color:#C8321F; font-size:40px }
-.status-card .reason { color:#C8321F; word-break:break-all; text-align:left }
-.status-card button.next { width:100%; margin-top:20px; color:#fff; background:#EF6A28; font-size:16px; border-radius:12px }
+/* 审核进度 */
+.timeline { margin-top: 44rpx; text-align: left; }
+.tl-item { position: relative; display: flex; gap: 26rpx; padding-bottom: 44rpx; }
+.tl-item:last-child { padding-bottom: 0; }
+.tl-item:not(:last-child)::before { content: ""; position: absolute; left: 26rpx; top: 60rpx; bottom: 4rpx; width: 4rpx; background: var(--line); }
+.tl-item .dotc { position: relative; z-index: 1; flex: none; width: 56rpx; height: 56rpx; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--fs-md); font-weight: 900; color: #fff; }
+.tl-item.done .dotc { background: var(--brand); }
+.tl-item.wait .dotc { background: var(--line); color: var(--muted); }
+.tl-item .tt { flex: 1; min-width: 0; }
+.tl-item .tt .h4 { margin-top: 4rpx; font-size: var(--fs-md); line-height: 1.4; font-weight: 900; color: var(--ink); }
+.tl-item .tt .p { margin-top: 6rpx; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.tl-item.wait .tt .h4 { color: var(--muted); }
+
+/* 申请信息 */
+.info-card { padding: 40rpx; }
+.info-card .h2 { font-size: var(--fs-xl); line-height: 1.4; font-weight: 900; color: var(--ink); }
+.info-row { display: flex; justify-content: space-between; padding: 22rpx 0; border-bottom: 2rpx dashed var(--line); font-size: var(--fs-md); }
+.info-row:last-child { border-bottom: 0; }
+.info-row .k { flex: none; color: var(--muted); }
+.info-row .v { margin-left: 24rpx; text-align: right; word-break: break-all; font-weight: 800; color: var(--ink); }
+.info-row .pending { color: var(--brand-deep); }
+
+/* 温馨提示 */
+.tip { margin-top: 32rpx; padding: 28rpx 32rpx; border-radius: var(--radius-md); background: var(--brand-soft); border: 2rpx solid rgba(181, 70, 26, 0.15); font-size: var(--fs-sm); line-height: 1.7; color: var(--muted); }
+.tip .b { color: var(--brand-deep); font-weight: 700; }
+/* 「人工客服」：加内边距扩大点击区，负外边距抵消，文字位置不变 */
+.tip .link { display: inline-block; padding: 22rpx 6rpx; margin: -22rpx -6rpx; color: var(--brand-deep); font-weight: 700; }

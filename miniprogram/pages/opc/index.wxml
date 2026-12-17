@@ -1,6 +1,6 @@
-<view class="opc-page">
+<view class="page opc-page {{largeText ? 'large' : ''}}">
   <include src="./nav.wxml" />
-  <view class="hero">
+  <view class="card-hero hero">
     <image class="medal" src="./icons/medal.svg" />
     <view class="h1">{{tab === 'channel' ? '渠道服务商合作中心' : 'OPC 社区主理人中心'}}</view>
     <view class="sub">{{tab === 'channel' ? '携手服务社区 · 共创美好生活' : '凝聚邻里力量 · 共建美好社区'}}</view>
@@ -10,23 +10,23 @@
     <view class="tab {{tab === 'channel' ? 'on' : ''}}" data-tab="channel" bindtap="setTab">渠道服务商</view>
   </view>
 
-  <view class="card" wx:if="{{loading}}">正在查询身份…</view>
-  <view class="card" wx:elif="{{loadError}}" bindtap="load">暂时无法查询身份，点击重试</view>
+  <view class="card empty opc-box" wx:if="{{loading}}">正在查询身份…</view>
+  <view class="card empty opc-box" wx:elif="{{loadError}}" bindtap="load">暂时无法查询身份，点击重试</view>
   <view class="active-dashboard" wx:elif="{{activeRole}}">
-    <view class="opc-hero">
+    <view class="card card-hero opc-hero">
       <view class="opc-tag">净利润三分法 · 平台{{data.rules_summary.platform_rate}} · 风险池{{data.rules_summary.risk_pool_rate}} · 渠道{{data.rules_summary.channel_pool_rate}}</view>
       <view class="opc-hs">当前规则 V{{data.rules_summary.revision}} · 按订单净利润计提，仅「主理人—归属用户」单层归属。</view>
     </view>
     <view class="application-link" wx:if="{{application}}" bindtap="progress">查看入驻审核记录 ›</view>
     <!-- 身份卡片 -->
-    <view class="opc-card">
+    <view class="card dash-card">
       <view class="oc-top">
         <view>
           <view class="oc-nm">{{activeRole.name}}</view>
           <view class="oc-st">{{activeRole.status === 'ACTIVE' ? '已签约 · 正常计酬' : '状态暂停 · 暂挂计酬'}}</view>
         </view>
-        <text class="oc-tier" wx:if="{{activeRole.effective_tier_label}}">{{activeRole.effective_tier_label}}</text>
-        <text class="oc-tier" wx:else>渠道 {{data.rules_summary.channel_pool_rate}}</text>
+        <text class="tag wait oc-tier" wx:if="{{activeRole.effective_tier_label}}">{{activeRole.effective_tier_label}}</text>
+        <text class="tag wait oc-tier" wx:else>渠道 {{data.rules_summary.channel_pool_rate}}</text>
       </view>
       <view class="oc-code-bar" bindtap="copyCode">
         <text>专属服务码：<text class="oc-b">{{activeRole.invite_code}}</text></text>
@@ -49,7 +49,7 @@
     </view>
 
     <!-- 五档分润规则表 -->
-    <view class="opc-card">
+    <view class="card dash-card tier-card">
       <view class="oc-h">五档分润表（按名下归属用户月成交额 G 核定）</view>
       <view class="tier-hd">
         <text>档位</text><text>月成交额起点</text><text>主理人</text><text>渠道中心</text>
@@ -64,7 +64,7 @@
     </view>
 
     <!-- 最近分润流水 -->
-    <view class="opc-card" wx:if="{{data.ledgers && data.ledgers.length}}">
+    <view class="card dash-card" wx:if="{{data.ledgers && data.ledgers.length}}">
       <view class="oc-h">最近分润流水</view>
       <view class="led-row" wx:for="{{data.ledgers}}" wx:key="id">
         <view>
@@ -80,29 +80,29 @@
   </view>
 
   <block wx:else>
-    <view class="card">
+    <view class="card opc-box bind-card">
       <view class="h2" wx:if="{{application && application.status === 'pending'}}">申请已提交 · 审核中</view>
       <view class="h2" wx:elif="{{application && application.status === 'rejected'}}">申请已驳回 · 请修改后重新提交</view>
       <view class="h2" wx:else>当前账号尚未开通{{tab === 'channel' ? '渠道服务中心' : 'OPC 社区主理人'}}身份</view>
       <view wx:if="{{application}}" class="application-link" bindtap="progress">查看申请进度{{application.status === 'rejected' ? '与驳回原因' : ''}} ›</view>
       <view class="desc" wx:else>申请成为龄花里社区主理人或渠道服务商，请在下方<text class="apply-entry" bindtap="apply">提交申请</text>，等待平台审核；如果您持有主理人专属服务码，可在下方绑定服务归属：</view>
-      <view class="row">
+      <view class="bind-row">
         <view class="inp">
-          <input class="code-input" value="{{bindCode}}" focus="{{codeFocus}}" bindblur="blurCode" bindinput="onBindInput" bindconfirm="submitBind" placeholder="输入主理人专属码（如 OPCHZ001）" placeholder-style="color:#A99C8E" />
+          <input class="code-input" value="{{bindCode}}" focus="{{codeFocus}}" bindblur="blurCode" bindinput="onBindInput" bindconfirm="submitBind" placeholder="输入主理人专属码（如 OPCHZ001）" placeholder-class="placeholder" />
         </view>
-        <button class="bind" loading="{{binding}}" bindtap="submitBind">绑定</button>
+        <button class="btn btn-primary bind" hover-class="btn-hover" loading="{{binding}}" bindtap="submitBind">绑定</button>
       </view>
     </view>
-    <view class="sec-title"><view class="bar"></view><view class="h3">成为{{tab === 'channel' ? '渠道服务商' : '主理人'}} · 专属权益</view></view>
-    <view class="benefits">
+    <view class="sec-head"><view class="sec-title">成为{{tab === 'channel' ? '渠道服务商' : '主理人'}} · 专属权益</view></view>
+    <view class="card benefits">
       <view class="benefit" wx:for="{{benefits}}" wx:key="icon" data-icon="{{item.icon}}" bindtap="openBenefit">
         <view class="ic"><image src="./icons/{{item.icon}}.svg" /></view>
         <view class="h4">{{item.title}}</view>
         <view class="p">{{tab === 'channel' && item.icon === 'identity' ? '渠道服务商专属认证标识' : item.desc}}</view>
       </view>
     </view>
-    <view class="sec-title"><view class="bar"></view><view class="h3">入驻开通 · 三步完成</view></view>
-    <view class="steps">
+    <view class="sec-head"><view class="sec-title">入驻开通 · 三步完成</view></view>
+    <view class="card steps">
       <view class="step" bindtap="apply" hover-class="btn-hover">
         <view class="no">1</view>
         <view class="tx"><view class="h4">{{application && application.status === 'pending' ? '查看申请' : (application && application.status === 'rejected' ? '修改并重新申请' : '提交申请')}}</view><view class="p">填写信息，提交{{tab === 'channel' ? '渠道服务商' : '主理人'}}开通申请</view></view>
@@ -116,7 +116,7 @@
         <view class="tx"><view class="h4">绑定服务码</view><view class="p">有专属码可绑定服务归属（选填）</view></view>
       </view>
     </view>
-    <view class="sec-title"><view class="bar"></view><view class="h3">社区风采</view></view>
+    <view class="sec-head"><view class="sec-title">社区风采</view></view>
     <view class="community">
       <image class="img" src="{{communityImage}}" mode="aspectFill" />
       <view class="cap">

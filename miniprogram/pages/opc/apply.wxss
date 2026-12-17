@@ -1,36 +1,36 @@
 @import "./nav.wxss";
 
-.hero{margin:8px 16px 0;min-height:126px;border-radius:18px;background:linear-gradient(120deg,#C8321F 0%,#E8652C 100%);padding:24px 22px;color:#fff;position:relative;overflow:hidden;box-shadow:0 6px 18px rgba(200,50,31,.20)}
-.hero::before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;right:-95px;top:-115px;background:radial-gradient(circle,rgba(255,255,255,.20),rgba(255,255,255,0) 70%)}
-.hero::after{content:"";position:absolute;width:150px;height:150px;border-radius:50%;left:-72px;bottom:-92px;background:rgba(255,255,255,.05)}
-.hero .medal{position:absolute;right:20px;top:22px;z-index:1}
-.hero .h1{font-size:25px;font-weight:900;letter-spacing:.3px;line-height:1.35;position:relative;z-index:2;max-width:250px}
-.hero .sub{margin-top:11px;font-size:14px;font-weight:600;color:#FFE7DA;letter-spacing:.5px;position:relative;z-index:2}
-.card .desc{margin-top:10px;font-size:14px;line-height:1.75;color:#6E6257}
-.app-field{margin-top:16px}
-.app-field .label{display:block;font-size:14px;font-weight:800;color:#4A3F35;margin-bottom:8px}
-.app-field .label .i{color:#E8632C;font-style:normal;margin-right:3px}
-.app-field .box{height:50px;background:#F8F4EE;border:1px solid #EFE7DB;border-radius:11px;display:flex;align-items:center;padding:0 15px;font-size:14px;color:#B2A496}
-.app-field .box.area{height:84px;align-items:flex-start;padding-top:14px;line-height:1.6}
-.opts{display:flex;flex-wrap:wrap;gap:9px}
-.opt{height:38px;padding:0 15px;border-radius:99px;background:#F8F4EE;border:1px solid #EFE7DB;display:flex;align-items:center;font-size:13px;color:#7A6D60;font-weight:700}
-.opt.on{background:#FFF0E8;border-color:#EF6A28;color:#D9431C}
-.submit{margin:20px 16px 0;height:56px;background:#EF6A28;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:900;box-shadow:0 5px 15px rgba(239,106,40,.30)}
-.agree{margin-top:14px;text-align:center;font-size:12px;color:#9C8E80;line-height:1.6}
-.agree .b{color:#C8321F;font-weight:700}
-.card{margin:14px 16px 0;background:#fff;border:1px solid #F0E8DD;border-radius:16px;padding:20px;box-shadow:0 3px 12px rgba(90,60,30,.04)}
-.card .h2{font-size:18px;font-weight:900;line-height:1.4;color:#2B2622}
+/* OPC 入驻申请：卡片、表单标签（.field-label）、输入框、chip、按钮走 app.wxss 标准类；页面不再自带 .card。
+   字号不低于改前（px 换算成 rpx 后比较）。 */
 
-.hero .medal { width:74px; height:74px }
-.app-field .selected { color:#33291F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.app-field .entry { width:100%; color:#33291F; font-size:14px }
-.app-field .notes { height:64px; line-height:1.6 }
-.opc-page button.submit { width:calc(100% - 32px); padding:0; line-height:normal }
-@media (max-width: 374px) {
-  .hero .medal { right:10px; width:54px; height:54px }
-  .hero .h1 { font-size:22px }
-  .hero .sub { font-size:13px }
-  .opt { padding:0 9px }
-}
+/* 头卡：星章与主理人中心一致，缩小放到右下角 */
+.hero { position: relative; overflow: hidden; min-height: 252rpx; margin-top: 16rpx; padding: 48rpx 44rpx; }
+.hero::before { content: ""; position: absolute; width: 460rpx; height: 460rpx; border-radius: 50%; right: -190rpx; top: -230rpx; background: radial-gradient(circle, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 70%); }
+.hero::after { content: ""; position: absolute; width: 300rpx; height: 300rpx; border-radius: 50%; left: -144rpx; bottom: -184rpx; background: rgba(255, 255, 255, 0.05); }
+.hero .medal { position: absolute; right: 32rpx; bottom: 24rpx; z-index: 1; width: 104rpx; height: 104rpx; }
+.hero .h1 { position: relative; z-index: 2; font-size: calc(var(--fs-2xl) * 1.09); line-height: 1.35; font-weight: 900; letter-spacing: 0.6rpx; }
+.hero .sub { position: relative; z-index: 2; margin-top: 22rpx; padding-right: 104rpx; font-size: var(--fs-md); line-height: 1.5; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
 
-.rejection { margin-top:12px; font-size:14px; color:#C8321F; overflow-wrap:anywhere }
+.opc-box { margin-top: 28rpx; }
+
+/* 申请表 */
+.form-card { padding: 40rpx; }
+.form-card .h2 { font-size: var(--fs-xl); line-height: 1.4; font-weight: 900; color: var(--ink); }
+.form-card .desc { margin-top: 20rpx; font-size: var(--fs-md); line-height: 1.75; color: var(--muted); text-wrap: pretty; }
+.rejection { margin-top: 24rpx; font-size: var(--fs-md); color: var(--danger); overflow-wrap: anywhere; }
+.app-field { margin-top: 32rpx; }
+.app-field .i { margin-right: 6rpx; color: var(--brand-deep); font-style: normal; }
+/* 输入框外壳沿用 .input / .picker-box 的外观；未选择时显示占位色 */
+.app-field .box { min-height: 100rpx; padding: 0 30rpx; color: var(--placeholder); }
+.app-field .selected { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-field .entry { width: 100%; color: var(--ink); font-size: var(--fs-md); }
+.app-field .box.area { min-height: 168rpx; align-items: flex-start; padding-top: 28rpx; padding-bottom: 20rpx; line-height: 1.6; }
+.app-field .notes { height: 128rpx; line-height: 1.6; }
+.opts { display: flex; flex-wrap: wrap; gap: 18rpx; }
+.opts .chip { margin-right: 0; min-height: 76rpx; font-weight: 700; }
+
+.opc-page button.submit { min-height: 112rpx; margin-top: 40rpx; font-size: calc(var(--fs-lg) * 1.13); font-weight: 900; }
+
+/* 底部协议：两个链接加内边距扩大点击区，负外边距抵消，文字位置不变 */
+.agree { margin-top: 28rpx; text-align: center; font-size: var(--fs-sm); line-height: 1.6; color: var(--muted); }
+.agree .b { display: inline-block; padding: 22rpx 6rpx; margin: -22rpx -6rpx; color: var(--brand-deep); font-weight: 700; }
