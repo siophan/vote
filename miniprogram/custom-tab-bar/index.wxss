@@ -1,5 +1,8 @@
-/* 组件样式隔离，app.wxss 的 .large 进不来；颜色、字号变量从 page 继承，大字档在这里再覆盖一次 */
+/* 组件样式隔离，且不保证 tabBar 在 page 节点之下，所以这里自带用到的变量。
+   取值必须和 app.wxss 的 page{} / .large{} 保持一致，改一边要改另一边。 */
 .mall-nav {
+  --muted: #6E5F50; --brand-deep: #B5461A; --paper-warm: #FFFAF2; --line: #ECE3D6;
+  --fs-xs: 24rpx;
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
   display: flex; align-items: center; height: calc(136rpx + env(safe-area-inset-bottom));
   padding: 12rpx 0 calc(16rpx + env(safe-area-inset-bottom));
