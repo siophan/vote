@@ -21,7 +21,7 @@
   <view class="card card-warm help" bindtap="help">
     <view class="ic"><image src="./assets/help.svg"/></view>
     <view class="tx"><view class="h4">不会报名，请找客服帮忙</view><view class="para">不会拍、不会传，工作人员一步步帮您</view></view>
-    <view class="btn btn-small btn-primary action">立即咨询 ›</view>
+    <view class="btn btn-small yg-solid action">立即咨询 ›</view>
   </view>
   <view class="card box">
     <view class="bt"><text class="h3">报名只需三步</text><text class="tag ok">不下载、不剪辑也能参加</text></view>

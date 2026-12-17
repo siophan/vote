@@ -7,8 +7,9 @@
 .hero .snow { position: absolute; color: rgba(255, 255, 255, 0.5); font-size: var(--fs-lg); line-height: 1; }
 .hero .pill { position: relative; display: inline-flex; align-items: center; min-height: 72rpx; padding: 0 28rpx; border-radius: 999rpx; background: #fff; color: var(--yangge-red); font-size: var(--fs-sm); line-height: 1.3; font-weight: 900; box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.12); }
 .hero .pill .a { margin-left: 8rpx; }
-.hero .side { position: relative; margin-top: 16rpx; color: #fff; font-size: var(--fs-sm); line-height: 1.45; font-weight: 700; text-shadow: 0 1rpx 6rpx rgba(0, 0, 0, 0.35); word-break: keep-all; overflow-wrap: anywhere; }
-.hero .side .strong { font-size: var(--fs-md); }
+/* 白字落在渐变偏橙一侧：说明行不小于 30rpx 加粗，标题行再大一档 */
+.hero .side { position: relative; margin-top: 16rpx; color: #fff; font-size: var(--fs-md); line-height: 1.45; font-weight: 700; text-shadow: 0 1rpx 6rpx rgba(0, 0, 0, 0.35); word-break: keep-all; overflow-wrap: anywhere; }
+.hero .side .strong { font-size: var(--fs-lg); }
 
 /* 三步说明：竖排三行（与赛事页一致） */
 .steps { margin-top: var(--gap-card); padding: 0 var(--card-pad); background: var(--paper); border: 2rpx solid var(--line); border-radius: var(--radius-md); }
