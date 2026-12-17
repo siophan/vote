@@ -9,7 +9,7 @@
 .hero::after { content: ""; position: absolute; width: 300rpx; height: 300rpx; border-radius: 50%; left: -144rpx; bottom: -184rpx; background: rgba(255, 255, 255, 0.05); }
 .hero .medal { position: absolute; right: 32rpx; bottom: 24rpx; z-index: 1; width: 104rpx; height: 104rpx; }
 .hero .h1 { position: relative; z-index: 2; font-size: calc(var(--fs-2xl) * 1.09); line-height: 1.35; font-weight: 900; letter-spacing: 0.6rpx; }
-.hero .sub { position: relative; z-index: 2; margin-top: 22rpx; padding-right: 104rpx; font-size: var(--fs-md); line-height: 1.5; font-weight: 600; color: rgba(255, 255, 255, 0.92); }
+.hero .sub { position: relative; z-index: 2; margin-top: 22rpx; padding-right: 104rpx; font-size: var(--fs-md); line-height: 1.5; font-weight: 600; color: rgba(255, 255, 255, 0.92); word-break: keep-all; }
 
 .opc-box { margin-top: 28rpx; }
 
