@@ -155,7 +155,7 @@
     <view class="r-gifts">
       <view wx:for="{{rewards}}" wx:key="id" class="r-gt" data-id="{{item.id}}" bindtap="goRewards">
         <view class="r-im">
-          <image src="{{item.cover}}" mode="widthFix"/>
+          <image src="{{item.cover}}" mode="aspectFit"/>
         </view>
         <view class="r-bd">
           <view class="r-t">{{item.name}}</view>

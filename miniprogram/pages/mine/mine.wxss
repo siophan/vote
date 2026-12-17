@@ -41,10 +41,13 @@
 .redeem-title, .ob-t { font-size: 15px; font-weight: 800; }
 .redeem-sub, .ob-s { font-size: 12px; margin-top: 2px; }
 .redeem-go { border-radius: 99px; color: #926b12; background: #fffdf7; padding: 6px 12px; font-size: 13px; font-weight: 800; }
-.order-banner { background: linear-gradient(115deg, #fff8ee, #ffeddf); border: 1px solid #eadaca; }
-.ob-ic { background: #e8632c; border-radius: 12px; }
-.ob-s { color: #7a6b5b; }
-.ob-go { color: #ba5428; font-size: 13px; font-weight: 800; }
+.order-banner {
+  background: linear-gradient(115deg, #dc5f27, #bc4416); color: #fff;
+  box-shadow: 0 4px 12px rgba(188,68,22,.25);
+}
+.ob-ic { border-radius: 12px; border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.18); }
+.ob-s { color: rgba(255,255,255,.9); }
+.ob-go { border-radius: 99px; color: #b8420f; background: #fffdf7; padding: 6px 12px; font-size: 13px; font-weight: 800; }
 .secttl { margin: 14px 2px 10px; }
 .secttl .t { font-size: 17px; }
 .todo-grid, .where-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
