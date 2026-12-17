@@ -4,6 +4,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const auth = require('../../utils/auth')
+const largeText = require('../../utils/large-text')
 
 // <channel-video> 只认带 "token/" 前缀的 feed-token（不带会报 fail 1416106）；后端已统一加前缀，这里再兜底
 function withTokenPrefix(token) {
@@ -11,7 +12,7 @@ function withTokenPrefix(token) {
   return token.indexOf('token/') === 0 ? token : 'token/' + token
 }
 
-Page({
+Page(Object.assign({}, largeText.mixin, {
   data: {
     id: null,
     work: null,
@@ -163,4 +164,4 @@ Page({
     const title = template.replace(/\{(作品|赛事)\}/g, (_, key) => key === '作品' ? work.title || '龄花里作品' : work.event_title || '龄花里赛事')
     return { title, path: share.withFrom(`/pages/work/work?id=${this.data.id}`) }
   }
-})
+}))
