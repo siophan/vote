@@ -1,7 +1,7 @@
 <brand-bar home/>
-<view class="ref-home">
-  <view class="r-endorse">
-    <text class="r-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}</view>
+<view class="page with-tab {{largeText ? 'large' : ''}}">
+  <view class="endorse">
+    <text class="endorse-seal">报</text>{{brand.endorsement || '《老年日报》媒体共建 · 龄花里银龄风采赛事平台'}}</view>
 
   <!-- ① 按后台发布顺序轮播 -->
   <view class="banner-frame" bindtouchstart="startSwipe" bindtouchend="endSwipe">
@@ -48,12 +48,10 @@
   </view>
 
   <!-- ② 最新上传，单行按投稿时间倒序滚动 -->
-  <view id="fresh-section" class="r-sec">
-    <view class="r-lft">
-      <view class="r-h3">最新上传</view>
-      <text class="r-sub">伙伴们的最新投稿</text>
-    </view>
+  <view id="fresh-section" class="sec-head has-note">
+    <view class="sec-title">最新上传</view>
   </view>
+  <view class="sec-note">伙伴们的最新投稿</view>
   <swiper wx:if="{{fresh.length}}" class="r-vlist {{fresh.length === 1 ? 'r-single' : ''}}"
     display-multiple-items="{{fresh.length > 1 ? 2 : 1}}" current="{{freshIndex}}" bindchange="onFreshChange"
     autoplay="{{fresh.length > 2}}" circular="{{fresh.length > 2}}" interval="3000" duration="500">
@@ -77,23 +75,21 @@
       </navigator>
     </swiper-item>
   </swiper>
-  <view wx:elif="{{!feedLoading}}" class="r-empty">{{feedError ? '作品暂时无法加载，下拉重试' : '暂无已审核作品'}}</view>
+  <view wx:elif="{{!feedLoading}}" class="card empty">{{feedError ? '作品暂时无法加载，下拉重试' : '暂无已审核作品'}}</view>
 
   <!-- ③ 正在发生（对称双列 6 场，统一「参加赛事」按钮） -->
   <view id="featured-events">
-    <view class="r-sec">
-      <view class="r-lft">
-        <view class="r-h3">正在发生</view>
-        <text class="r-sub">{{featuredSeason ? featuredSeason.label + ' · ' + featuredSeason.title : ''}}</text>
-      </view>
-      <text class="r-more" bindtap="goCatalog">查看全部 ›</text>
+    <view class="sec-head has-note">
+      <view class="sec-title">正在发生</view>
+      <text class="sec-more" bindtap="goCatalog">查看全部 ›</text>
     </view>
+    <view wx:if="{{featuredSeason}}" class="sec-note">{{featuredSeason.label + ' · ' + featuredSeason.title}}</view>
   </view>
   <view wx:if="{{featuredSeason}}" class="r-qibar">
     <image class="calendar-icon" src="/components/icon-badge/calendar.svg" mode="aspectFit" aria-hidden="true"/>
     <text>{{featuredSeason.dates}} · {{picks.length === 6 ? '六' : picks.length}}场同赛 · {{featuredSeason.deadline}} 统一出榜</text>
   </view>
-  <view wx:if="{{error || loading || !picks.length}}" class="r-empty">{{error || (loading ? '正在加载赛事…' : '暂无开放的参赛项目')}}</view>
+  <view wx:if="{{error || loading || !picks.length}}" class="card empty">{{error || (loading ? '正在加载赛事…' : '暂无开放的参赛项目')}}</view>
   <view class="race-grid" wx:if="{{picks.length}}">
     <view class="r-wc" wx:for="{{picks}}" wx:key="id" data-id="{{item.id}}" bindtap="openEvent" aria-role="button">
       <view class="r-im">
@@ -111,25 +107,27 @@
           <text>{{item.deadline}}截止</text>
         </view>
         <view class="r-stats">
-          <text>热度 {{item.heat}}</text>
-          <text class="r-g">{{item.participant_count}}人参与</text>
+          <text class="tag wait">热度 {{item.heat}}</text>
+          <text class="tag ok">{{item.participant_count}}人参与</text>
+          <text wx:if="{{item.ai_label}}" class="tag r-tag">{{item.ai_label}}</text>
         </view>
-        <view wx:if="{{item.ai_label}}" class="r-tag">{{item.ai_label}}</view>
         <view class="r-desc">{{item.desc}}</view>
         <view wx:if="{{item.reward_text}}" class="r-ex">
           <text>可兑换 </text><text class="r-b">{{item.reward_text}}</text>
         </view>
-        <view class="r-lk">♡ <text class="r-b">{{item.likeCountText}}</text> 个赞</view>
-        <view class="r-btn">{{item.registration_open ? "参加赛事" : "查看赛事"}}</view>
+        <view class="r-foot">
+          <view class="r-lk">♡ <text class="r-b">{{item.likeCountText}}</text> 个赞</view>
+          <view class="btn btn-olive r-btn">{{item.registration_open ? "参加赛事" : "查看赛事"}}</view>
+        </view>
       </view>
     </view>
   </view>
 
   <!-- ④ 你可以从这里开始（V9 新增双入口） -->
-  <view class="start-head">
-    <view class="start-title">你可以从这里开始</view>
-    <view class="start-sub">每个入口都会回到同一个小红花账本</view>
+  <view class="sec-head has-note">
+    <view class="sec-title">你可以从这里开始</view>
   </view>
+  <view class="sec-note">每个入口都会回到同一个小红花账本</view>
   <view class="start-grid">
     <view class="start-card" bindtap="goSubmit">
       <view class="start-ic"><image src="./upload.svg" mode="aspectFit" aria-hidden="true"/></view>
@@ -145,13 +143,11 @@
 
   <!-- ⑤ 参加赛事，赢取好礼（去价格显示，直达小红花商城） -->
   <view id="featured-rewards" wx:if="{{rewards.length}}">
-    <view class="r-sec rewards-heading">
-      <view class="r-lft">
-        <view class="r-h3">参加赛事，赢取好礼</view>
-        <text class="r-sub">小红花可回商城兑换</text>
-      </view>
-      <text class="r-more nowrap" bindtap="goRewards">查看商城 ›</text>
+    <view class="sec-head has-note">
+      <view class="sec-title">参加赛事，赢取好礼</view>
+      <text class="sec-more" bindtap="goRewards">查看商城 ›</text>
     </view>
+    <view class="sec-note">小红花可回商城兑换</view>
     <view class="r-gifts">
       <view wx:for="{{rewards}}" wx:key="id" class="r-gt" data-id="{{item.id}}" bindtap="goRewards">
         <view class="r-im">
