@@ -272,7 +272,8 @@ button.dot-target::before { content: ""; position: absolute; inset: -7px -3px; }
   border: 1px solid #F5D5C2; border-radius: 99px;
   background: #FFF7F1; color: #C44E1E; font-size: 12px; font-weight: 800;
 }
-.r-wc .r-desc { font-size: 13px; color: #33291F; line-height: 1.5; margin-top: 7px; }
+/* 简介撑满剩余高度，把「可兑换 / 点赞 / 参加赛事」压到卡片底部，同一行两张卡的按钮对齐 */
+.r-wc .r-desc { font-size: 13px; color: #33291F; line-height: 1.5; margin-top: 7px; flex: 1; }
 .r-wc .r-ex {
   margin-top: 8px; padding: 8px 9px; border-radius: 8px;
   background: #FBF4DF; border: 1px solid #EBD89B;
