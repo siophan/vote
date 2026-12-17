@@ -1,14 +1,21 @@
-.page-wrap.plain { padding-top: 28rpx; }
+/* 我的订单：容器、卡片、chip、标签、空态走 app.wxss 标准类；字号不低于改前 */
 .no-top { margin-top: 0; }
+
+/* 状态筛选：横向滚动，右侧贴屏幕边，末尾留 32rpx */
+.ord-scroll { width: auto; margin-right: calc(-1 * var(--page-x)); margin-bottom: var(--gap-card); white-space: nowrap; }
+.ord-tabs { display: inline-flex; padding: 4rpx var(--page-x) 4rpx 0; }
+.ord-tabs .chip { flex: none; font-weight: 800; }
+.ord-tabs .chip:last-child { margin-right: 0; }
+
 .order-main { display: flex; align-items: center; margin-top: 20rpx; }
-.order-img { width: 128rpx; height: 128rpx; border-radius: 24rpx; background: #eee0ca; flex: 0 0 auto; }
-.order-info { flex: 1; margin-left: 24rpx; }
-.price { color: var(--orange); font-weight: 900; }
-.address { margin-top: 18rpx; padding: 16rpx 20rpx; border-radius: 20rpx; background: #f5efe4; color: var(--muted); font-size: 24rpx; line-height: 1.55; }
-.actions { display: flex; justify-content: flex-end; margin-top: 20rpx; }
+.order-img { width: 128rpx; height: 128rpx; border-radius: var(--radius-md); background: var(--line); flex: 0 0 auto; }
+.order-info { flex: 1; min-width: 0; margin-left: 24rpx; }
+.price { color: var(--price); font-weight: 900; }
+.nowrap { white-space: nowrap; }
+.address { margin-top: 20rpx; padding: 16rpx 20rpx; border-radius: var(--radius-sm); background: var(--cream); color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 20rpx; }
 .go { margin-top: 28rpx; }
-.left { color: var(--orange); font-weight: 800; }
+.left { color: var(--brand-deep); font-weight: 800; }
+/* 微信原生 button 自带左右 auto 外边距，会把两个按钮推开 */
+.actions .btn { margin: 0; }
 .actions .pay { margin-left: 16rpx; }
-.ord-tabs { display: flex; gap: 12rpx; margin-bottom: 20rpx; overflow-x: auto; }
-.ot { flex: 1; text-align: center; padding: 14rpx 8rpx; background: #fff; border: 2rpx solid #ECE3D6; border-radius: 999rpx; font-size: 24rpx; font-weight: 800; color: #7A6B5B; white-space: nowrap; }
-.ot.on { background: #E8632C; border-color: #E8632C; color: #fff; }
