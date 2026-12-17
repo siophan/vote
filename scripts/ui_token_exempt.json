@@ -34,5 +34,8 @@
     "#6e5f50",
     "#b5461a",
     "#ece3d6"
+  ],
+  "pages/submit/submit.wxss": [
+    "#ffe2af"
   ]
 }
