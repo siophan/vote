@@ -49,5 +49,8 @@
   ],
   "pages/order-services/order-services.wxss": [
     "#eaf1f7"
+  ],
+  "pages/yangge/common.wxss": [
+    "#fceaec"
   ]
 }
