@@ -118,9 +118,10 @@ button::after { border: 0; }
 /* 白字 ≤26rpx 时底色用 brand-deep */
 .btn-small.btn-primary { background: var(--brand-deep); }
 .btn-block { display: flex; width: 100%; }
-/* 微信内置 button:not([size=mini]) { width: 184px } 优先级高于 .btn。
-   这里用同等优先级 (0,1,1)、靠书写顺序覆盖回内容宽度；页面里 `.xx .btn` 这类两级选择器仍能再改宽度 */
-button.btn { width: auto; }
+/* 微信内置 button:not([size=mini]) { width: 184px; margin-left/right: auto } 优先级高于 .btn。
+   这里用同等优先级 (0,1,1)、靠书写顺序覆盖回内容宽度、去掉 auto 外边距（否则 flex 行里的按钮会被推开）；
+   页面里 `.xx .btn` 这类两级选择器仍能再改宽度和外边距 */
+button.btn { width: auto; margin-left: 0; margin-right: 0; }
 button.btn-block { width: 100%; }
 .btn[disabled] { opacity: 0.5; }
 .btn-primary[disabled] { background: var(--brand); color: #FFFFFF; }

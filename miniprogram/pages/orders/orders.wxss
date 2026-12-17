@@ -16,6 +16,4 @@
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 20rpx; }
 .go { margin-top: 28rpx; }
 .left { color: var(--brand-deep); font-weight: 800; }
-/* 微信原生 button 自带左右 auto 外边距，会把两个按钮推开 */
-.actions .btn { margin: 0; }
 .actions .pay { margin-left: 16rpx; }
