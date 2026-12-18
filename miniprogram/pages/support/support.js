@@ -2,13 +2,12 @@ const api = require('../../utils/request')
 const ui = require('../../utils/ui')
 const { content } = require('../../utils/content')
 const access = require('../../utils/accessibility')
-const largeText = require('../../utils/large-text')
 
 Page({
-  data: { contact: {}, faq: [], faqError: false, open: -1 },
+  data: { prefs: {}, contact: {}, faq: [], faqError: false, open: -1 },
 
   onShow() {
-    largeText.mixin.onShow.call(this)
+    this.setData({ prefs: access.read() })
     api.get('/support').then(contact => this.setData({ contact })).catch(ui.errorToast)
     this.loadFaq()
     access.speak('support')

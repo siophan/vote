@@ -24,7 +24,7 @@ function mockPay(orderId, payAmountText) {
       title: '模拟支付',
       content: `模拟支付 ¥${payAmountText}`,
       confirmText: '确认支付',
-      confirmColor: '#B5461A',
+      confirmColor: '#d97945',
       success: (res) => {
         if (!res.confirm) {
           const e = new Error('')

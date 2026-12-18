@@ -1,24 +1,19 @@
 @import "./common.wxss";
-/* 赛事目录：容器、按钮、空态走 app.wxss 标准类；字号不低于改前 */
 
-.hd { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-top: 8rpx; }
-.hd .h2 { flex: 1; min-width: 0; font-size: calc(var(--fs-2xl) * 1.16); line-height: 1.3; font-weight: 900; }
-.hd .post { flex: none; }
-/* 文字链接：点击区 72rpx */
-.tagline { display: inline-flex; align-items: center; min-height: 72rpx; color: var(--brand-deep); font-size: var(--fs-sm); font-weight: 800; }
+.hd { margin: 26rpx 44rpx 0; display: flex; align-items: center; justify-content: space-between; }
+.hd .h2 { font-size: 53rpx; font-weight: 900; }
+.hd .post { font-size: 25rpx; font-weight: 800; color: #1F7A5A; background: #E9F6F0; border: 1rpx solid #CDE8DC; padding: 13rpx 26rpx; border-radius: 145rpx; }
+.tagline { margin: 15rpx 44rpx 0; font-size: 25rpx; color: #C8102E; font-weight: 800; }
+.phasebar { margin: 23rpx 44rpx 0; background: linear-gradient(90deg,#FFF0E8,#FFF7E6); border: 1rpx solid #F2D9C6; border-radius: 18rpx; padding: 18rpx 21rpx; display: flex; align-items: center; gap: 15rpx; }
+.phasebar .lb { font-size: 22rpx; font-weight: 800; color: #C8102E; background: #fff; border-radius: 145rpx; padding: 7rpx 18rpx; white-space: nowrap; }
+.phasebar .tx { font-size: 23rpx; color: #8A5A3A; font-weight: 700; line-height: 1.5; }
 
-/* 赛期条：当前期一行，下一期另起一行；文字不变 */
-.phasebar { display: flex; align-items: center; gap: 16rpx; margin-top: 12rpx; padding: 20rpx 24rpx; background: var(--brand-soft); border: 2rpx solid rgba(181, 70, 26, 0.2); border-radius: var(--radius-sm); }
-.phasebar .lb { flex: none; padding: 4rpx 18rpx; border-radius: 999rpx; background: #fff; color: var(--yangge-red); font-size: var(--fs-sm); line-height: 1.4; font-weight: 800; white-space: nowrap; }
-.phasebar .tx { flex: 1; min-width: 0; color: var(--ink); font-size: var(--fs-sm); line-height: 1.5; font-weight: 700; }
-.phasebar .tx .next { display: block; color: var(--muted); }
-
-/* 赛事卡：图封面通栏单列 */
-.ev { margin-top: var(--gap-card); background: var(--paper); border: 2rpx solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
-.ev .im { position: relative; height: 308rpx; overflow: hidden; }
-.ev .im .art { display: block; width: 100%; height: 100%; }
-.ev .im .lk { position: absolute; left: 24rpx; bottom: 20rpx; color: #fff; font-size: var(--fs-sm); line-height: 1.4; font-weight: 800; text-shadow: 0 3rpx 9rpx rgba(0, 0, 0, 0.7); }
-.ev .bd { padding: var(--card-pad); }
-.ev .bd .h3 { font-size: calc(var(--fs-xl) * 1.08); line-height: 1.3; font-weight: 900; }
-.ev .bd .para { margin-top: 12rpx; color: var(--muted); font-size: var(--fs-md); line-height: 1.55; text-wrap: pretty; }
-.ev .bd .lnk { display: inline-flex; align-items: center; min-height: 72rpx; margin-top: 4rpx; color: var(--brand-deep); font-size: var(--fs-sm); font-weight: 800; }
+.ev { margin: 29rpx 44rpx 0; background: #fff; border: 1rpx solid #EEE4D6; border-radius: 26rpx; overflow: hidden; box-shadow: 0 6rpx 21rpx rgba(90,60,30,.06); }
+.ev .im { height: 308rpx; position: relative; overflow: hidden; }
+.ev .im .art { width: 100%; height: 100%; display: block; }
+.ev .im .lk { position: absolute; left: 21rpx; bottom: 21rpx; color: #fff; font-size: 26rpx; font-weight: 800; text-shadow: 0 3rpx 9rpx rgba(0,0,0,.7); }
+.ev .bd { padding: 26rpx 26rpx 29rpx; }
+.ev .bd .h3 { font-size: 41rpx; font-weight: 900; }
+.ev .bd .para { font-size: 28rpx; color: #7A6B5B; line-height: 1.55; margin-top: 15rpx; }
+.ev .bd .lnk { font-size: 26rpx; color: #C8102E; font-weight: 800; margin-top: 18rpx; display: inline-block; }
+.ev2 { margin-top: 26rpx; }

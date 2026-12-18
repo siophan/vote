@@ -1,7 +1,6 @@
-<view class="page plain {{largeText ? 'large' : ''}}">
-  <view wx:if="{{error && !work}}" class="card empty w-error">{{error}}</view>
+<view wx:if="{{error && !work}}" class="empty">{{error}}</view>
 
-  <block wx:if="{{work}}">
+<view wx:if="{{work}}" class="page-wrap plain">
   <!-- 用运营审核时填的 feed_token 在页内播放视频号视频；没有 token 或播放器报错时退回复制链接 -->
   <channel-video wx:if="{{work.feed_token}}" class="video" feed-token="{{work.feed_token}}" binderror="onVideoError" />
   <view wx:elif="{{work.is_demo && work.cover_url && !work.video_url}}" class="demo-cover">
@@ -15,7 +14,7 @@
     <view wx:if="{{showDebug && videoError}}" class="player-err">视频加载失败：{{videoError}}</view>
   </view>
 
-  <view class="card w-card">
+  <view class="card">
     <view class="list-row">
       <view class="title">{{work.title}}</view>
       <text wx:if="{{isMine && status}}" class="tag {{status.tone}}">{{status.text}}</text>
@@ -43,11 +42,10 @@
     </view>
   </view>
 
-  <view wx:if="{{!isMine && work.status === 'approved'}}" class="like-wrap">
-    <button class="btn btn-primary btn-block like-btn" hover-class="btn-hover" disabled="{{liked || votingClosed}}" loading="{{liking}}" bindtap="like">{{liked ? '已点赞' : (votingClosed ? '本赛事已结束点赞' : '点赞支持')}}</button>
+  <view wx:if="{{!isMine && work.status === 'approved'}}" class="card">
+    <button class="btn btn-primary btn-block" hover-class="btn-hover" disabled="{{liked || votingClosed}}" loading="{{liking}}" bindtap="like">{{liked ? '已点赞' : (votingClosed ? '本赛事已结束点赞' : '点赞支持')}}</button>
   </view>
 
   <button wx:if="{{work.status === 'approved'}}" class="btn btn-outline btn-block share" open-type="share" hover-class="btn-hover">{{votingClosed ? '分享给亲友' : '分享给亲友，请他们点赞'}}</button>
   <view wx:elif="{{isMine}}" class="note-box">{{work.status === 'rejected' ? '作品未通过审核，可以修改后重新投稿。' : '作品审核通过后就能分享给亲友，请他们来点赞。'}}</view>
-  </block>
 </view>

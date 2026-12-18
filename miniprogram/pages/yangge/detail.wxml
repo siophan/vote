@@ -1,21 +1,17 @@
-<view class="page yg-page has-actions {{largeText ? 'large' : ''}}">
+<view class="yg-page has-actions">
   <include src="./header.wxml"/>
-  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
-  <view wx:elif="{{!ready}}" class="empty">正在加载专题…</view>
+  <view wx:if="{{error}}" class="yg-empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{!ready}}" class="yg-empty">正在加载专题…</view>
   <block wx:else>
   <view class="cover">
     <image class="art" src="{{event.cover}}" mode="aspectFill"/>
     <view class="shade"></view>
     <text class="phase">60天主题赛事 · 第{{period.id}}期</text>
-    <view class="cap">
-      <view class="h1">{{event.title}}</view>
-      <view class="meta">
-        <view class="theme">{{period.name}} · {{period.start}}—{{period.end}}</view>
-        <text class="live">● {{period.state === 'live' ? '火热报名中' : period.status}}</text>
-      </view>
-    </view>
+    <view class="h1">{{event.title}}</view>
+    <view class="theme">{{period.name}} · {{period.start}}—{{period.end}}</view>
+    <text class="live">● {{period.state === 'live' ? '火热报名中' : period.status}}</text>
   </view>
-  <view class="card prog" bindtap="seasons">
+  <view class="prog" bindtap="seasons">
     <view class="top">
       <text class="strong">赛期进度</text><text class="label-text">第{{period.id}}期 / 共4期</text>
       <view class="state">{{period.status}}<text wx:if="{{period.remaining}}"> · 剩余 {{period.remaining}} 天</text></view>
@@ -23,12 +19,12 @@
     <view class="bar"><view class="fill" style="width:{{period.progress || 0}}%"></view></view>
     <view class="dates"><text>{{period.start}} 开启</text><text>{{period.end}} 开奖</text></view>
   </view>
-  <view class="card block">
-    <view class="sec-title">赛事说明</view>
+  <view class="block">
+    <view class="sec-h"><view class="bar"></view><text class="h3">赛事说明</text></view>
     <view class="para">{{event.description}} 发布到微信视频号后，复制作品链接回到本页粘贴提交即可报名。</view>
     <view class="tags">
-      <text class="tag gold">{{event.category}}</text><text class="tag gold">30–60秒</text>
-      <text class="tag gold">视频号投稿</text><text class="tag gold">不下载不剪辑也能参加</text>
+      <text class="label-text">{{event.category}}</text><text class="label-text">30–60秒</text>
+      <text class="label-text">视频号投稿</text><text class="label-text">不下载不剪辑也能参加</text>
     </view>
     <view class="rewards" bindtap="rules">
       <view class="rw"><image class="ic" src="./assets/medal.svg"/><view class="t">赛期阶段奖</view><view class="d">每期评选</view></view>
@@ -36,7 +32,7 @@
       <view class="rw"><image class="ic" src="./assets/cup.svg"/><view class="t">60天终极大奖</view><view class="d">总榜角逐</view></view>
     </view>
   </view>
-  <view class="sec-head" bindtap="rank"><view class="sec-title">本期作品</view><text class="sec-more">人气优先 ›</text></view>
+  <view class="works-h" bindtap="rank"><view class="bar"></view><text class="strong">本期作品</text><text class="label-text">人气优先 ›</text></view>
   <view class="works" wx:if="{{works.length}}">
     <view class="wk" wx:for="{{works}}" wx:key="id" data-index="{{index}}" bindtap="preview">
       <view class="im"><image class="art" src="{{item.image || event.image}}" mode="aspectFill"/><text class="pv">▶ 观看</text></view>
@@ -46,10 +42,10 @@
       </view>
     </view>
   </view>
-  <view class="card empty" wx:else>暂无已审核作品</view>
+  <view class="yg-empty" wx:else>暂无已审核作品</view>
   <view class="actions">
-    <view class="btn action ghost" bindtap="rules">了解规则</view>
-    <view class="btn yg-primary action" bindtap="signup">{{period.state === 'live' ? '立即报名参赛 ›' : '查看赛期 ›'}}</view>
+    <view class="action ghost" bindtap="rules">了解规则</view>
+    <view class="action primary" bindtap="signup">{{period.state === 'live' ? '立即报名参赛 ›' : '查看赛期 ›'}}</view>
   </view>
   <include src="./player.wxml"/>
   </block>

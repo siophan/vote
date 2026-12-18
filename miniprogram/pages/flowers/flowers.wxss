@@ -1,1 +1,1 @@
-/* 过场页：样式全部来自 app.wxss 的 .page / .empty */
+view {padding:16px;color:#8a7a62}

@@ -1,13 +1,11 @@
-/* 编辑资料：容器、表单、按钮走 app.wxss 标准类；字号不低于改前 */
 .avatar-block { display: flex; flex-direction: column; align-items: center; margin-top: 40rpx; }
-/* 圆形头像；button.xx 才能盖过微信原生 button 的 184px 宽 */
-button.avatar-btn {
+.avatar-btn {
   width: 176rpx; height: 176rpx; padding: 0; margin: 0;
-  border-radius: 50%; overflow: hidden;
-  background: var(--olive-soft);
+  border-radius: 56rpx; overflow: hidden;
+  background: #efd4bd;
   display: flex; align-items: center; justify-content: center;
 }
 .avatar-img { width: 100%; height: 100%; }
 .avatar-ph { width: 80rpx; height: 80rpx; }
-.avatar-tip { display: flex; align-items: center; min-height: 72rpx; margin-top: 8rpx; color: var(--muted); font-size: var(--fs-sm); }
+.avatar-tip { margin-top: 16rpx; color: var(--muted); font-size: 24rpx; }
 .save { margin-top: 60rpx; }

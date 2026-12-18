@@ -3,13 +3,11 @@ const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const format = require('../../utils/format')
 const workCover = require('../../utils/work-cover')
-const largeText = require('../../utils/large-text')
 
 Page({
   data: { seasons: [], regularEvents: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
     expanded: false, rankError: '', workError: '', error: '', saving: false },
-  onShow() { largeText.mixin.onShow.call(this)
-    require('../../utils/content').showBrand(this);
+  onShow() { require('../../utils/content').showBrand(this);
     ui.syncTab(this, 1)
     this.load()
     clearInterval(this.refreshTimer)

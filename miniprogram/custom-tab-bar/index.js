@@ -20,8 +20,6 @@ const tabs = [
     "text": "我的"
   }
 ]
-const largeText = require('../utils/large-text')
-
 Component({
   properties: {
     compact: Boolean,
@@ -30,15 +28,7 @@ Component({
   },
   data: {
     selected: 0,
-    largeText: false,
     tabs: tabs.map(tab => ({ ...tab, icon: tab.pagePath.split('/')[1] }))
-  },
-  lifetimes: {
-    attached() { largeText.mixin.onShow.call(this) }
-  },
-  pageLifetimes: {
-    // 在无障碍设置里切换大字后回到 tab 页，tabBar 不会重新创建，要在页面 show 时重新读取
-    show() { largeText.mixin.onShow.call(this) }
   },
   methods: {
     onTap(e) {

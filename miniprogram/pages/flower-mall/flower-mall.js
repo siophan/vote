@@ -3,7 +3,6 @@ const { content } = require('../../utils/content')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const auth = require('../../utils/auth')
-const largeText = require('../../utils/large-text')
 
 Page({
   data: {
@@ -25,7 +24,6 @@ Page({
   },
 
   onShow() {
-    largeText.mixin.onShow.call(this)
     this.load()
   },
 

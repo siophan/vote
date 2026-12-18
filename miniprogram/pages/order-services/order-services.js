@@ -3,12 +3,12 @@ const auth = require('../../utils/auth')
 const ui = require('../../utils/ui')
 const format = require('../../utils/format')
 const access = require('../../utils/accessibility')
-const largeText = require('../../utils/large-text')
 const { chooseAddress } = require('../../utils/address')
 const { content } = require('../../utils/content')
 
 Page({
   data: {
+    prefs: {},
     contact: {},
     faq: [],
     faqError: false,
@@ -20,7 +20,7 @@ Page({
   },
 
   onShow() {
-    largeText.mixin.onShow.call(this)
+    this.setData({ prefs: access.read() })
     this.loadFaq()
     api.get('/support').then(contact => this.setData({ contact, qrError: false })).catch(ui.errorToast)
     this.loadOrderSummary()

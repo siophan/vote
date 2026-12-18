@@ -1,9 +1,8 @@
 const api = require('../../utils/request')
 const icons = require('../../utils/icons')
 const ui = require('../../utils/ui')
-const largeText = require('../../utils/large-text')
 
-Page(Object.assign({}, largeText.mixin, {
+Page({
   data: {
     avatarUrl: '',
     nickname: '',
@@ -87,4 +86,4 @@ Page(Object.assign({}, largeText.mixin, {
         ui.errorToast(err)
       })
   }
-}))
+})

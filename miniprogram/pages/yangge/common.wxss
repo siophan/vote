@@ -1,40 +1,21 @@
-/* 秧歌分包公共样式：页面容器、卡片、按钮、标签、空态走 app.wxss 标准类。
-   --yangge-red（app.wxss）是活动节庆主色，只用于头图、徽章、主按钮；浅色变体 --yangge-red-soft 在这里定义一次，全分包引用。 */
-page { --yangge-red-soft: #FCEAEC; }
-
-/* 根节点 .page.yg-page：顶部自定义导航铺满屏宽，内容走 .page 的左右 32rpx */
-.page.yg-page { padding-top: 0; }
-.yg-header { position: sticky; top: 0; z-index: 6; margin: 0 calc(-1 * var(--page-x)) var(--gap-title); background: var(--cream); }
-.yg-title { position: relative; display: flex; align-items: center; justify-content: center; font-size: var(--fs-xl); line-height: 1.3; font-weight: 900; letter-spacing: 1rpx; }
-/* 大字模式下导航标题保持默认字号（原生导航栏标题也不随大字放大）：大字档 --fs-lg = 默认档 --fs-xl */
-.large .yg-title { font-size: var(--fs-lg); }
-.yg-back { position: absolute; left: 0; top: 0; width: 96rpx; height: 100%; display: flex; align-items: center; justify-content: center; }
-.chevron { width: 18rpx; height: 18rpx; border-left: 4rpx solid; border-bottom: 4rpx solid; transform: rotate(45deg); }
-
-/* 秧歌页底部的五个入口：尺寸、字号、颜色与全站 tabBar 一致 */
-.yg-tabs { position: fixed; z-index: 5; left: 0; bottom: 0; width: 100%; height: calc(148rpx + env(safe-area-inset-bottom)); padding: 12rpx 0 calc(16rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 2rpx solid var(--line); display: flex; align-items: center; }
-.large .yg-tabs { height: calc(160rpx + env(safe-area-inset-bottom)); }
-.yg-tab { flex: 1; min-height: 96rpx; display: flex; justify-content: center; flex-direction: column; align-items: center; gap: 4rpx; color: var(--muted); font-weight: 600; font-size: var(--fs-md); line-height: 1.3; }
-.yg-tab image { width: 52rpx; height: 52rpx; }
-.yg-tab.on { color: var(--brand-deep); font-weight: 900; }
-
-/* 规则说明条（首页、赛期、榜单共用） */
-.yg-rules { margin-top: var(--gap-card); padding: 20rpx 24rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.3); border-radius: var(--radius-sm); color: var(--gold); font-size: var(--fs-sm); line-height: 1.6; font-weight: 600; }
-
-/* 秧歌主按钮：节庆红渐变，白字 ≥30rpx 加粗 */
-.yg-primary { background: linear-gradient(90deg, var(--brand), var(--yangge-red)); color: #fff; box-shadow: 0 12rpx 28rpx rgba(200, 16, 46, 0.24); }
-/* 秧歌小按钮、徽章：白字 ≤26rpx，用实色节庆红 */
-.yg-solid { background: var(--yangge-red); color: #fff; }
-
+/* 设计稿基准宽度 512px，换算为 750rpx。 */
+page { background: #FAF4EC; color: #33291F; line-height: normal; font-size: 23rpx; font-family: "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; }
+.yg-page { padding-bottom: calc(38rpx + env(safe-area-inset-bottom)); }
+.yg-page.with-tabs { padding-bottom: calc(150rpx + env(safe-area-inset-bottom)); }
+.yg-header { position: sticky; top: 0; z-index: 6; background: #FAF4EC; }
+.yg-title { position: relative; display: flex; align-items: center; justify-content: center; font-size: 38rpx; font-weight: 900; letter-spacing: 1rpx; }
+.yg-back { position: absolute; left: 0; top: 0; width: 92rpx; height: 100%; display: flex; align-items: center; justify-content: center; }
+.chevron { width: 17rpx; height: 17rpx; border-left: 4rpx solid; border-bottom: 4rpx solid; transform: rotate(45deg); }
+.yg-tabs { position: fixed; z-index: 5; left: 0; bottom: 0; width: 100%; height: calc(114rpx + env(safe-area-inset-bottom)); background: #fff; border-top: 1rpx solid #EEE4D6; display: flex; align-items: center; padding-bottom: env(safe-area-inset-bottom); }
+.yg-tab { flex: 1; height: 100%; display: flex; justify-content: center; flex-direction: column; align-items: center; gap: 5rpx; color: #8A7A68; font-weight: 600; font-size: 21rpx; }
+.yg-tab image { width: 35rpx; height: 35rpx; }
+.yg-tab.on { color: #E0431E; font-weight: 900; }
+.yg-empty { padding: 55rpx 0; text-align: center; color: #9A8B79; font-size: 25rpx; }
 .strong { font-weight: 900; }
-
-/* 作品播放弹层 */
-.yg-mask { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: rgba(32, 20, 12, 0.58); display: flex; align-items: center; justify-content: center; }
-.yg-video { width: 90%; border-radius: var(--radius-lg); padding: var(--card-pad); background: var(--paper); }
-.yg-caption { display: flex; align-items: center; gap: 20rpx; justify-content: space-between; font-size: var(--fs-sm); line-height: 1.4; font-weight: 700; }
-.yg-caption text:first-child { flex: 1; min-width: 0; }
-.yg-caption text:last-child { flex: none; display: inline-flex; align-items: center; min-height: 72rpx; padding: 0 0 0 16rpx; color: var(--brand-deep); }
-.yg-video .empty { padding: 48rpx 8rpx; text-wrap: balance; }
-.yg-screen { display: block; width: 100%; height: 50vh; background: var(--ink); border-radius: var(--radius-sm); }
-.yg-vote { margin-top: 8rpx; letter-spacing: 2rpx; }
-.yg-vote.inactive { background: var(--muted); box-shadow: none; }
+.yg-mask { position:fixed; inset:0; z-index:20; background:rgba(32,20,12,.58); display:flex; align-items:center; justify-content:center; }
+.yg-video { width:90%; border-radius:30rpx; padding:25rpx; background:#fff; }
+.yg-caption { display:flex; align-items:center; gap:20rpx; justify-content:space-between; padding:14rpx 0; font-size:26rpx; font-weight:700; }
+.yg-caption text:last-child { flex:none; color:#b9431f; padding:10rpx; }
+.yg-screen { display:block; width:100%; height:50vh; background:black; }
+.yg-vote { padding:22rpx; border-radius:50rpx; text-align:center; color:#fff; font-weight:800; font-size:30rpx; background:linear-gradient(90deg,#F0742E,#C8102E); }
+.yg-vote.inactive { background:#978572; }

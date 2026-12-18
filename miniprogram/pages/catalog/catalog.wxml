@@ -1,32 +1,32 @@
-<view class="page plain {{largeText ? 'large' : ''}}">
-  <view class="cat-head">
-    <view class="cat-head-main">
-      <view class="cat-title">{{periodId ? periodTitle : "赛事中心"}}</view>
-      <view wx:if="{{!periodId && !loading && !error}}" class="cat-note">共 {{seasons.length}} 个赛期</view>
+<view class="page-wrap plain">
+  <view class="section-head page-head">
+    <view>
+      <view class="section-title">{{periodId ? periodTitle : "赛事中心"}}</view>
+      <view wx:if="{{!periodId && !loading && !error}}" class="section-note">共 {{seasons.length}} 个赛期</view>
     </view>
     <button class="btn btn-outline btn-small" hover-class="btn-hover" disabled="{{!canSubmit}}" bindtap="goSubmit">我要投稿</button>
   </view>
 
-  <view wx:if="{{error}}" class="card empty" bindtap="refresh">{{error}} · 点击重试</view>
-  <view wx:elif="{{loading && !seasons.length}}" class="card empty">正在加载赛期…</view>
+  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading && !seasons.length}}" class="empty">正在加载赛期…</view>
   <block wx:elif="{{!periodId}}">
-    <view id="periods" class="sec-head"><view class="sec-title">赛期分类</view></view>
+    <view id="periods" class="section-head sub-head"><view class="section-title">赛期分类</view></view>
     <view class="grid-2">
-      <view class="category-card {{index === seasons.length - 1 && seasons.length % 2 === 1 ? 'span-2' : ''}}" wx:for="{{seasons}}" wx:key="id" data-id="{{item.id}}" bindtap="openPeriod" aria-role="button">
+      <view class="category-card" wx:for="{{seasons}}" wx:key="id" data-id="{{item.id}}" bindtap="openPeriod" aria-role="button">
         <image wx:if="{{item.cover}}" class="category-img" src="{{item.cover}}" mode="aspectFill" webp lazy-load/>
         <view class="category-shade"></view>
         <view class="category-copy">
           <view class="category-name">{{item.title}}</view>
-          <view class="category-note"><text>{{item.dates}} · </text><text class="nowrap">{{item.count}} 个子分类</text></view>
+          <view class="category-note">{{item.dates}} · {{item.count}} 个子分类</view>
         </view>
       </view>
     </view>
-    <view wx:if="{{!seasons.length}}" class="card empty">暂无已发布赛期</view>
+    <view wx:if="{{!seasons.length}}" class="empty">暂无已发布赛期</view>
   </block>
   <block wx:else>
     <text class="text-link" bindtap="allPeriods">浏览全部赛期 ›</text>
     <view class="catalog-list">
-      <navigator class="card guide-play" wx:for="{{events}}" wx:key="id" url="/pages/event-detail/event-detail?id={{item.id}}">
+      <navigator class="guide-play" wx:for="{{events}}" wx:key="id" url="/pages/event-detail/event-detail?id={{item.id}}">
         <image wx:if="{{item.cover_url}}" class="guide-cover" src="{{item.cover_url}}" mode="aspectFill" webp lazy-load/>
         <view class="guide-body">
           <view class="guide-title">{{item.title}}</view>
@@ -34,17 +34,19 @@
           <text class="text-link">查看赛事 ›</text>
         </view>
       </navigator>
-      <view wx:if="{{!events.length}}" class="card empty">本期暂无参赛子分类</view>
+      <view wx:if="{{!events.length}}" class="empty">本期暂无参赛子分类</view>
       <button wx:if="{{hasMore}}" class="btn btn-outline btn-small guide-more" bindtap="loadMore">查看更多</button>
     </view>
   </block>
 
-  <view wx:if="{{!periodId && showcase.length}}" class="cat-section">
-    <view class="sec-head has-note">
-      <view class="sec-title">视频号精选入口</view>
+  <view wx:if="{{!periodId && showcase.length}}" class="section">
+    <view class="section-head">
+      <view>
+        <view class="section-title">视频号精选入口</view>
+        <view class="section-note">先看内容方向，再把自己的视频带进赛事</view>
+      </view>
     </view>
-    <view class="sec-note">先看内容方向，再把自己的视频带进赛事</view>
-    <view class="card video-card" wx:for="{{showcase}}" wx:key="title" data-index="{{index}}" bindtap="onShowcase">
+    <view class="video-card" wx:for="{{showcase}}" wx:key="title" data-index="{{index}}" bindtap="onShowcase">
       <view class="video-cover">
         <image src="{{item.coverUrl}}" mode="aspectFill" webp lazy-load />
         <view class="play">▶</view>
@@ -52,8 +54,8 @@
       <view class="video-info">
         <view class="video-title">{{item.title}}</view>
         <view class="video-desc">{{item.desc}}</view>
-        <view class="video-source">{{item.source}}</view>
-        <view class="video-actions">
+        <view class="video-meta">
+          <text class="video-source">{{item.source}}</text>
           <text class="source-link">{{item.url ? '复制来源' : '查看赛期'}}</text>
         </view>
       </view>

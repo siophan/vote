@@ -1,8 +1,8 @@
-<view class="page sb-page {{largeText ? 'large' : ''}}">
+<view class="ref-page">
   <view class="entry-nav" style="padding-top:{{statusHeight}}px">
     <view class="nav-row" style="height:{{navHeight}}px">
       <view class="nav-back" bindtap="goBack" aria-role="button" aria-label="返回">‹</view>
-      <view class="nav-title">报名投稿</view>
+      报名投稿
     </view>
   </view>
   <view wx:if="{{loadError}}" class="r-form-tip" bindtap="loadEvents">{{loadError}} · 点击重试</view>
@@ -35,7 +35,7 @@
     </view>
   </view>
 
-  <view class="card r-howto" wx:if="{{submitMode === 'link'}}">
+  <view class="r-howto" wx:if="{{submitMode === 'link'}}">
     <view class="r-h">报名只需三步<text class="guide-hint">{{guide.hint || '不下载、不剪辑也能参加'}}</text></view>
     <view class="r-ul">
       <view class="r-li">
@@ -61,8 +61,8 @@
       </view>
     </view>
   </view>
-  <view class="card r-howto" wx:else>
-    <view class="r-h"><text>「平台去找」免粘贴链接</text><text>（长辈省心版）</text></view>
+  <view class="r-howto" wx:else>
+    <view class="r-h">「平台去找」免粘贴链接（长辈省心版）</view>
     <view class="r-ul">
       <view class="r-li"><text class="r-n">1</text><text>在<text class="r-em">微信视频号</text>直接发布视频，建议带上上方赛事话题</text></view>
       <view class="r-li"><text class="r-n">2</text><text>在下方填写您的<text class="r-em">视频号昵称</text>与<text class="r-em">作品标题</text>提交即可</text></view>
@@ -75,27 +75,27 @@
       <text class="r-req">*</text>
       <text class="r-cpr" bindtap="paste">一键粘贴</text>
     </view>
-    <textarea class="textarea r-link" maxlength="1000" value="{{videoUrl}}" bindinput="onUrl" placeholder-class="link-placeholder" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
+    <textarea class="r-inp r-link" maxlength="1000" value="{{videoUrl}}" bindinput="onUrl" placeholder-class="link-placeholder" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
     <view class="r-err" wx:if="{{linkError}}">{{linkError}}</view>
   </view>
   <view class="r-fld" wx:else>
     <view class="r-lb">您的视频号昵称
       <text class="r-req">*</text>
     </view>
-    <input class="input" value="{{finderNickname}}" maxlength="40" bindinput="onFinderNickname" placeholder-class="entry-placeholder" placeholder="例：杭州王阿姨爱生活"/>
+    <input class="r-inp" value="{{finderNickname}}" maxlength="40" bindinput="onFinderNickname" placeholder-class="entry-placeholder" placeholder="例：杭州王阿姨爱生活"/>
   </view>
 
   <view class="r-fld">
     <view class="r-lb">给作品起个名字
       <text class="r-req">*</text>
     </view>
-    <input class="input" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder-class="entry-placeholder" placeholder="例：我和孙女的冬日全家福…"/>
+    <input class="r-inp" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder-class="entry-placeholder" placeholder="例：我和孙女的冬日全家福…"/>
   </view>
 
   <view class="r-fld">
     <view class="r-lb">参赛组别</view>
     <picker range="{{groups}}" value="{{groupIndex}}" disabled="{{groups.length < 2}}" bindchange="onGroup">
-      <view class="picker-box {{groups.length < 2 ? 'is-fixed' : ''}}">{{entryGroup || '请选择组别'}}<text wx:if="{{groups.length > 1}}" class="picker-arrow">›</text></view>
+      <view class="r-inp">{{entryGroup || '请选择组别'}}{{groups.length > 1 ? '　›' : ''}}</view>
     </picker>
   </view>
   <view class="r-notice">
@@ -109,12 +109,12 @@
 
   <block wx:if="{{submitted}}">
     <view class="r-form-tip">已提交报名 · {{submitted.submit_mode === 'platform_find' ? '平台将为您检索作品并审核' : '作品待审核'}}</view>
-    <button class="btn btn-primary btn-block r-submit" hover-class="btn-hover" open-type="share">自愿分享给亲友看看</button>
+    <button class="r-submit" open-type="share">自愿分享给亲友看看</button>
     <view class="r-a11y" bindtap="another">再投一个作品 ›</view>
     <navigator class="r-a11y" url="/pages/works/works">查看我的作品 ›</navigator>
   </block>
   <block wx:else>
-    <button class="btn btn-primary btn-block r-submit" hover-class="btn-hover" disabled="{{!selected || !entryGroup}}" loading="{{submitting}}" bindtap="submit">提交报名</button>
+    <button class="r-submit" disabled="{{!selected || !entryGroup}}" loading="{{submitting}}" bindtap="submit">提交报名</button>
     <view class="mode-link" data-mode="{{submitMode === 'link' ? 'platform_find' : 'link'}}" bindtap="switchMode">{{submitMode === 'link' ? '不会复制链接？让平台帮找 ›' : '改用视频号链接 ›'}}</view>
   </block>
 

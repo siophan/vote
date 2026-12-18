@@ -1,21 +1,27 @@
 /* Shared geometry of the competition center and the event detail page. */
-/* 参赛三步：竖排三行（序号 + 标题 + 说明），字放大后不挤成单字一行 */
-.r-steps { background: var(--paper); border: 2rpx solid var(--line); border-radius: var(--radius-md); padding: 0 var(--card-pad); }
-.r-step { display: grid; grid-template-columns: 56rpx minmax(0, 1fr); column-gap: 20rpx; align-items: center; min-height: 112rpx; padding: 18rpx 0; border-bottom: 2rpx solid var(--line); }
-.r-step:last-child { border-bottom: 0; }
-.r-step .r-no { grid-row: 1 / span 2; width: 56rpx; height: 56rpx; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--brand-deep); color: white; font-weight: 800; font-size: var(--fs-sm); }
-.r-step .r-t { font-size: var(--fs-md); line-height: 1.35; font-weight: 800; }
-.r-step .r-d { color: var(--muted); margin-top: 4rpx; line-height: 1.45; font-size: var(--fs-sm); }
+.ref-page { padding: 2px 15px calc(18px + env(safe-area-inset-bottom)); min-height:100vh; background:#f7f3ec; color:#33291f; font-size:14px; line-height:1.45; }
+.r-empty { padding:18px 12px; text-align:center; color:#776b60; font-size:13px; }
+.r-sec { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:20px 0 12px; }
+.r-lft { display:flex; align-items:baseline; gap:9px; flex-wrap:wrap; }
+.r-h3 { font-size:18px; font-weight:800; display:flex; align-items:center; gap:7px; }
+.r-h3:before { content:""; width:4px; height:19px; border-radius:4px; background:#e8632c; }
+.r-sub { font-size:12px; color:#726556; }
+.r-more { flex:none; font-weight:700; font-size:13px; color:#aa5129; }
+.r-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+.r-step,.r-gi { background:white; border:1px solid #e9e0d4; border-radius:12px; overflow:hidden; }
+.r-step { padding:11px 6px; text-align:center; min-height:106px; }
+.r-step .r-no { width:23px; height:23px; margin:0 auto 6px; display:flex; align-items:center; justify-content:center; border-radius:50%; background:#e56828; color:white; font-weight:800; font-size:12px; }
+.r-step .r-t { font-size:14px; font-weight:800; }
+.r-step .r-d { color:#706456; margin-top:3px; line-height:1.45; font-size:12px; }
+.r-gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.r-gi { box-shadow:0 2px 6px rgba(90,60,30,.05); }
+.r-vim { position:relative; height:106px; background:#e8e0d4; }
+.r-vim image { width:100%; height:100%; display:block; }
+.r-play { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:32px; height:32px; border-radius:50%; border:1px solid white; background:rgba(0,0,0,.42); display:flex; align-items:center; justify-content:center; }
+.r-play:after { content:""; border-style:solid; border-width:6px 0 6px 10px; border-color:transparent transparent transparent white; margin-left:3px; }
+.r-meta { padding:9px 11px 10px; }
+.r-nm { font-size:13px; font-weight:750; }
+.r-nums,.r-like { display:flex; align-items:center; gap:4px; color:#b8562c; font-weight:700; font-size:12px; }
+.r-nums { margin-top:4px; }
+.r-svg { width:12px; height:12px; }
 
-/* 作品两列：图定高，名称最多两行，点赞数贴底 */
-.r-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-card); }
-.r-gi { display: flex; flex-direction: column; background: var(--paper); border: 2rpx solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
-.r-vim { position: relative; height: 212rpx; background: var(--line); }
-.r-vim image { width: 100%; height: 100%; display: block; }
-.r-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 64rpx; height: 64rpx; border-radius: 50%; border: 2rpx solid white; background: rgba(0,0,0,.42); display: flex; align-items: center; justify-content: center; }
-.r-play:after { content: ""; border-style: solid; border-width: 12rpx 0 12rpx 20rpx; border-color: transparent transparent transparent white; margin-left: 6rpx; }
-.r-meta { flex: 1; display: flex; flex-direction: column; padding: 18rpx 20rpx 20rpx; }
-.r-nm { font-size: var(--fs-md); line-height: 1.4; font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.r-nums, .r-like { display: flex; align-items: center; gap: 8rpx; color: var(--brand-deep); font-weight: 700; font-size: var(--fs-sm); }
-.r-nums { margin-top: auto; padding-top: 8rpx; }
-.r-svg { width: 28rpx; height: 28rpx; }

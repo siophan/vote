@@ -1,7 +1,7 @@
-<view class="page plain yg-page {{largeText ? 'large' : ''}}">
+<view class="yg-page">
   <include src="./header.wxml"/>
-  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
-  <view wx:elif="{{!ready}}" class="empty">正在加载专题…</view>
+  <view wx:if="{{error}}" class="yg-empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{!ready}}" class="yg-empty">正在加载专题…</view>
   <block wx:else>
   <view class="period" bindtap="choosePeriod">
     <text class="l">参赛赛期：<text class="strong">60天主题赛事 · 第{{period.id}}期</text></text>
@@ -17,14 +17,14 @@
     </view>
   </view>
   </picker>
-  <view wx:else class="card empty">本期暂无赛事，请切换赛期</view>
-  <view class="card card-warm help" bindtap="help">
+  <view wx:else class="yg-empty">本期暂无赛事，请切换赛期</view>
+  <view class="help" bindtap="help">
     <view class="ic"><image src="./assets/help.svg"/></view>
     <view class="tx"><view class="h4">不会报名，请找客服帮忙</view><view class="para">不会拍、不会传，工作人员一步步帮您</view></view>
-    <view class="btn btn-small yg-solid action">立即咨询 ›</view>
+    <view class="action">立即咨询 ›</view>
   </view>
-  <view class="card box">
-    <view class="bt"><text class="h3">报名只需三步</text><text class="tag ok">不下载、不剪辑也能参加</text></view>
+  <view class="box">
+    <view class="bt"><text class="h3">报名只需三步</text><text class="free">不下载、不剪辑也能参加</text></view>
     <view class="step"><view class="n">1</view><view class="tx">
       <view class="h4">拍视频</view><view class="para">用手机拍一段 30–60 秒参赛视频，发到<text class="strong">微信视频号</text></view>
     </view></view>
@@ -37,20 +37,20 @@
       <view class="h4">粘贴提交</view><view class="para">回到本页，把链接<text class="strong">粘贴到下方提交</text>，等待审核</view>
     </view></view>
   </view>
-  <view class="card linkcard">
+  <view class="linkcard">
     <view class="lb"><text class="l">粘贴视频号链接 <text class="label-text">*</text></text><text class="r" bindtap="paste">一键粘贴</text></view>
-    <input class="input inp" placeholder="https://channels.weixin.qq.com/…" placeholder-class="placeholder" maxlength="2048" value="{{link}}" bindinput="input" bindconfirm="submit" cursor-spacing="50"/>
+    <input class="inp" placeholder="https://channels.weixin.qq.com/…" placeholder-style="color:#A79785" maxlength="2048" value="{{link}}" bindinput="input" bindconfirm="submit" cursor-spacing="50"/>
   </view>
-  <view class="btn btn-block yg-primary btn-main" bindtap="submit" aria-role="button">{{submitting ? '正在提交…' : period.state === 'live' && event ? '提交报名' : '查看赛期'}}</view>
+  <view class="btn-main" bindtap="submit" aria-role="button">{{submitting ? '正在提交…' : period.state === 'live' && event ? '提交报名' : '查看赛期'}}</view>
   <view class="tip">提交后可在「我的报名」查看审核结果</view>
-  <view class="card box" wx:if="{{mine.length}}">
+  <view class="box" wx:if="{{mine.length}}">
     <view class="bt"><text class="h3">我的报名</text></view>
     <view class="my-work" wx:for="{{mine}}" wx:key="id">
       <view>第{{item.period}}期 · {{item.eventTitle}}　<text>{{statusText[item.status]}}</text></view>
       <view wx:if="{{item.reason}}">驳回原因　{{item.reason}}</view>
       <view wx:for="{{item.awards}}" wx:for-item="award" wx:key="kind">{{award.title}} · {{award.flowers}} 朵小红花</view>
     </view>
-    <view class="tip more" wx:if="{{more}}" bindtap="loadMine">加载更多</view>
+    <view class="tip" wx:if="{{more}}" bindtap="loadMine">加载更多</view>
   </view>
   </block>
 </view>

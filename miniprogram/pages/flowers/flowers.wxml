@@ -1,3 +1,1 @@
-<view class="page plain {{largeText ? 'large' : ''}}">
-  <view class="empty">正在打开个人中心…</view>
-</view>
+<view>正在打开个人中心…</view>

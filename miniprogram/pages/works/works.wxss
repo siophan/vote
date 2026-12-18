@@ -1,5 +1,5 @@
-/* 我的作品：容器、卡片、标签、空态走 app.wxss 标准类；字号不低于改前 */
-.title { flex: 1; min-width: 0; margin-right: 16rpx; }
-.reason { margin-top: 16rpx; padding: 16rpx 20rpx; border-radius: var(--radius-sm); background: rgba(178, 58, 42, 0.1); color: var(--danger); font-size: var(--fs-sm); line-height: 1.5; }
-.stat-line { margin-top: 16rpx; font-size: var(--fs-sm); }
+.page-wrap.plain { padding-top: 28rpx; }
+.title { flex: 1; margin-right: 16rpx; }
+.reason { margin-top: 14rpx; padding: 14rpx 18rpx; border-radius: 18rpx; background: #f8e2d8; color: #9d5139; font-size: 24rpx; }
+.stat-line { margin-top: 14rpx; font-size: 24rpx; }
 .go { margin-top: 28rpx; }

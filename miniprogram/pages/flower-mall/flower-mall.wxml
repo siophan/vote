@@ -1,4 +1,4 @@
-<view class="page with-tab store-page reward-page {{largeText ? 'large' : ''}}">
+<view class="store-page reward-page">
   <view class="reward-hero">
     <image wx:if="{{store.flower_image}}" class="store-cover" mode="aspectFill" src="{{store.flower_image}}"/>
     <block wx:else>
@@ -13,22 +13,24 @@
     </view>
     <view class="reward-tip">{{store.tip || '参赛通过，点赞互动，每日打卡都能攒花'}}</view>
   </view>
-  <view wx:if="{{error}}" class="card empty" bindtap="load">{{error}} · 点击重试</view>
-  <view wx:elif="{{loading}}" class="card empty">正在加载好礼…</view>
-  <view wx:elif="{{!store.flower_enabled && !store.charity_enabled}}" class="card empty">小红花商城暂未开放</view>
+  <view wx:if="{{error}}" class="store-state" bindtap="load">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading}}" class="store-state">正在加载好礼…</view>
+  <view wx:elif="{{!store.flower_enabled && !store.charity_enabled}}" class="store-state">小红花商城暂未开放</view>
   <block wx:else>
     <scroll-view class="reward-scroll" scroll-x enhanced show-scrollbar="{{false}}" scroll-into-view="reward-tab-{{rewardIndex}}">
       <view class="reward-tabs">
         <view wx:for="{{rewardTabs}}" wx:key="*this" id="reward-tab-{{index}}" role="button"
-          class="chip {{rewardTab === item ? 'active' : ''}}" data-tab="{{item}}" bindtap="setRewardTab">{{item}}</view>
+          class="store-pill {{rewardTab === item ? 'active' : ''}}" data-tab="{{item}}" bindtap="setRewardTab">{{item}}</view>
       </view>
     </scroll-view>
-    <view class="sec-head has-note">
-      <view class="sec-title">{{rewardTab === '公益专区' || !store.flower_enabled ? '公益专区' : store.flower_title}}</view>
-      <view class="sec-more" role="button" bindtap="goOrders">兑换记录 ›</view>
+    <view class="store-heading">
+      <view class="store-titles">
+        <view class="store-title">{{rewardTab === '公益专区' || !store.flower_enabled ? '公益专区' : store.flower_title}}</view>
+        <text class="store-caption">{{rewardTab === '公益专区' || !store.flower_enabled ? store.charity_tip : (store.flower_caption || '小红花换真东西')}}</text>
+      </view>
+      <view class="store-more" role="button" bindtap="goOrders">兑换记录 ›</view>
     </view>
-    <view class="sec-note">{{rewardTab === '公益专区' || !store.flower_enabled ? store.charity_tip : (store.flower_caption || '小红花换真东西')}}</view>
-    <view wx:if="{{!rewards.length}}" class="card empty">本分类暂无可兑换好礼</view>
+    <view wx:if="{{!rewards.length}}" class="store-state">本分类暂无可兑换好礼</view>
     <view class="store-grid">
       <view class="store-card {{item.kind === 'charity' ? 'charity' : ''}}" wx:for="{{rewards}}" wx:key="id">
         <image class="store-photo" src="{{item.image_url}}" mode="aspectFill"/>

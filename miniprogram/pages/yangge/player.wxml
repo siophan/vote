@@ -2,8 +2,8 @@
   <view class="yg-video">
     <view class="yg-caption"><text>{{player.title}}</text><text bindtap="closeVideo">关闭</text></view>
     <channel-video wx:if="{{player.feed_token && !videoFailed}}" class="yg-screen" feed-token="{{player.feed_token}}" binderror="videoError"/>
-    <view wx:else class="empty">暂时无法播放，请复制链接到微信打开</view>
+    <view wx:else class="yg-empty">暂时无法播放，请复制链接到微信打开</view>
     <view class="yg-caption"><text>{{player.name}} · {{player.score}} 赞</text><text bindtap="copyVideo">复制视频链接</text></view>
-    <view class="btn btn-block yg-primary yg-vote {{player.liked || !canVote ? 'inactive' : ''}}" bindtap="vote">{{player.liked ? '已点赞' : canVote ? '为作品点赞' : '不在点赞时间内'}}</view>
+    <view class="yg-vote {{player.liked || !canVote ? 'inactive' : ''}}" bindtap="vote">{{player.liked ? '已点赞' : canVote ? '为作品点赞' : '不在点赞时间内'}}</view>
   </view>
 </view>

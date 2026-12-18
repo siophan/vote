@@ -1,12 +1,10 @@
-<view class="page plain {{largeText ? 'large' : ''}}">
+<view class="page-wrap plain">
   <!-- 订单状态筛选 Tab -->
-  <scroll-view class="ord-scroll" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{!flowersOnly}}">
-    <view class="ord-tabs">
-      <view wx:for="{{statusTabs}}" wx:key="key" class="chip {{activeTab === item.key ? 'active' : ''}}" data-tab="{{item.key}}" bindtap="setTab">{{item.label}}</view>
-    </view>
-  </scroll-view>
+  <view class="ord-tabs" wx:if="{{!flowersOnly}}">
+    <view wx:for="{{statusTabs}}" wx:key="key" class="ot {{activeTab === item.key ? 'on' : ''}}" data-tab="{{item.key}}" bindtap="setTab">{{item.label}}</view>
+  </view>
 
-  <view wx:if="{{selections.length}}" class="card order">
+  <view wx:if="{{selections.length}}" class="list-card order">
     <view class="list-title">兑换清单</view>
     <view wx:for="{{selections}}" wx:key="id" class="order-main">
       <image class="order-img" src="{{item.image_url}}" mode="aspectFill"/>
@@ -21,18 +19,18 @@
     </view>
   </view>
 
-  <view wx:if="{{needLogin}}" class="card empty">
+  <view wx:if="{{needLogin}}" class="empty">
     <view>登录后查看我的订单</view>
     <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="login">去登录</button>
   </view>
-  <view wx:elif="{{error}}" class="card empty">{{error}}</view>
-  <view wx:elif="{{loading}}" class="card empty">正在加载…</view>
-  <view wx:elif="{{!filteredOrders.length && !selections.length}}" class="card empty">
+  <view wx:elif="{{error}}" class="empty">{{error}}</view>
+  <view wx:elif="{{loading}}" class="empty">正在加载…</view>
+  <view wx:elif="{{!filteredOrders.length && !selections.length}}" class="empty">
     <view>暂无相关订单</view>
     <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="goMall">去商城看看</button>
   </view>
 
-  <view class="card order" wx:for="{{filteredOrders}}" wx:key="id">
+  <view class="list-card order" wx:for="{{filteredOrders}}" wx:key="id">
     <view class="list-row">
       <text class="list-sub no-top">{{item.created}}</text>
       <text class="tag {{item.tone}}">{{item.status_text}}</text>
@@ -41,8 +39,8 @@
       <image class="order-img" src="{{item.product.image_url}}" mode="aspectFill" webp lazy-load />
       <view class="order-info">
         <view class="list-title">{{item.product.name}}</view>
-        <view wx:if="{{item.isCash}}" class="list-sub">× {{item.quantity}} · <text class="price nowrap">实付 ¥{{item.payText}}</text><text wx:if="{{item.deduct_flowers > 0}}" class="nowrap"> · 抵扣 {{item.deductFlowersText}} 朵</text></view>
-        <view wx:else class="list-sub">× {{item.quantity}} · <text class="price nowrap">{{item.totalText}} 朵</text></view>
+        <view wx:if="{{item.isCash}}" class="list-sub">× {{item.quantity}} · <text class="price">实付 ¥{{item.payText}}</text><text wx:if="{{item.deduct_flowers > 0}}"> · 抵扣 {{item.deductFlowersText}} 朵</text></view>
+        <view wx:else class="list-sub">× {{item.quantity}} · <text class="price">{{item.totalText}} 朵</text></view>
         <view wx:if="{{item.status === 'pending_payment'}}" class="list-sub left">{{item.minutesLeft > 0 ? '剩 ' + item.minutesLeft + ' 分钟' : '已超时，即将关闭'}}</view>
       </view>
     </view>

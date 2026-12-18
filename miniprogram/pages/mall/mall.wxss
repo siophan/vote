@@ -1,67 +1,86 @@
 @import "./store.wxss";
-/* 龄花优选：页面容器、区块标题、chip、标签、按钮走 app.wxss 标准类；商品卡沿用 store.wxss（与小红花商城共用） */
 
-.cash-page .sec-head { margin-top: 8rpx; }
-
-/* 顶部横幅：文字右侧留白，不贴边 */
+.cash-page { padding-top: 14px; }
+.cash-page .store-heading { margin-top: 0; }
 .cash-hero {
   position: relative;
   overflow: hidden;
-  padding: 32rpx var(--card-pad) 30rpx;
-  margin-bottom: var(--gap-card);
-  border-radius: var(--radius-lg);
+  padding: 17px 15px 15px;
+  margin-bottom: 10px;
+  border-radius: 14px;
   background:
-    radial-gradient(circle at 92% 12%, rgba(255,233,168,.4) 16rpx, transparent 18rpx),
-    radial-gradient(circle at 82% 78%, rgba(255,233,168,.25) 10rpx, transparent 12rpx),
-    radial-gradient(circle at 50% 4%, rgba(255,240,190,.25) 36rpx, transparent 38rpx),
-    linear-gradient(135deg, var(--brand), var(--brand-deep));
+    radial-gradient(circle at 92% 12%, rgba(255,233,168,.4) 8px, transparent 9px),
+    radial-gradient(circle at 82% 78%, rgba(255,233,168,.25) 5px, transparent 6px),
+    radial-gradient(circle at 50% 4%, rgba(255,240,190,.25) 18px, transparent 19px),
+    linear-gradient(135deg, #F0702F, #E1561F 55%, #C8430F);
   color: #fff;
 }
-.bag { position: absolute; width: 104rpx; height: 104rpx; right: 28rpx; top: 40rpx; transform: rotate(6deg); opacity: .92; }
-.box { position: absolute; width: 60rpx; height: 60rpx; right: 18rpx; bottom: 12rpx; transform: rotate(-8deg); opacity: .8; }
+.bag { position: absolute; width: 52px; height: 52px; right: 14px; top: 26px; transform: rotate(6deg); opacity: .92; }
+.box { position: absolute; width: 30px; height: 30px; right: 9px; bottom: 6px; transform: rotate(-8deg); opacity: .8; }
 .source-badge {
   display: table;
-  padding: 4rpx 18rpx;
-  border-radius: 999rpx;
-  border: 2rpx solid rgba(255,255,255,.5);
-  background: var(--brand-deep);
-  font-size: var(--fs-xs);
+  padding: 3px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(255,255,255,.5);
+  background: rgba(255,255,255,.2);
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 14px;
 }
-.cash-headline { position: relative; font-size: var(--fs-xl); font-weight: 900; line-height: 1.35; margin: 16rpx 120rpx 0 0; text-wrap: balance; }
-.cash-description { position: relative; margin: 10rpx 72rpx 0 0; font-size: var(--fs-md); font-weight: 600; opacity: .95; line-height: 1.5; }
-
-/* 分类：横向滚动单行 */
-.categories { margin-bottom: var(--gap-card); }
-.categories .chip { font-weight: 700; }
-
-/* 商品卡：图定高，标题最多两行，抵现标签在价格下方，按钮贴底 */
+.cash-headline { position: relative; font-size: 19px; font-weight: 900; line-height: 1.35; margin: 9px 38px 0 0; }
+.cash-description { position: relative; margin: 4px 26px 0 0; font-size: 12px; opacity: .92; line-height: 1.45; }
+.categories { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.categories .store-pill { padding: 6px 2px; font-size: 14px; line-height: 1.2; }
+.categories .active { background: #E8632C; border-color: #E8632C; color: white; }
 .offer-visual { position: relative; }
-.offer-visual .store-photo { height: 220rpx; }
+.offer-visual .store-photo { height: 105px; }
 .source {
   position: absolute;
-  left: 12rpx;
-  top: 12rpx;
-  max-width: calc(100% - 24rpx);
-  padding: 4rpx 14rpx;
-  background: var(--olive-dark);
-  border-radius: 999rpx;
+  left: 6px;
+  top: 6px;
+  padding: 2px 6px;
+  background: #2F9E74;
+  border-radius: 99px;
   color: white;
-  font-size: var(--fs-xs);
-  line-height: 1.4;
+  font-size: 9px;
+  line-height: 12px;
   font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.offer-body { flex: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 18rpx 20rpx 20rpx; }
-.offer-body .store-name { align-self: stretch; min-height: calc(var(--fs-md) * 1.4 * 2); }
-.offer-body .category-tag { margin-top: 10rpx; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.prices { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10rpx; margin-top: 10rpx; }
-.now { font-size: var(--fs-xl); line-height: 1.3; font-weight: 900; color: var(--price); }
-.old { font-size: var(--fs-sm); color: var(--muted); text-decoration: line-through; }
-.discount { margin-top: 6rpx; max-width: 100%; white-space: normal; border-radius: var(--radius-sm); }
-.offer-body > view:nth-last-child(2) { margin-bottom: 16rpx; }
-.offer-body .buy { margin-top: auto; font-size: var(--fs-md); }
-.offer-body .buy[disabled] { background: var(--line); color: var(--muted); opacity: 1; box-shadow: none; }
+.offer-body { padding: 8px 9px 10px; }
+.offer-body .store-name { font-size: 13.5px; line-height: 1.35; }
+.category-tag {
+  display: table;
+  background: #E8F6EF;
+  color: #227A59;
+  font-size: 11px;
+  line-height: 15px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-top: 3px;
+  font-weight: 800;
+}
+.prices { display: flex; gap: 3px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+.now { font-size: 17px; line-height: 22px; font-weight: 900; color: #B3271E; }
+.old { font-size: 9px; color: #B0A696; text-decoration: line-through; }
+.discount {
+  font-size: 7.5px;
+  font-weight: 800;
+  line-height: 10px;
+  margin-left: auto;
+  white-space: nowrap;
+  color: #9A6A12;
+  background: #FBF0D4;
+  padding: 2px 3px;
+  border-radius: 4px;
+}
+.offer-body .buy { background: #E1561F; border-radius: 6px; padding: 5px 0; margin: 6px 0 0; }
+@media (max-width: 365px) {
+  .cash-headline { font-size: 5.05vw; }
+  .cash-description { font-size: 3.2vw; }
+  .offer-body { padding-left: 6px; padding-right: 6px; }
+  .prices { gap: 2px; }
+  .discount { font-size: 7px; padding: 2px; }
+}
+
+.offer-body .category-tag { display: block; width: fit-content; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.source { max-width: calc(100% - 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

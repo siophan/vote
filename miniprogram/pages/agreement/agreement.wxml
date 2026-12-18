@@ -1,4 +1,4 @@
-<view class="page plain doc {{largeText ? 'large' : ''}}">
+<view class="page-wrap plain doc">
   <view class="doc-title">{{doc.title}}</view>
   <view class="doc-updated">更新日期：{{doc.updated}}</view>
   <view class="doc-p">{{doc.intro}}</view>

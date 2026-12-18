@@ -3,7 +3,6 @@ const auth = require('../../utils/auth')
 const { navigation, goBack, support, roleType } = require('./common')
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
-const largeText = require('../../utils/large-text')
 
 Page({
   data: {
@@ -35,7 +34,6 @@ Page({
   support,
 
   onShow() {
-    largeText.mixin.onShow.call(this)
     if (auth.isLoggedIn()) return this.load()
     this.setData({ loading: false, loadError: false, data: {}, activeRole: null, application: null })
   },

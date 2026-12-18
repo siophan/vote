@@ -1,7 +1,7 @@
 <page-meta page-style="{{sheetOpen ? 'overflow:hidden' : ''}}"/>
-<view class="page with-tab {{largeText ? 'large' : ''}}">
+<view class="os-page {{prefs.large_text ? 'large' : ''}}">
   <!-- 顶部暖橙 Hero -->
-  <view class="card card-hero os-hero">
+  <view class="os-hero">
     <view class="hero-icon"><image class="glyph" src="../mine/icons/order-slip.svg"/></view>
     <view><view class="os-ht">订单与客服</view>
     <view class="os-hs">查订单、办售后、找客服<view>都在这一个页面里</view></view></view>
@@ -9,14 +9,14 @@
 
   <!-- 订单中心 4 状态入口 + 最近订单 -->
   <view class="os-card">
-    <view class="sec-head os-ch">
-      <view class="sec-title section-label">
+    <view class="os-ch">
+      <view class="section-label">
         <view class="os-ct">订单中心</view>
         <view class="os-cs">看订单到哪一步</view>
       </view>
-      <text class="sec-more" bindtap="openOrders" data-status="all">全部订单 ›</text>
+      <text class="os-more" bindtap="openOrders" data-status="all">全部订单 ›</text>
     </view>
-    <view class="card card-warm status-grid">
+    <view class="status-grid">
       <view class="st-item" bindtap="openOrders" data-status="pending_payment">
         <view class="st-ic payment"><image src="./icons/payment.svg" class="glyph"/><text wx:if="{{counts.pending_payment > 0}}" class="st-badge">{{counts.pending_payment}}</text></view>
         <view class="st-lb">待付款</view>
@@ -36,10 +36,10 @@
     </view>
 
     <!-- 最近一条活跃订单卡片 -->
-    <view wx:if="{{recentOrder}}" class="card card-warm recent-box">
+    <view wx:if="{{recentOrder}}" class="recent-box">
       <view class="rb-head">
         <text class="rb-tag">最近订单 · {{recentOrder.status_text}}</text>
-        <text class="sec-more rb-go" bindtap="openOrders" data-status="all">{{recentOrder.status === 'shipped' ? '运输中' : '查看详情'}} ›</text>
+        <text class="rb-go" bindtap="openOrders" data-status="all">{{recentOrder.status === 'shipped' ? '运输中' : '查看详情'}} ›</text>
       </view>
       <view class="rb-main">
         <image wx:if="{{recentOrder.product.image_url}}" class="rb-img" src="{{recentOrder.product.image_url}}" mode="aspectFill"/>
@@ -51,22 +51,22 @@
         </view>
       </view>
       <view class="rb-acts">
-        <button wx:if="{{recentOrder.tracking_no}}" class="btn btn-small btn-outline" hover-class="btn-hover" data-no="{{recentOrder.tracking_no}}" bindtap="viewTracking">查看物流</button>
-        <button wx:if="{{recentOrder.status === 'shipped' && !recentOrder.after_sale.active}}" class="btn btn-small btn-primary" hover-class="btn-hover" data-id="{{recentOrder.id}}" bindtap="confirmOrder">确认收货</button>
-        <button wx:if="{{recentOrder.status !== 'shipped' || recentOrder.after_sale.active}}" class="btn btn-small btn-outline" hover-class="btn-hover" bindtap="openOrders" data-status="all">查看全部订单</button>
+        <button wx:if="{{recentOrder.tracking_no}}" class="rb-btn ghost" data-no="{{recentOrder.tracking_no}}" bindtap="viewTracking">查看物流</button>
+        <button wx:if="{{recentOrder.status === 'shipped' && !recentOrder.after_sale.active}}" class="rb-btn primary" data-id="{{recentOrder.id}}" bindtap="confirmOrder">确认收货</button>
+        <button wx:if="{{recentOrder.status !== 'shipped' || recentOrder.after_sale.active}}" class="rb-btn ghost" bindtap="openOrders" data-status="all">查看全部订单</button>
       </view>
     </view>
   </view>
 
   <!-- 我的服务 4×2 网格（含 邀请参赛、OPC主理人、渠道服务商） -->
   <view class="os-card">
-    <view class="sec-head os-ch">
-      <view class="sec-title section-label">
+    <view class="os-ch">
+      <view class="section-label">
         <view class="os-ct">我的服务</view>
         <view class="os-cs">常用功能都在这里</view>
       </view>
     </view>
-    <view class="card card-warm srv-grid">
+    <view class="srv-grid">
       <view class="sg-item" data-url="/pages/profile/profile" bindtap="goAuth">
         <view class="sg-ic person"><image src="./icons/person.svg" class="glyph"/></view><view class="sg-t">个人资料</view><view class="sg-s">昵称头像</view>
       </view>
@@ -95,22 +95,22 @@
   </view>
 
   <view class="help-title">客服帮助</view>
-  <view class="card card-hero help-hero">
+  <view class="help-hero">
     <view class="os-ht">别着急，我们都在</view>
     <view class="os-hs">不会操作、报名卡住、兑换有问题，可以找人工客服。<view>{{contact.hours}}{{contact.hours && contact.response ? '，' : ''}}{{contact.response}}</view></view>
   </view>
-  <view wx:if="{{contact.contact_qr || contact.wechat}}" class="card card-warm contact-card" bindtap="openSheet">
+  <view wx:if="{{contact.contact_qr || contact.wechat}}" class="contact-card" bindtap="openSheet">
     <view class="sg-ic person"><image class="glyph" src="./icons/headset.svg"/></view>
     <view class="contact-text"><view class="rb-name">添加客服微信</view>一对一{{contact.hours ? ' · ' + contact.hours : ''}}<view>{{contact.response}}</view></view>
-    <text class="btn btn-small btn-primary contact-go">{{contact.contact_qr ? '查看二维码' : '查看微信号'}}</text>
+    <text class="rb-btn primary">{{contact.contact_qr ? '查看二维码' : '查看微信号'}}</text>
   </view>
   <view wx:if="{{contact.wechat}}" class="contact-tip" bindtap="copyWechat">
     <image src="../support/clock.svg"/><text>子女帮父母操作遇到问题，也可直接联系客服微信号</text><text>{{contact.wechat}}</text>
   </view>
-  <view class="sec-head os-ch"><view class="sec-title">大家常问的几件事</view></view>
-  <view class="card card-warm faq-list">
+  <view class="os-ch"><view class="os-ct">大家常问的几件事</view></view>
+  <view class="faq-list">
     <view wx:for="{{faq}}" wx:key="q" class="faq-item" data-index="{{index}}" bindtap="toggleFaq">
-      <view class="faq-question"><text class="faq-number">{{index + 1}}</text><text class="question-text">{{item.q}}</text><text class="faq-arrow">{{openFaq === index ? '⌄' : '›'}}</text></view>
+      <view class="faq-question"><text class="faq-number">{{index + 1}}</text><text class="question-text">{{item.q}}</text><text>{{openFaq === index ? '⌄' : '›'}}</text></view>
       <view wx:if="{{openFaq === index}}" class="answer">{{item.a}}</view>
     </view>
     <view wx:if="{{faqError}}" class="faq-item" bindtap="loadFaq">问题列表加载失败，点击重试</view>
@@ -127,8 +127,8 @@
       </view>
       <view wx:if="{{contact.contact_qr && !qrError}}" class="qr-help">长按图片识别二维码</view>
       <view wx:if="{{contact.wechat}}" class="sheet-wechat">搜索微信号 <text>{{contact.wechat}}</text></view>
-      <button wx:if="{{contact.wechat}}" class="btn btn-primary btn-block copy-btn" hover-class="btn-hover" bindtap="copyWechat">复制微信号</button>
-      <button class="btn btn-block close-btn" hover-class="btn-hover" bindtap="closeSheet">关闭</button>
+      <button wx:if="{{contact.wechat}}" class="copy-btn" bindtap="copyWechat">复制微信号</button>
+      <button class="close-btn" bindtap="closeSheet">关闭</button>
     </view>
   </view>
 </view>

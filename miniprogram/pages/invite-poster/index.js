@@ -1,7 +1,6 @@
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
-const largeText = require('../../utils/large-text')
 
 const covers = {
   warm: '/pages/invite-poster/art/warm.jpg',
@@ -81,7 +80,7 @@ function wrapCopy(ctx, style, width) {
   return lines
 }
 
-Page(Object.assign({}, largeText.mixin, {
+Page({
   data: {
     poster: {},
     styles: [],
@@ -249,4 +248,4 @@ Page(Object.assign({}, largeText.mixin, {
       imageUrl: activeStyle ? activeStyle.cover : ''
     }
   }
-}))
+})

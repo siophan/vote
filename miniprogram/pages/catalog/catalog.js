@@ -2,7 +2,6 @@ const api = require('../../utils/request')
 const { content } = require('../../utils/content')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
-const largeText = require('../../utils/large-text')
 const PAGE_SIZE = 20
 
 
@@ -17,7 +16,7 @@ Page({
     this.limit = PAGE_SIZE
     this.setData({periodId:Number(query.season_id) || 0})
   },
-  onShow() { largeText.mixin.onShow.call(this); return this.refresh() },
+  onShow() { return this.refresh() },
   async refresh() {
     const seq = this.seq = (this.seq || 0) + 1
     this.setData({loading:true,error:''})

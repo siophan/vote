@@ -2,7 +2,6 @@ const { navigation, goBack, support, roleType, roleName, areaLabel } = require('
 const { beijingDatetime } = require('../../utils/format')
 const api = require('../../utils/request')
 const auth = require('../../utils/auth')
-const largeText = require('../../utils/large-text')
 
 const smsHints = {
   both: '审核结束后，平台会向申请时填写的手机号发送短信。',
@@ -32,7 +31,6 @@ Page({
   },
 
   onShow() {
-    largeText.mixin.onShow.call(this)
     this.visible = true
     this.load()
   },

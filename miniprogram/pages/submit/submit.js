@@ -2,9 +2,8 @@ const api = require('../../utils/request')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const defaultBackdrop = require('../../utils/assets').asset('competition-entry-room.webp')
-const largeText = require('../../utils/large-text')
 
-Page(Object.assign({}, largeText.mixin, {
+Page({
   data: {
     guide: {},
     statusHeight: 20,
@@ -201,4 +200,4 @@ Page(Object.assign({}, largeText.mixin, {
     const title = selected.share_template || ('我来参加「' + selected.title + '」啦，欢迎亲友一起来看看')
     return { title, path: share.withFrom(path), imageUrl: selected.cover_url }
   }
-}))
+})

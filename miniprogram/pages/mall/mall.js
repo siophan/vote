@@ -3,7 +3,6 @@ const { content } = require('../../utils/content')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const auth = require('../../utils/auth')
-const largeText = require('../../utils/large-text')
 
 const CATEGORIES = ['新品上架', '日用百货', '居家好物', '节日礼盒', '健康养生', '药膳食养', '有机食品', '非遗好物']
 function priceText(cents) {
@@ -32,7 +31,6 @@ Page({
   },
 
   onShow() {
-    largeText.mixin.onShow.call(this)
     ui.syncTab(this, 2)
     this.load()
   },

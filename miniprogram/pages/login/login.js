@@ -1,11 +1,10 @@
 const auth = require('../../utils/auth')
 const assets = require('../../utils/assets')
 const ui = require('../../utils/ui')
-const largeText = require('../../utils/large-text')
 
 // 登录页：用户勾选协议、点「微信一键登录」后才登录。
 // 由 auth.ensureLogin() 打开；页面关闭时把结果告诉等待中的操作。
-Page(Object.assign({}, largeText.mixin, {
+Page({
   data: {
     logo: assets.logo,
     agreed: false,
@@ -70,4 +69,4 @@ Page(Object.assign({}, largeText.mixin, {
     if (getCurrentPages().length > 1) wx.navigateBack({ complete })
     else wx.switchTab({ url: '/pages/home/home', complete })
   }
-}))
+})

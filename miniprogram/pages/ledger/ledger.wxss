@@ -1,15 +1,7 @@
-/* 小红花账本：容器、卡片、空态走 app.wxss 标准类；字号不低于改前 */
-/* 余额头卡：沿用原来的绿色，深色在左上，小字白字对比度够 */
-.bal-card { display: flex; align-items: center; justify-content: space-between; background: linear-gradient(135deg, var(--olive-dark), var(--olive)); }
-.bal-main { flex: 1; min-width: 0; }
-.bal-title { font-size: calc(var(--fs-xl) * 1.06); line-height: 1.3; font-weight: 900; }
-.bal-sub { margin-top: 10rpx; font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.92); }
-.bal-value { flex: 0 0 auto; margin-left: 28rpx; font-size: calc(var(--fs-3xl) * 1.08); line-height: 1.1; font-weight: 900; white-space: nowrap; }
-.bal-unit { margin-left: 6rpx; font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.92); }
-
-.ledger-list { margin-top: var(--gap-section); }
+.page-wrap.plain { padding-top: 28rpx; }
+.section { margin-top: 36rpx; }
 .entry { display: flex; align-items: center; justify-content: space-between; }
 .entry-main { flex: 1; min-width: 0; }
-.delta { flex: 0 0 auto; font-size: var(--fs-xl); font-weight: 900; margin-left: 20rpx; white-space: nowrap; }
-.delta.plus { color: var(--brand-deep); }
+.delta { font-size: 36rpx; font-weight: 900; margin-left: 20rpx; }
+.delta.plus { color: var(--orange); }
 .delta.minus { color: var(--olive-dark); }

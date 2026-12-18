@@ -1,16 +1,16 @@
-<view class="page plain yg-page {{largeText ? 'large' : ''}}">
+<view class="yg-page">
   <include src="./header.wxml"/>
-  <view wx:if="{{error}}" class="empty" bindtap="refresh">{{error}} · 点击重试</view>
-  <view wx:elif="{{!ready}}" class="empty">正在加载专题…</view>
+  <view wx:if="{{error}}" class="yg-empty" bindtap="refresh">{{error}} · 点击重试</view>
+  <view wx:elif="{{!ready}}" class="yg-empty">正在加载专题…</view>
   <block wx:else>
-  <view class="hd"><text class="h2">60天主题赛事</text><text class="btn btn-small btn-outline post" bindtap="signup">我要投稿</text></view>
+  <view class="hd"><text class="h2">60天主题赛事</text><text class="post" bindtap="signup">我要投稿</text></view>
   <view class="tagline" bindtap="seasons">浏览全部 4 个赛期 ›</view>
   <view class="phasebar" bindtap="choose" aria-role="button" aria-label="切换赛期">
     <text class="lb">第{{period.id}}期</text>
-    <view class="tx">{{period.name}} · {{period.start}}–{{end}} {{period.status}}<text wx:if="{{nextStart}}" class="next"> ｜ 第{{period.id + 1}}期 {{nextStart}} 开启</text></view>
+    <view class="tx">{{period.name}} · {{period.start}}–{{end}} {{period.status}}<text wx:if="{{nextStart}}"> ｜ 第{{period.id + 1}}期 {{nextStart}} 开启</text></view>
   </view>
-  <view wx:if="{{!period.events.length}}" class="card empty">本期暂无已上架赛事</view>
-  <view class="ev" wx:for="{{period.events}}" wx:key="key" data-key="{{item.key}}" bindtap="detail">
+  <view wx:if="{{!period.events.length}}" class="yg-empty">本期暂无已上架赛事</view>
+  <view class="ev {{index ? 'ev2' : ''}}" wx:for="{{period.events}}" wx:key="key" data-key="{{item.key}}" bindtap="detail">
     <view class="im">
       <image class="art" src="{{item.image}}" mode="aspectFill"/>
       <text class="lk">{{item.category}} · {{item.label}}</text>

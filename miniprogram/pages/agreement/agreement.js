@@ -2,10 +2,9 @@ const agreements = require('../../utils/agreements')
 const { content } = require('../../utils/content')
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
-const largeText = require('../../utils/large-text')
 
 // 《用户协议》/《隐私政策》：?type=user | privacy
-Page(Object.assign({}, largeText.mixin, {
+Page({
   data: { type: 'user', doc: agreements.user },
 
   onLoad(query) {
@@ -26,4 +25,4 @@ Page(Object.assign({}, largeText.mixin, {
     if (!wx.openPrivacyContract) return ui.toast('请升级微信后查看')
     wx.openPrivacyContract({ fail: () => ui.toast('暂时打不开，请稍后再试') })
   }
-}))
+})

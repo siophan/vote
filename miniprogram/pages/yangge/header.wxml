@@ -1,6 +1,6 @@
 <view class="yg-header" style="padding-top:{{nav.statusBarHeight}}px">
   <view class="yg-title" style="height:{{nav.height}}px">
     <view wx:if="{{!center}}" class="yg-back" bindtap="back" aria-role="button" aria-label="返回"><view class="chevron"></view></view>
-    <view class="nav-title">{{nav.title}}</view>
+    {{nav.title}}
   </view>
 </view>

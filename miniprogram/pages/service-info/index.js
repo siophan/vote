@@ -1,13 +1,12 @@
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
-const largeText = require('../../utils/large-text')
 const { decorate, openRoom, addCalendar } = require('../../utils/services')
 const sections = { kitchen: ['药膳厨房', ['kit', 'course', 'recipe']], travel: ['全部线路', ['trip']], live: ['直播广场', ['live']] }
 const kinds = { kit: '料包直供', course: '线上课', recipe: '家常菜谱', trip: '康养旅游', live: '直播广场', academy: '杏林学堂', diet: '药膳食养', retreat: '康养游学' }
 Page({
   data: { item: null, rows: [], loading: true, error: '', busy: false, people: 1 },
   onLoad(q) { this.id = Number(q.id); this.section = sections[q.section] || sections.kitchen },
-  onShow() { largeText.mixin.onShow.call(this); this.load() },
+  onShow() { this.load() },
   async load() {
     const seq = this.seq = (this.seq || 0) + 1
     try {

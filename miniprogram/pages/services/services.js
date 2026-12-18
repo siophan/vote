@@ -1,6 +1,5 @@
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
-const largeText = require('../../utils/large-text')
 
 // The server serves each item's picture (the design photos for untouched demo items, see
 // service_catalog.display_image); the page only exposes it as `cover`.
@@ -21,7 +20,6 @@ Page({
   },
 
   onShow() {
-    largeText.mixin.onShow.call(this)
     ui.syncTab(this, 3)
     this.load()
   },
