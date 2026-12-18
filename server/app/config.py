@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "change-me"
     JWT_EXPIRE_DAYS: int = 30
     SMS_ENCRYPTION_KEY: str = ""
+    # Keys the hash that a deleted account's openid becomes (services/invitations.py), which is
+    # how signing up again with the same WeChat account is recognised. Never change it once set:
+    # every earlier deletion would stop being recognised. Empty: JWT_SECRET, as before (so set
+    # this to the current JWT_SECRET before ever rotating that).
+    DELETED_ID_KEY: str = ""
     WECHAT_APPID: str = ""
     WECHAT_SECRET: str = ""
     WECHAT_MOCK_LOGIN: bool = False
@@ -59,6 +64,10 @@ class Settings(BaseSettings):
     WECHAT_PAY_PUBLIC_KEY_PATH: str = ""
     WECHAT_PAY_NOTIFY_BASE: str = ""
     ORDER_PAY_TIMEOUT_MINUTES: int = 15
+    # Mini-program builds from before price confirmation send no `expected_quote` (cash) and
+    # no `request_id` / `expected_price` (charity). While true such orders are still taken,
+    # priced under the locks as before; set false once those builds are gone.
+    LEGACY_ORDER_CLIENTS: bool = True
 
     @property
     def merchant_configured(self) -> bool:
@@ -83,6 +92,8 @@ class Settings(BaseSettings):
                 f"JWT_SECRET must be a random string of at least {JWT_SECRET_MIN_LENGTH} characters, "
                 "not a placeholder"
             )
+        if self.DELETED_ID_KEY and len(self.DELETED_ID_KEY) < JWT_SECRET_MIN_LENGTH:
+            raise ValueError(f"DELETED_ID_KEY must be at least {JWT_SECRET_MIN_LENGTH} characters")
         if self.WECHAT_MOCK_LOGIN and (self.WECHAT_SECRET or self.WECHAT_PAY_MODE == "live"):
             raise ValueError("WECHAT_MOCK_LOGIN=true is for local development only: "
                              "turn it off when WECHAT_SECRET is set or WECHAT_PAY_MODE=live")

@@ -14,7 +14,7 @@
   </view>
   <block wx:if="{{rows.length}}">
     <view class="podium">
-      <view class="pt"><text class="strong">{{active ? '本期' : '总榜'}}人气 TOP 3</text> · 按有效点赞排序</view>
+      <view class="pt"><text class="strong">{{active ? '第' + active + '期' : '总榜'}}人气 TOP 3</text> · 按有效点赞排序</view>
       <view class="row">
         <view wx:for="{{podium}}" wx:key="id" data-index="{{index}}" bindtap="preview" class="p {{index === 0 ? 'first' : index === 1 ? 'second' : 'third'}}">
           <view class="av"><image wx:if="{{item.avatar}}" mode="aspectFill" class="avatar" src="{{item.avatar}}"/><view wx:else class="avatar"></view></view>

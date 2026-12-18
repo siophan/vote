@@ -259,29 +259,29 @@ def bind_user_attribution(
     if user_id in _beneficiary_user_ids(db, promoter):
         return None
 
-    ts = _aware(now or utcnow())
-    existing = db.get(UserAttribution, user_id)
-    if existing is not None:
-        if _aware(existing.valid_until) >= ts:
-            return existing
-        # 已过期：允许重新绑定
-        existing.owner_promoter_id = promoter.id
-        existing.first_order_at = ts
-        existing.valid_until = ts + ATTRIBUTION_DURATION
-        existing.last_activity_at = ts
-        db.flush()
-        return existing
+    from app.services.common import insert_ignore
 
-    attr = UserAttribution(
-        user_id=user_id,
-        owner_promoter_id=promoter.id,
-        first_order_at=ts,
-        valid_until=ts + ATTRIBUTION_DURATION,
-        last_activity_at=ts,
-    )
-    db.add(attr)
+    ts = _aware(now or utcnow())
+    # 同一用户并发绑定（两台设备、重放请求）：插入冲突时不报错，落到下面按已有归属处理
+    inserted = db.execute(
+        insert_ignore(db, UserAttribution).values(
+            user_id=user_id, owner_promoter_id=promoter.id, first_order_at=ts,
+            valid_until=ts + ATTRIBUTION_DURATION, last_activity_at=ts,
+        ).on_conflict_do_nothing(index_elements=["user_id"]).returning(UserAttribution.user_id)
+    ).scalar_one_or_none()
+    existing = db.scalars(
+        select(UserAttribution).where(UserAttribution.user_id == user_id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).one()
+    if inserted is not None or _aware(existing.valid_until) >= ts:
+        return existing
+    # 已过期：允许重新绑定
+    existing.owner_promoter_id = promoter.id
+    existing.first_order_at = ts
+    existing.valid_until = ts + ATTRIBUTION_DURATION
+    existing.last_activity_at = ts
     db.flush()
-    return attr
+    return existing
 
 
 def touch_attribution(db: Session, user_id: int, activity_time: datetime | None = None) -> None:

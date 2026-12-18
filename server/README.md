@@ -54,12 +54,14 @@ TEST_DATABASE_URL=postgresql+psycopg://localhost/linghuali_test uv run pytest
 | `DATABASE_URL` | `postgresql+psycopg://localhost/linghuali` | |
 | `JWT_SECRET` | 无（必填） | ≥32 个随机字符；占位值或过短时拒绝启动 |
 | `JWT_EXPIRE_DAYS` | `30` | |
+| `DELETED_ID_KEY` | 空（退回用 `JWT_SECRET`） | 注销账号 openid 哈希的密钥，用来认出同一微信重新注册（承接冻结和欠款、不算新邀请、不能重复点赞）。≥32 个字符，**设置后永远不要更换**；迁库时必须沿用旧值。线上留空时等于 `JWT_SECRET`，所以轮换 `JWT_SECRET` 之前先把当前值填到这里 |
 | `WECHAT_APPID` / `WECHAT_SECRET` | | 关闭 mock 后用于 jscode2session |
 | `WECHAT_MOCK_LOGIN` | `false` | true 时 openid = 请求体 `dev_openid` 或 `mock_dev_user`；仅限本地开发，和 `WECHAT_SECRET` 或 `WECHAT_PAY_MODE=live` 同时出现时拒绝启动 |
 | `ASSET_BASE_URL` | `http://127.0.0.1:8001/static/assets/` | 图片前缀，上线换 CDN |
 | `UPLOAD_BASE_URL` | `http://127.0.0.1:8001/static/uploads/` | 上传文件前缀 |
 | `ADMIN_TOKEN_EXPIRE_HOURS` | `12` | 运营后台登录有效期（小时） |
 | `CORS_ORIGINS` | `*` | 逗号分隔 |
+| `LEGACY_ORDER_CLIENTS` | `true` | 是否继续接受旧版小程序的下单请求（现金单不带 `expected_quote`、公益单不带 `request_id`/`expected_price`），按服务端锁内价格下单。新版小程序全量后改成 `false` |
 | `WECHAT_PAY_MODE` | `off` | `off` 现金支付关闭；`mock` 本地开发 / 测试，不调微信；`live` 微信支付 v3（`off` 只停新销售，见下方「现金商城」） |
 | `WECHAT_PAY_MCHID` | | 商户号 |
 | `WECHAT_PAY_APIV3_KEY` | | APIv3 密钥（解密回调） |

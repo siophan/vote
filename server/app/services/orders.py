@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.errors import bad_request, not_found
 from app.models import FlowerLedger, Order, Product, RedemptionSelection, User
 from app.schemas import Address, OrderIn
@@ -56,9 +57,12 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
     if idem_key and (product.kind != "charity" or product.cash_price):
         raise HTTPException(409, "公益项目已变更，请重新选择")
     if product.kind == "charity" and not product.cash_price:
-        if not idem_key or data.expected_price is None:
+        legacy = idem_key is None and data.expected_price is None  # a build from before confirmation
+        if legacy and not get_settings().LEGACY_ORDER_CLIENTS:
             raise bad_request("请更新小程序后重新确认公益支持")
-        if data.expected_price != product.price:
+        if not legacy and (idem_key is None or data.expected_price is None):
+            raise bad_request("请更新小程序后重新确认公益支持")
+        if not legacy and data.expected_price != product.price:
             raise HTTPException(409, "公益支持所需小红花已变动，请重新确认")
     if data.from_selection:
         selected = db.get(RedemptionSelection, (locked.id, product.id))

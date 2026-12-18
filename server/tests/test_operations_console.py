@@ -63,7 +63,11 @@ def test_publish_defaults_revision_and_permissions(client):
         assert client.get(update+"/versions",headers=ADMIN).json()==[original]
     assert client.get(ROOT+"/admin/audit",headers=scoped).status_code==403
     logs=client.get(ROOT+"/admin/audit",headers=ADMIN).json()
-    assert len([x for x in logs if x["resource"].startswith("content/")])==4
+    content=[x["resource"] for x in logs if x["resource"].startswith("content/")]
+    assert len([r for r in content if "[" not in r])==4  # the four saves that went through
+    # refused (403) and stale (400) attempts are kept too, marked with their status
+    assert sorted(r for r in content if "[" in r)==sorted(
+        ["content/brand [403]"]+[f"content/{k} [400]" for k in ["brand","faq","user","privacy"]])
     assert all("password" not in str(x) and token not in str(x) for x in logs)
     support=client.get(ROOT+"/support").json()
     support.update(email="care@example.org",response="通常 3 分钟回复")

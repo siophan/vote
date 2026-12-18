@@ -42,6 +42,8 @@ if [ ! -f "$BASE/.env" ]; then
   cat > "$BASE/.env" <<ENV
 DATABASE_URL=postgresql+psycopg://$USER_NAME:$DB_PASSWORD@127.0.0.1:5432/$DB_NAME
 JWT_SECRET=$(openssl rand -hex 32)
+# Never change once set; when moving an existing database here, copy the old value instead.
+DELETED_ID_KEY=$(openssl rand -hex 32)
 JWT_EXPIRE_DAYS=30
 WECHAT_APPID=wx934103463fee505b
 # From the mini-program admin console (开发管理 → 开发设置). Login fails until it is set.

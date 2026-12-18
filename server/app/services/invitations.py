@@ -19,7 +19,9 @@ from app.services.ledger import lock_user, lock_users
 def deleted_openid_prefix(openid: str) -> str:
     """What a deleted account's openid becomes, minus its id: a keyed hash, so the WeChat account
     cannot be read back, yet signing up again with it is recognised (no second invite reward)."""
-    digest = hmac.new(get_settings().JWT_SECRET.encode(), openid.encode(), hashlib.sha256).hexdigest()[:32]
+    s = get_settings()
+    key = s.DELETED_ID_KEY or s.JWT_SECRET  # see Settings.DELETED_ID_KEY: must never change
+    digest = hmac.new(key.encode(), openid.encode(), hashlib.sha256).hexdigest()[:32]
     return f"deleted:{digest}:"
 
 

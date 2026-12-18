@@ -3,12 +3,30 @@ const { content } = require('../../utils/content')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const auth = require('../../utils/auth')
+const share = require('../../utils/share')
+
+function pendingKey(userId, productId) {
+  return 'charity_pending_' + userId + '_' + productId
+}
+
+// 有一笔结果待确认的支持：可能其实已经成功（余额已扣、库存可能已是 0），
+// 所以重试时不能再用余额和库存预检挡住，要交给服务端按原编号确认
+function hasPendingSupport(product) {
+  const user = getApp().globalData.user
+  const userId = (user && user.id) || share.getCachedUserId()
+  if (!userId || product.kind !== 'charity') return false
+  try {
+    return !!wx.getStorageSync(pendingKey(userId, product.id))
+  } catch (e) {
+    return false
+  }
+}
 
 // Keep the same confirmation across timeouts and page reloads. A new confirmed
 // donation gets a new ID only after the old one has a definite result.
 async function support(product) {
   const user = getApp().globalData.user || await api.get('/me')
-  const key = 'charity_pending_' + user.id + '_' + product.id
+  const key = pendingKey(user.id, product.id)
   const pending = wx.getStorageSync(key)
   const body = pending || {
     request_id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
@@ -107,7 +125,9 @@ Page({
 
   filterRewards() {
     const tab = this.data.rewardTab
-    this.setData({ rewards: this.products.filter(p => tab === '全部' || p.group === tab) })
+    const rewards = this.products.filter(p => tab === '全部' || p.group === tab)
+      .map(p => (hasPendingSupport(p) ? { ...p, retry: true } : p))
+    this.setData({ rewards })
   },
 
   loadBalance() {
@@ -146,7 +166,7 @@ Page({
   redeem(e) {
     const id = Number(e.currentTarget.dataset.id)
     const product = (this.products || []).find((p) => p.id === id)
-    const blocked = product && product.stock <= 0
+    const blocked = product && product.stock <= 0 && !hasPendingSupport(product)
     if (blocked || auth.isLoggedIn()) return this.redeemAt(product)
     return auth
       .ensureLogin()
@@ -157,8 +177,10 @@ Page({
 
   redeemAt(product) {
     if (!product || this.data.redeemingId) return
-    if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
-    if (this.data.balance < product.price) return ui.toast('小红花余额不足，先去参加赛事吧')
+    if (!hasPendingSupport(product)) {
+      if (product.stock <= 0) return ui.toast('这件商品暂时兑完了')
+      if (this.data.balance < product.price) return ui.toast('小红花余额不足，先去参加赛事吧')
+    }
 
     this.setData({ redeemingId: product.id })
     if (product.kind !== 'charity') {
@@ -188,11 +210,14 @@ Page({
           return ui.notice('公益项目已更新', '本次未扣花，请核对最新项目和花数后再支持。')
         }
         if (err.statusCode === 0 || err.statusCode >= 500) {
-          return ui.notice('支持结果待确认', '请先查看我的订单。再次点击支持可重试同一笔，不会重复扣花。')
+          return ui.notice('支持结果待确认', '请先查看我的订单。点击「确认上笔」可重试同一笔，不会重复扣花。')
         }
         if (!err.cancelled) ui.errorToast(err)
       })
-      .finally(() => this.setData({ redeemingId: null }))
+      .finally(() => {
+        this.setData({ redeemingId: null })
+        this.filterRewards()  // the pending mark may have been set or cleared
+      })
   },
 
   goOrders() {

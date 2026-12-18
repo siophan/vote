@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from app.config import get_settings
 from app.models import FlowerLedger, Order, Product, YanggeReservation, YanggeWork
 from tests.conftest import ADMIN, balance, cash_quote, fund, login
 from tests.test_cash_shop import cash_product
@@ -11,13 +12,19 @@ from tests.test_yangge import APPROVE, BASE, ENTRY, OPS, setup
 ORDERS = "/api/v1/orders"
 
 
+@pytest.fixture()
+def strict(monkeypatch):
+    """Old mini-program builds are no longer accepted."""
+    monkeypatch.setattr(get_settings(), "LEGACY_ORDER_CLIENTS", False)
+
+
 def charity_request(client, h):
     fund(client, h, 3000)
     p = client.get("/api/v1/products?charity=true").json()[0]
     return {"product_id": p["id"], "expected_price": p["price"], "request_id": "donation-123"}
 
 
-def test_charity_price_and_retry(client, db):
+def test_charity_price_and_retry(client, db, strict):
     h = login(client)
     body = charity_request(client, h)
     pid = body["product_id"]
@@ -51,7 +58,7 @@ def test_concurrent_charity_retry(client, db):
     assert balance(client, h) == 3000 - body["expected_price"]
 
 
-def test_cash_quote_must_match(client, db):
+def test_cash_quote_must_match(client, db, strict):
     h = login(client)
     fund(client, h, 2000)
     p = cash_product(db)
@@ -86,3 +93,21 @@ def test_deleted_account_no_campaign_residue(client, db):
     assert not client.get(OPS + "/works", headers=ADMIN).json()["items"]
     assert not client.get(OPS, headers=ADMIN).json()["reservations"]
     setup(client, days=1)
+
+
+def test_legacy_clients_still_order_during_transition(client, db):
+    h = login(client)
+    body = charity_request(client, h)
+    pid = body["product_id"]
+    price = db.get(Product, pid).price
+    legacy = client.post(ORDERS, headers=h, json={"product_id": pid, "quantity": 1})
+    assert legacy.status_code == 200 and legacy.json()["status"] == "completed"
+    assert balance(client, h) == 3000 - price
+    # A half-new request (one confirmation field without the other) is still refused.
+    half = client.post(ORDERS, headers=h, json={"product_id": pid, "request_id": "donation-789"})
+    assert half.status_code == 400
+
+    p = cash_product(db)
+    cash = client.post(ORDERS, headers=h, json={"product_id": p.id, "address": ADDRESS})
+    assert cash.status_code == 200, cash.text
+    assert cash.json()["status"] == "pending_payment"

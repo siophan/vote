@@ -41,8 +41,8 @@
           <view wx:if="{{item.news.result}}" class="charity-note">结果 · {{item.news.result}}</view>
           <view class="need">{{item.priceText}} <text class="unit">小红花</text></view>
           <button class="store-action exchange" data-id="{{item.id}}" bindtap="redeem"
-            disabled="{{item.stock <= 0 || (loggedIn && balance < item.price)}}" loading="{{redeemingId === item.id}}"
-          >{{item.stock <= 0 ? '已兑完' : (loggedIn && balance < item.price ? '小红花不足' : (item.kind === 'charity' ? '支持' : '立即兑换'))}}</button>
+            disabled="{{!item.retry && (item.stock <= 0 || (loggedIn && balance < item.price))}}" loading="{{redeemingId === item.id}}"
+          >{{item.retry ? '确认上笔' : (item.stock <= 0 ? '已兑完' : (loggedIn && balance < item.price ? '小红花不足' : (item.kind === 'charity' ? '支持' : '立即兑换')))}}</button>
         </view>
       </view>
     </view>
