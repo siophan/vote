@@ -23,7 +23,7 @@
 | 13 | 低 | 同一用户并发绑定主理人专属码，插入冲突返回 500 | `server/app/services/opc.py:282` | 已修 |
 | 14 | 低 | 后台审计记录随失败的请求一起回滚，被拒和失败的写操作不留记录 | `server/app/deps.py:56` | 已修 |
 | 15 | 低 | 大秧歌排行榜选任意一期都显示"本期人气 TOP 3" | `miniprogram/pages/yangge/rank.wxml:17` | 已修 |
-| 16 | 低 | 注销账号的 openid 哈希用 `JWT_SECRET` 做密钥，轮换密钥后"同一微信重新注册"的识别全部失效 | `server/app/services/invitations.py:19` | 已修（线上需补配置） |
+| 16 | 低 | 注销账号的 openid 哈希用 `JWT_SECRET` 做密钥，轮换密钥后"同一微信重新注册"的识别全部失效 | `server/app/services/invitations.py:19` | 已修 |
 
 ---
 
@@ -228,4 +228,4 @@
 
 **修法：** 单独配置一个只用于这个哈希的 `DELETED_ID_KEY`（初始值设为当前的 `JWT_SECRET`，以后不再跟着轮换），`deleted_openid_prefix` 改用它；在 README 和 `.env.example` 里注明这个值不能更换。短信凭据加密退回用 `JWT_SECRET` 也是同样的耦合，不过轮换后后台会提示重新填写，影响可见，可以顺手一起拆开。
 
-**修复（12-18）：** 新增配置 `DELETED_ID_KEY`，专门用作这个哈希的密钥，留空时退回用 `JWT_SECRET`，和现在的结果一致；设置时少于 32 个字符拒绝启动。`bootstrap.sh` 新建环境时会生成它，README 和 `.env.example` 里注明设置后不能更换、迁库时必须沿用旧值。**线上还要补一步：** 在 `.env` 里加上 `DELETED_ID_KEY=<当前 JWT_SECRET 的值>`，之后才能放心轮换 `JWT_SECRET`。
+**修复（12-18）：** 新增配置 `DELETED_ID_KEY`，专门用作这个哈希的密钥，留空时退回用 `JWT_SECRET`，和现在的结果一致；设置时少于 32 个字符拒绝启动。`bootstrap.sh` 新建环境时会生成它，README 和 `.env.example` 里注明设置后不能更换、迁库时必须沿用旧值。12-18 已在线上 `.env` 加上 `DELETED_ID_KEY`（取当前 `JWT_SECRET` 的值，哈希核对一致），并随 `7a6e95b` 部署；以后轮换 `JWT_SECRET` 不再影响注销账号的识别。
