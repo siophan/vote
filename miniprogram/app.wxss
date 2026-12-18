@@ -78,8 +78,9 @@ image { display: block; }
 .sec-note { padding-left: 24rpx; margin-bottom: var(--gap-title); color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
 
 /* 媒体共建条（首页、赛事、我的） */
-.endorse { display: flex; align-items: center; justify-content: center; gap: 12rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.3); border-radius: var(--radius-sm); padding: 12rpx 20rpx; margin-bottom: 24rpx; font-size: var(--fs-sm); line-height: 1.45; color: var(--gold); font-weight: 700; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
-.endorse-seal { width: 40rpx; height: 40rpx; border-radius: 8rpx; background: var(--gold); color: #fff; font-size: var(--fs-xs); line-height: 1; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+/* 背书条：默认字号下整句一行放得下（与改版前 12px 相同），大字模式允许折行 */
+.endorse { display: flex; align-items: center; justify-content: center; gap: 10rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.3); border-radius: var(--radius-sm); padding: 12rpx 16rpx; margin-bottom: 24rpx; font-size: var(--fs-xs); line-height: 1.45; color: var(--gold); font-weight: 700; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.endorse-seal { width: 36rpx; height: 36rpx; border-radius: 8rpx; background: var(--gold); color: #fff; font-size: var(--fs-xs); line-height: 1; display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
 
 /* 自定义导航栏标题：单行，左右各让出 208rpx（右侧胶囊按钮约 87px 宽 + 7px 边距），过长省略，不会压到胶囊 */
 .nav-title { min-width: 0; max-width: calc(100% - 416rpx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
