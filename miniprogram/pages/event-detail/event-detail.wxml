@@ -1,5 +1,5 @@
-<view class="ref-page">
-  <view wx:if="{{!event}}" class="r-empty">{{error || '正在加载赛事…'}}</view>
+<view class="page ed-page {{largeText ? 'large' : ''}}">
+  <view wx:if="{{!event}}" class="card empty ed-loading">{{error || '正在加载赛事…'}}</view>
   <block wx:if="{{event}}">
     <view class="r-detail-hero">
       <image src="{{event.cover_url}}" mode="aspectFill"/>
@@ -12,14 +12,10 @@
         <view class="r-p">{{season ? season.dates + " · " + groupLabel + " · " + stats.participants + " 人已参与" : event.desc}}</view>
       </view>
     </view>
-    <button class="r-detail-join" bindtap="goSubmit" disabled="{{registrationClosed}}">{{registrationClosed ? (season && season.status !== '进行中' ? season.status : event.status_text) : event.enrolled ? '已报名 · 提交作品' : '立即报名投稿'}}</button>
-    <view class="r-d-tip">{{season ? '投稿审核通过可得小红花 · 优秀作品有机会在《老年日报》展播' : event.video_status}}</view>
-    <view class="r-sec">
-      <view class="r-lft">
-        <view class="r-h3">参赛只需三步</view>
-
-      </view>
-      
+    <button class="btn btn-olive btn-block ed-join" hover-class="btn-hover" bindtap="goSubmit" disabled="{{registrationClosed}}">{{registrationClosed ? (season && season.status !== '进行中' ? season.status : event.status_text) : event.enrolled ? '已报名 · 提交作品' : '立即报名投稿'}}</button>
+    <view class="ed-tip">{{season ? '投稿审核通过可得小红花 · 优秀作品有机会在《老年日报》展播' : event.video_status}}</view>
+    <view class="sec-head">
+      <view class="sec-title">参赛只需三步</view>
     </view>
     <navigator url="/pages/submit/submit?event_id={{id}}">
       <view class="r-steps">
@@ -40,11 +36,9 @@
         </view>
       </view>
     </navigator>
-    <view class="r-sec">
-      <view class="r-lft">
-        <view class="r-h3">大家都在晒</view>
-      </view>
-      <text wx:if="{{worksTotal > 4}}" class="r-more" bindtap="toggleGallery">{{expanded ? '收起' : '看看大家'}} ›</text>
+    <view class="sec-head">
+      <view class="sec-title">大家都在晒</view>
+      <text wx:if="{{worksTotal > 4}}" class="sec-more" bindtap="toggleGallery">{{expanded ? '收起' : '看看大家'}} ›</text>
     </view>
     <view class="r-gallery">
       <navigator class="r-gi" wx:for="{{visibleWorks}}" wx:key="id" url="/pages/work/work?id={{item.id}}">
@@ -59,10 +53,10 @@
         </view>
       </navigator>
     </view>
-    <view class="r-empty" wx:if="{{!works.length}}">暂无已审核作品</view>
-    <view class="r-empty" wx:if="{{worksLoading}}">正在加载作品…</view>
+    <view class="card empty" wx:if="{{!works.length}}">暂无已审核作品</view>
+    <view class="loading-more" wx:if="{{worksLoading}}">正在加载作品…</view>
     <block wx:if="{{winners.length}}">
-      <view class="r-sec"><view class="r-lft"><view class="r-h3">获奖公示</view></view></view>
+      <view class="sec-head"><view class="sec-title">获奖公示</view></view>
       <view class="r-prizes">
         <navigator wx:for="{{winners}}" wx:key="id" class="prize-row" url="/pages/work/work?id={{item.id}}">
           <image src="{{icons.medal}}" mode="aspectFit"/>
@@ -83,15 +77,11 @@
         <view>在「{{event.title}}」中荣获</view>
         <view class="winner-award">{{certificate.name}}</view>
         <view class="winner-serial">龄花里 · {{certificate.number}}</view>
-        <button bindtap="closeCertificate" class="winner-close">关闭</button>
+        <button bindtap="closeCertificate" class="btn btn-block winner-close" hover-class="btn-hover">关闭</button>
       </view>
     </view>
-    <view class="r-sec">
-      <view class="r-lft">
-        <view class="r-h3">参赛奖励</view>
-
-      </view>
-
+    <view class="sec-head">
+      <view class="sec-title">参赛奖励</view>
     </view>
     <view class="r-prizes">
       <view class="prize-head"><image src="{{icons.gift}}" mode="aspectFit"/>参赛奖励<text>审核通过可得</text></view>

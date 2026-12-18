@@ -1,139 +1,105 @@
-.os-page {
-  min-height: 100vh;
-  padding: 18rpx 30rpx calc(96px + env(safe-area-inset-bottom));
-  background: #f7f3ec;
-  color: #302920;
-  font-size: 26rpx;
-}
-.os-hero, .help-hero {
-  background: linear-gradient(120deg, #f9a45c, #e9662e);
-  border-radius: 34rpx;
-  color: #fffaf0;
-  box-shadow: 0 10rpx 24rpx rgba(194, 98, 42, .15);
-}
-.os-hero { display: flex; align-items: center; gap: 26rpx; padding: 32rpx; min-height: 196rpx; }
+/* 订单与客服：容器（含 tabBar 留位）、区块标题、卡片、按钮走 app.wxss 标准类；
+   大字由根节点 .large 统一放大，不再单独写 .large .xx。字号不低于改前。 */
+
+/* 顶部头卡、客服头卡 */
+.os-hero { display: flex; align-items: center; gap: 28rpx; min-height: 196rpx; }
 .hero-icon, .st-ic, .sg-ic, .fallback {
   flex: none; display: flex; align-items: center; justify-content: center;
 }
-.hero-icon { width: 106rpx; height: 106rpx; border: 1px solid #ffd0a6; border-radius: 28rpx; background: rgba(255,255,255,.17); }
+.hero-icon { width: 106rpx; height: 106rpx; border: 2rpx solid rgba(255, 255, 255, 0.45); border-radius: var(--radius-md); background: rgba(255, 255, 255, 0.17); }
 .glyph { width: 46%; height: 46%; }
-.os-ht { font-size: 36rpx; line-height: 1.35; font-weight: 800; }
-.os-hs { margin-top: 7rpx; font-size: 24rpx; line-height: 1.5; }
-.os-ch, .section-label, .rb-head, .rb-main, .rb-acts, .contact-card, .contact-tip, .faq-question {
-  display: flex; align-items: center;
-}
-.os-ch { gap: 10rpx; margin: 22rpx 4rpx; }
-.os-hero + .os-card .os-ch { margin-top: 32rpx; }
-.section-label { gap: 16rpx; }
-.os-ch::before { content: ''; width: 8rpx; height: 32rpx; background: #d76c33; border-radius: 5rpx; margin-right: 6rpx; }
-.os-ct { font-size: 32rpx; font-weight: 800; }
-.os-cs, .rb-tag, .rb-meta, .sheet-sub { color: #7a7063; font-size: 22rpx; }
-.os-more, .rb-go { color: #ad5229; font-weight: 700; font-size: 23rpx; margin-left: auto; }
-.status-grid, .srv-grid, .recent-box, .faq-list, .contact-card {
-  border: 1px solid #e8dfd3; border-radius: 30rpx; background: #fffdf8;
-}
-.status-grid, .srv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); text-align: center; padding: 32rpx 12rpx 28rpx; }
-.srv-grid { row-gap: 40rpx; padding-top: 36rpx; padding-bottom: 36rpx; }
-.st-ic, .sg-ic { width: 94rpx; height: 94rpx; margin: 0 auto; border-radius: 24rpx; position: relative; }
-.payment, .person { background: #fcebdd; }
-.bag, .invite, .medal { background: #fbf5e1; }
-.truck, .pin { background: #e8f5ee; }
-.refund, .case { background: #eaf1f7; }
-.opc, .sun, .exit { background: #f0ebe2; }
-.st-badge { position: absolute; top: -6rpx; right: -8rpx; border-radius: 99rpx; min-width: 36rpx; padding: 0 7rpx; line-height: 36rpx; font-size: 20rpx; background: #a62c1e; color: white; }
-.st-lb, .sg-t { margin-top: 14rpx; font-weight: 700; font-size: 25rpx; }
-.st-lb { margin-top: 18rpx; }
-.sg-s { margin-top: 7rpx; font-size: 20rpx; color: #7a7063; }
-.recent-box, .contact-card { margin-top: 28rpx; padding: 28rpx; }
-.rb-head { padding-bottom: 18rpx; }
-.rb-main { gap: 20rpx; padding: 26rpx 0; border-top: 1px solid #e7e0d6; border-bottom: 1px solid #e7e0d6; }
-.rb-img { width: 110rpx; height: 110rpx; border-radius: 18rpx; background: #f8dbbc; flex: none; }
+.os-ht { font-size: var(--fs-xl); line-height: 1.3; font-weight: 800; }
+.os-hs { margin-top: 8rpx; font-size: var(--fs-sm); line-height: 1.5; }
+
+/* 区块标题：标题和说明同一行，放不下时说明换到下一行 */
+.section-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 16rpx; }
+.os-cs { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+
+/* 订单中心 4 列、我的服务 3 列：标题允许两行，同一行的格子等高 */
+.status-grid, .srv-grid { display: grid; text-align: center; padding: 32rpx 12rpx 28rpx; }
+.status-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 8rpx; }
+.srv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40rpx 12rpx; padding-top: 36rpx; padding-bottom: 36rpx; }
+.st-item, .sg-item { min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.st-ic, .sg-ic { width: 96rpx; height: 96rpx; border-radius: var(--radius-md); position: relative; }
+.payment, .person { background: var(--brand-soft); }
+.bag, .invite, .medal { background: var(--gold-soft); }
+.truck, .pin { background: var(--olive-soft); }
+.refund, .case { background: #EAF1F7; }
+.opc, .sun, .exit { background: var(--cream); }
+.st-badge { position: absolute; top: -8rpx; right: -10rpx; min-width: 40rpx; padding: 0 8rpx; border-radius: 999rpx; line-height: 40rpx; font-size: var(--fs-xs); font-weight: 700; background: var(--danger); color: #fff; }
+.st-lb, .sg-t { margin-top: 16rpx; font-size: var(--fs-sm); line-height: 1.3; font-weight: 700; word-break: keep-all; }
+.sg-s { margin-top: 6rpx; font-size: var(--fs-sm); line-height: 1.3; color: var(--muted); }
+
+/* 最近订单 */
+.rb-head, .rb-main, .rb-acts, .contact-card, .contact-tip, .faq-question { display: flex; align-items: center; }
+.rb-tag { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-sm); }
+.rb-go { margin-left: auto; }
+.rb-main { gap: 20rpx; padding: 24rpx 0; border-top: 2rpx solid var(--line); border-bottom: 2rpx solid var(--line); }
+.rb-img { width: 112rpx; height: 112rpx; border-radius: var(--radius-sm); background: var(--brand-soft); flex: none; }
 .rb-info, .contact-text { min-width: 0; flex: 1; }
-.rb-name { font-weight: 750; font-size: 27rpx; color: #302920; }
-.rb-meta { margin: 4rpx 0; }
-.rb-price { color: #b75326; font-size: 28rpx; font-weight: 750; }
-.rb-acts { justify-content: flex-end; gap: 16rpx; margin-top: 18rpx; }
-.rb-btn { flex: none; width: auto; margin: 0; padding: 0 27rpx; border-radius: 60rpx; border: 1px solid #dfd8cf; background: transparent; color: #75695c; font-size: 23rpx; line-height: 60rpx; font-weight: 650; }
-.rb-btn.primary { border-color: #c46b3a; color: #b4582b; }
-.help-title { display: flex; align-items: center; gap: 14rpx; margin: 40rpx 0 24rpx; color: #7d7366; font-size: 24rpx; font-weight: 700; }
-.help-title::before, .help-title::after { content: ''; flex: 1; height: 1px; background: #e7dfd4; }
-.help-hero { padding: 36rpx; }
-.help-hero .os-hs { line-height: 1.65; margin-top: 12rpx; }
-.contact-card { gap: 22rpx; min-height: 208rpx; }
+.rb-name { font-size: var(--fs-md); line-height: 1.4; font-weight: 800; color: var(--ink); }
+.rb-meta { margin: 4rpx 0; color: var(--muted); font-size: var(--fs-sm); }
+.rb-price { color: var(--price); font-size: var(--fs-md); font-weight: 800; }
+.rb-acts { flex-wrap: wrap; justify-content: flex-end; gap: 16rpx; margin-top: 20rpx; }
+.rb-acts .btn { margin: 0; }
+
+/* 客服帮助 */
+.help-title { display: flex; align-items: center; gap: 16rpx; margin: var(--gap-section) 0 24rpx; color: var(--muted); font-size: var(--fs-sm); font-weight: 700; }
+.help-title::before, .help-title::after { content: ''; flex: 1; height: 2rpx; background: var(--line); }
+.help-hero .os-hs { margin-top: 12rpx; line-height: 1.65; }
+.contact-card { gap: 24rpx; min-height: 208rpx; margin-top: var(--gap-card); }
 .contact-card .sg-ic { width: 106rpx; height: 106rpx; }
-.contact-text { color: #786e62; font-size: 23rpx; line-height: 1.5; }
-.contact-text .rb-name { margin-bottom: 5rpx; }
-.contact-tip { gap: 13rpx; margin: 22rpx 0 26rpx; padding: 18rpx 24rpx; background: #fcf5df; border: 1px solid #e4d6a8; border-radius: 20rpx; font-size: 23rpx; line-height: 1.55; font-weight: 650; color: #816c25; }
-.contact-tip image { width: 26rpx; height: 26rpx; flex: none; }
+.contact-text { color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+.contact-text .rb-name { margin-bottom: 6rpx; }
+.contact-go { flex: none; }
+.contact-tip { gap: 16rpx; min-height: 72rpx; margin-top: var(--gap-card); padding: 18rpx 24rpx; background: var(--gold-soft); border: 2rpx solid rgba(138, 106, 22, 0.25); border-radius: var(--radius-md); font-size: var(--fs-sm); line-height: 1.55; font-weight: 700; color: var(--gold); }
+.contact-tip image { width: 28rpx; height: 28rpx; flex: none; }
 .contact-tip text:last-child { margin-left: auto; max-width: 42%; overflow-wrap: anywhere; }
-.faq-list { padding: 4rpx 24rpx; }
-.faq-item + .faq-item { border-top: 1px solid #e7e0d6; }
-.faq-question { gap: 18rpx; min-height: 92rpx; padding: 14rpx 4rpx; }
-.faq-number { background: #fdf1e7; color: #ab542e; border-radius: 8rpx; min-width: 40rpx; text-align: center; line-height: 42rpx; font-size: 22rpx; font-weight: 700; }
-.question-text { flex: 1; font-size: 25rpx; }
-.answer, .foot-note { color: #7a7063; font-size: 23rpx; line-height: 1.6; }
-.answer { padding: 0 8rpx 22rpx 60rpx; }
-.foot-note { margin-top: 28rpx; padding: 22rpx 24rpx; background: #fffdf8; border: 1px dashed #e8dfd3; border-radius: 20rpx; }
-.foot-note text { color: #317659; font-weight: 700; }
-.os-foot { text-align: center; color: #aea394; font-size: 22rpx; margin-top: 22rpx; }
-.sheet-mask { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; background: rgba(49,40,31,.5); }
+
+/* 常见问题 */
+.faq-list { padding: 0 24rpx; }
+.faq-item + .faq-item { border-top: 2rpx solid var(--line); }
+.faq-question { gap: 20rpx; min-height: 112rpx; padding: 16rpx 4rpx; }
+.faq-number { flex: none; min-width: 44rpx; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--brand-deep); text-align: center; line-height: 44rpx; font-size: var(--fs-xs); font-weight: 700; }
+.question-text { flex: 1; min-width: 0; font-size: var(--fs-md); line-height: 1.45; }
+.faq-arrow { flex: none; color: var(--muted); }
+.answer { padding: 0 8rpx 24rpx 68rpx; color: var(--muted); font-size: var(--fs-md); line-height: 1.6; }
+.foot-note { margin-top: 28rpx; padding: 24rpx 28rpx; background: var(--paper-warm); border: 2rpx dashed var(--line); border-radius: var(--radius-md); color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; }
+.foot-note text { color: var(--olive-dark); font-weight: 700; }
+.os-foot { margin-top: 24rpx; text-align: center; color: var(--muted); font-size: var(--fs-sm); }
+
+/* 客服微信弹层 */
+.sheet-mask { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; background: rgba(49, 40, 31, 0.5); }
 .sheet-box {
   width: 100%;
   max-height: 100%;
   overflow-y: auto;
   text-align: center;
-  background: #fffdf7;
-  border-radius: 42rpx 42rpx 0 0;
-  padding: 40rpx 40rpx 38rpx;
+  background: var(--paper-warm);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 40rpx var(--page-x) 38rpx;
   padding-bottom: max(38rpx, env(safe-area-inset-bottom));
 }
-.handle { width: 76rpx; height: 8rpx; margin: 0 auto 32rpx; border-radius: 8rpx; background: #eae2d5; }
-.sheet-box .os-ht { line-height: 52rpx; }
-.sheet-sub { margin: 12rpx 0 34rpx; font-size: 25rpx; line-height: 36rpx; }
+.handle { width: 76rpx; height: 8rpx; margin: 0 auto 32rpx; border-radius: 8rpx; background: var(--line); }
+.sheet-sub { margin: 12rpx 0 32rpx; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .qr-frame {
   width: 400rpx;
   height: 400rpx;
   margin: 0 auto;
   padding: 54rpx;
   background: #fff;
-  border: 1px solid #e5dfd5;
-  border-radius: 26rpx;
+  border: 2rpx solid var(--line);
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #82776a;
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 .qr-frame image { width: 100%; height: 100%; }
-.qr-help, .sheet-wechat { font-size: 25rpx; font-weight: 700; line-height: 36rpx; }
-.qr-help { margin-top: 22rpx; }
+.qr-help, .sheet-wechat { font-size: var(--fs-sm); font-weight: 700; line-height: 1.4; }
+.qr-help { margin-top: 24rpx; }
 .sheet-wechat { margin-top: 16rpx; }
-.qr-help, .sheet-wechat text { color: #b45327; }
-
-/* 微信 style v2 的普通按钮自带固定宽度和内边距。 */
-.sheet-box .copy-btn, .sheet-box .close-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: 90rpx;
-  padding: 0;
-  border: 0;
-  line-height: 1.4;
-}
-.sheet-box .copy-btn {
-  margin: 34rpx 0 0;
-  border-radius: 22rpx;
-  background: #e8682f;
-  color: #fff;
-  font-size: 28rpx;
-  font-weight: 700;
-}
-.sheet-box .close-btn {
-  margin: 10rpx 0 0;
-  background: transparent;
-  color: #82776a;
-  font-size: 26rpx;
-  font-weight: 400;
-}
-.large .question-text, .large .sg-t, .large .st-lb, .large .contact-text, .large .os-hs, .large .answer { font-size: 30rpx; }
+.qr-help, .sheet-wechat text { color: var(--brand-deep); }
+.sheet-box .copy-btn { margin-top: 32rpx; }
+.sheet-box .close-btn { margin-top: 12rpx; color: var(--muted); font-weight: 400; }

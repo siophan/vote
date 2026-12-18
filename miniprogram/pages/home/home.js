@@ -7,6 +7,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const auth = require('../../utils/auth')
+const largeText = require('../../utils/large-text')
 
 function uploadTime(iso) {
   if (!iso) return ''
@@ -45,6 +46,7 @@ Page({
   },
 
   onShow() {
+    largeText.mixin.onShow.call(this)
     this.startRotation()
     this.scrollToRequestedEvents()
     ui.syncTab(this, 0)

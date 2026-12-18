@@ -4,6 +4,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
 const { payOrder, paidText } = require('../../utils/pay')
+const largeText = require('../../utils/large-text')
 
 const STATUS_TABS = [
   { key: 'all', label: '全部' },
@@ -76,6 +77,7 @@ Page({
   },
 
   onShow() {
+    largeText.mixin.onShow.call(this)
     this.stopTimer()
     this.load()
     this.timer = setInterval(() => this.tick(), 30000)

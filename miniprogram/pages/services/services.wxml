@@ -1,4 +1,4 @@
-<view class="svc-page">
+<view class="page with-tab svc-page {{largeText ? 'large' : ''}}">
   <!-- 顶部暖橙 Hero 卡 -->
   <view class="svc-hero">
     <view class="svc-hero-t">花样银龄，学养结合</view>
@@ -24,7 +24,7 @@
     </view>
   </view>
 
-  <view wx:if="{{error}}" class="svc-empty" bindtap="load">{{error}} · 点击重试</view>
+  <view wx:if="{{error}}" class="card empty" bindtap="load">{{error}} · 点击重试</view>
 
   <!-- 01 · 杏林学堂 -->
   <view id="sec-academy" class="mod-head orange">
@@ -86,11 +86,13 @@
         <view class="play-sm"></view>
       </view>
       <view class="diet-bd">
-        <view class="diet-t">{{item.title}}</view>
+        <view class="diet-head">
+          <view class="diet-t">{{item.title}}</view>
+          <text wx:if="{{item.duration}}" class="diet-dur">{{item.duration}}</text>
+        </view>
         <view class="diet-d">{{item.summary}}</view>
         <view class="diet-meta">
           <text class="diet-tag" wx:for="{{item.tags}}" wx:key="*this" wx:for-item="tg">{{tg}}</text>
-          <text wx:if="{{item.duration}}" class="diet-dur">{{item.duration}}</text>
         </view>
       </view>
     </view>

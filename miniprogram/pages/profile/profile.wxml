@@ -1,4 +1,4 @@
-<view class="page-wrap plain">
+<view class="page plain {{largeText ? 'large' : ''}}">
   <view class="avatar-block">
     <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
       <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />

@@ -1,47 +1,49 @@
-page {
-  background: #F7F3EC;
-  color: #33291F;
-  font-family: "Noto Sans CJK SC", "PingFang SC", sans-serif;
-  line-height: normal;
-}
-.rules-page { padding: 8px 15px calc(76px + env(safe-area-inset-bottom)); }
-.hero {
-  background: linear-gradient(135deg, #F9A05C, #E8632C);
-  border-radius: 18px;
-  padding: 18px 16px;
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(196,78,30,.2);
-}
-.hero-title { display: flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 900; letter-spacing: .5px; }
-.hero-title image { width: 24px; height: 24px; flex: none; }
-.hero-detail { font-size: 12.5px; opacity: .97; margin-top: 8px; line-height: 1.6; }
-.chapter { display: flex; align-items: center; gap: 9px; margin: 18px 2px 10px; }
+/* 页面底色、正文色、字体、底部给 tabBar 的留位都来自 app.wxss 的 page / .page.with-tab */
+
+/* 头卡：.card-hero 橙色渐变，白字说明 ≥30rpx 加粗 */
+.hero { margin-top: 12rpx; }
+.hero-title { display: flex; align-items: center; gap: 16rpx; font-size: var(--fs-2xl); line-height: 1.3; font-weight: 900; letter-spacing: 1rpx; }
+.hero-title image { width: 48rpx; height: 48rpx; flex: none; }
+.hero-detail { font-size: var(--fs-md); font-weight: 700; margin-top: 12rpx; line-height: 1.6; }
+
+/* 区块标题：统一 .sec-head 竖条，序号保留在标题前 */
+.chapter-title { display: flex; align-items: center; gap: 16rpx; }
 .chapter-number {
-  width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center;
-  background: #E8632C; color: white; border-radius: 8px; font-size: 13px; font-weight: 900;
+  width: 52rpx; height: 52rpx; flex: none; display: flex; align-items: center; justify-content: center;
+  background: var(--brand-deep); color: #fff; border-radius: var(--radius-sm); font-size: var(--fs-sm); line-height: 1; font-weight: 900;
 }
-.chapter-title { font-size: 16.5px; font-weight: 900; }
-.chapter-line { flex: 1; height: 1px; background: #ECE3D6; }
-.panel { background: #FFFDF8; border: 1px solid #ECE3D6; border-radius: 15px; padding: 13px; margin-bottom: 6px; }
-.intro, .message { font-size: 13px; color: #7A6B5B; line-height: 1.65; }
-.intro-emphasis { color: #C44E1E; font-weight: 900; }
-.earning, .spend-row, .detail-row { display: flex; border-bottom: 1px dashed #ECE3D6; }
+
+.panel { padding-top: 8rpx; padding-bottom: 8rpx; }
+.intro { padding-top: var(--card-pad); padding-bottom: var(--card-pad); }
+.intro, .message { font-size: var(--fs-md); color: var(--muted); line-height: 1.65; }
+.message { min-height: 112rpx; display: flex; align-items: center; justify-content: center; }
+.intro-emphasis { color: var(--brand-deep); font-weight: 900; }
+.earning, .spend-row, .detail-row { display: flex; border-bottom: 2rpx dashed var(--line); }
 .earning:last-child, .spend-row:last-child, .detail-row:last-child { border-bottom: none; }
-.earning { align-items: center; gap: 9px; padding: 9px 0; }
-.earning-copy { flex: 1; min-width: 0; }
-.earning-title { font-size: 13.5px; font-weight: 800; }
-.earning-detail { font-size: 10.5px; color: #7A6B5B; font-weight: 500; margin-top: 2px; line-height: 1.4; }
-.amount { flex: none; text-align: right; font-size: 13px; font-weight: 900; color: #227A59; }
-.spend-row { align-items: center; gap: 10px; padding: 10px 0; }
-.icon { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; flex: none; }
-.icon image { width: 20px; height: 20px; }
-.gift { background: #FFF0E8; }
+
+/* 怎么攒：奖励值和标题同一行，不缩、不换行；说明占满整行，可多行 */
+.earning { flex-direction: column; justify-content: center; min-height: 112rpx; padding: 18rpx 0; }
+.earning-head { display: flex; align-items: baseline; gap: 20rpx; }
+.earning-title { flex: 1; min-width: 0; font-size: var(--fs-md); line-height: 1.4; font-weight: 800; }
+.earning-detail { font-size: var(--fs-sm); color: var(--muted); margin-top: 4rpx; line-height: 1.45; }
+.amount { flex: 0 0 auto; white-space: nowrap; text-align: right; font-size: var(--fs-md); font-weight: 900; color: var(--olive-dark); }
+
+/* 怎么花 */
+.spend-row { align-items: center; gap: 20rpx; min-height: 112rpx; padding: 20rpx 0; }
+.spend-row > view:last-child { flex: 1; min-width: 0; }
+.icon { display: flex; align-items: center; justify-content: center; width: 72rpx; height: 72rpx; border-radius: var(--radius-sm); flex: none; }
+.icon image { width: 40rpx; height: 40rpx; }
+.gift { background: var(--brand-soft); }
 .shopping { background: #EAF1F9; }
-.charity { background: #E9F6F0; }
-.spend-title { font-size: 13.5px; font-weight: 900; }
-.spend-detail { font-size: 11px; color: #7A6B5B; line-height: 1.5; margin-top: 3px; }
+.charity { background: var(--olive-soft); }
+.spend-title { font-size: var(--fs-md); line-height: 1.4; font-weight: 900; }
+.spend-detail { font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; margin-top: 6rpx; }
 .bold { font-weight: 700; }
-.detail-row { gap: 9px; padding: 8px 0; font-size: 12.5px; color: #7A6B5B; line-height: 1.55; }
-.key { width: 60px; flex: none; font-weight: 900; color: #C44E1E; }
-.strong { font-weight: 800; color: #33291F; }
-.foot { text-align: center; font-size: 10.5px; color: #9A9187; line-height: 1.6; margin: 18px 4px 6px; }
+
+/* 有效期与账本 */
+.detail-row { gap: 20rpx; padding: 20rpx 0; font-size: var(--fs-md); color: var(--muted); line-height: 1.55; }
+.detail-row > view { flex: 1; min-width: 0; }
+.key { width: 132rpx; flex: none; font-weight: 900; color: var(--brand-deep); }
+.strong { font-weight: 800; color: var(--ink); }
+
+.foot { text-align: center; font-size: var(--fs-sm); color: var(--muted); line-height: 1.6; margin: var(--gap-section) 8rpx 0; }

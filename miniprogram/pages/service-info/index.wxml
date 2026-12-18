@@ -1,32 +1,32 @@
-<view class="info">
-  <view wx:if="{{error}}" class="muted" bindtap="load">{{error}} · 点击重试</view>
-  <view wx:elif="{{loading}}" class="muted">正在加载…</view>
+<view class="page plain {{largeText ? 'large' : ''}}">
+  <view wx:if="{{error}}" class="card empty" bindtap="load">{{error}} · 点击重试</view>
+  <view wx:elif="{{loading}}" class="card empty">正在加载…</view>
   <block wx:elif="{{item}}">
     <image wx:if="{{item.image_url}}" class="hero" src="{{item.image_url}}" mode="aspectFill"/>
     <view class="card">
       <view class="title">{{item.name}}</view><view class="muted">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</view>
       <view wx:if="{{item.body}}" class="body">{{item.body}}</view>
       <view class="muted" wx:if="{{item.demo}}">设计稿演示内容</view>
-      <block wx:if="{{item.kind === 'kit'}}"><view class="price">¥{{item.price}}</view><button class="action" bindtap="product" disabled="{{!item.stock}}">{{item.stock ? '购买商城同款' : '已售罄'}}</button></block>
-      <navigator wx:if="{{item.submission_id}}" class="action" url="/pages/work/work?id={{item.submission_id}}">查看赛事原作 ›</navigator>
+      <block wx:if="{{item.kind === 'kit'}}"><view class="price">¥{{item.price}}</view><button class="btn btn-olive btn-block action" hover-class="btn-hover" bindtap="product" disabled="{{!item.stock}}">{{item.stock ? '购买商城同款' : '已售罄'}}</button></block>
+      <navigator wx:if="{{item.submission_id}}" class="btn btn-olive btn-block action" url="/pages/work/work?id={{item.submission_id}}">查看赛事原作 ›</navigator>
       <block wx:if="{{item.isTrip}}">
-        <view wx:if="{{item.location}}">{{item.location}}</view>
+        <view wx:if="{{item.location}}" class="loc">{{item.location}}</view>
         <view class="price"><text wx:if="{{item.price_cents}}">¥{{item.price}} /人</text> {{item.offer}}</view>
         <view class="muted">报名登记意向，团期和费用由组织方确认。<text wx:if="{{item.capacity}}">剩余 {{item.remaining}} 个名额。</text></view>
-        <picker wx:if="{{item.state === 'open'}}" mode="selector" range="{{[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}}" value="{{people - 1}}" bindchange="people"><view class="field">同行人数　{{people}} 人 ›</view></picker></block>
+        <picker wx:if="{{item.state === 'open'}}" mode="selector" range="{{[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}}" value="{{people - 1}}" bindchange="people"><view class="picker-box people">同行人数　{{people}} 人 ›</view></picker></block>
       <block wx:if="{{item.kind === 'course' || item.isTrip || (item.kind === 'live' && item.state === 'upcoming')}}">
-        <button wx:if="{{!item.party_size || (item.isTrip && item.party_size !== people)}}" class="action" disabled="{{busy || item.state === 'ended' || (item.capacity && people > item.remaining + item.party_size)}}" bindtap="booking">{{item.state === 'ended' ? (item.isTrip ? '报名已截止' : '已结束') : (item.isTrip ? (item.capacity && people > item.remaining + item.party_size ? '剩余名额不足' : '登记报名意向') : (item.kind === 'live' ? '预约开播' : '免费报名'))}}</button>
-        <view wx:if="{{item.party_size}}" class="field">{{item.isTrip ? '已登记 ' + item.party_size + ' 人' : (item.kind === 'live' ? '已预约' : '已报名')}}</view>
+        <button wx:if="{{!item.party_size || (item.isTrip && item.party_size !== people)}}" class="btn btn-olive btn-block action" hover-class="btn-hover" disabled="{{busy || item.state === 'ended' || (item.capacity && people > item.remaining + item.party_size)}}" bindtap="booking">{{item.state === 'ended' ? (item.isTrip ? '报名已截止' : '已结束') : (item.isTrip ? (item.capacity && people > item.remaining + item.party_size ? '剩余名额不足' : '登记报名意向') : (item.kind === 'live' ? '预约开播' : '免费报名'))}}</button>
+        <view wx:if="{{item.party_size}}" class="booked">{{item.isTrip ? '已登记 ' + item.party_size + ' 人' : (item.kind === 'live' ? '已预约' : '已报名')}}</view>
       </block>
-      <button wx:if="{{item.party_size && item.kind === 'live' && item.state === 'upcoming'}}" class="action" bindtap="remind">添加手机日历提醒</button>
-      <button wx:if="{{item.party_size}}" class="secondary" disabled="{{busy}}" data-remove="{{true}}" bindtap="booking">取消{{item.kind === 'live' ? '预约' : '报名'}}</button>
+      <button wx:if="{{item.party_size && item.kind === 'live' && item.state === 'upcoming'}}" class="btn btn-olive btn-block action" hover-class="btn-hover" bindtap="remind">添加手机日历提醒</button>
+      <button wx:if="{{item.party_size}}" class="btn btn-outline btn-block action" hover-class="btn-hover" disabled="{{busy}}" data-remove="{{true}}" bindtap="booking">取消{{item.kind === 'live' ? '预约' : '报名'}}</button>
       <block wx:if="{{item.kind === 'live' && item.state === 'live'}}">
-        <button wx:if="{{item.room_appid}}" class="action" bindtap="enterRoom">进入直播间</button>
+        <button wx:if="{{item.room_appid}}" class="btn btn-olive btn-block action" hover-class="btn-hover" bindtap="enterRoom">进入直播间</button>
         <view wx:else class="muted">直播间尚未接入。</view></block>
       <view wx:if="{{item.kind === 'live' && item.state === 'ended'}}" class="muted">本场已结束</view>
     </view>
   </block>
-  <block wx:else><navigator class="entry" wx:for="{{rows}}" wx:key="id" url="/pages/service-info/index?id={{item.id}}">
-    <image wx:if="{{item.image_url}}" src="{{item.image_url}}" mode="aspectFill"/><view><view class="name">{{item.name}}</view><view class="muted">{{item.when || item.summary}}</view></view><text>›</text></navigator>
-    <view wx:if="{{!rows.length}}" class="muted">暂无已发布内容</view></block>
+  <block wx:else><navigator class="card entry" wx:for="{{rows}}" wx:key="id" url="/pages/service-info/index?id={{item.id}}">
+    <image wx:if="{{item.image_url}}" src="{{item.image_url}}" mode="aspectFill"/><view class="entry-main"><view class="name">{{item.name}}</view><view class="muted">{{item.when || item.summary}}</view></view><text class="arrow">›</text></navigator>
+    <view wx:if="{{!rows.length}}" class="card empty">暂无已发布内容</view></block>
 </view>

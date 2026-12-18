@@ -1,25 +1,26 @@
+/* 顶部品牌栏：高度跟随胶囊按钮（JS 里按 px 算），只在 page 根节点之外渲染，字号保持默认档 */
 .brand-bar {
   position: fixed;
   left: 0;
   right: 0;
   top: 0;
   z-index: 20;
-  background: #F7F3EC;
+  background: var(--cream);
 }
-.brand-inner { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; }
+.brand-inner { display: flex; align-items: center; justify-content: space-between; padding-left: 28rpx; }
 .brand-lockup { display: flex; align-items: center; }
 .brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 72rpx;
+  height: 72rpx;
   border-radius: 50%;
-  margin-right: 9px;
-  background: #E8632C;
+  margin-right: 18rpx;
+  background: var(--brand);
   overflow: hidden;
-  box-shadow: 0 2px 6px rgba(196, 78, 30, .35);
+  box-shadow: 0 4rpx 12rpx rgba(196, 78, 30, .35);
 }
 .brand-mark image { width: 100%; height: 100%; }
-.brand-name { font-weight: 900; letter-spacing: 0.04em; font-size: 17px; line-height: 1.2; }
-.brand-sub { color: var(--muted); font-size: 11px; }
-.brand-home .brand-mark { background: #FFF6E8; box-shadow: 0 2px 6px rgba(90,60,30,.15); }
-.brand-home .brand-name { font-size: 19px; }
-.brand-home .brand-sub { font-size: 12px; }
+.brand-name { font-weight: 900; letter-spacing: 0.04em; font-size: calc(var(--fs-lg) * 1.07); line-height: 1.2; }
+.brand-sub { color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; }
+.brand-home .brand-mark { background: var(--paper-warm); box-shadow: 0 4rpx 12rpx rgba(90,60,30,.15); }
+.brand-home .brand-name { font-size: var(--fs-xl); }
+.brand-home .brand-sub { font-size: var(--fs-xs); }

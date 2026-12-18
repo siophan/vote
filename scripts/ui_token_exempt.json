@@ -1,0 +1,77 @@
+{
+  "pages/home/home.wxss": [
+    "#a3121a",
+    "#c41e26",
+    "#c8102e",
+    "#e0321e",
+    "#d4af37",
+    "#f5d27a",
+    "#f5c84b",
+    "#ffd98a",
+    "#fff3ce",
+    "#fff6e0",
+    "#e8833a",
+    "#d96a22"
+  ],
+  "pages/services/services.wxss": [
+    "#237253",
+    "#327659",
+    "#56b58b",
+    "#309b76",
+    "#329e77",
+    "#325f87",
+    "#345976",
+    "#4374a6",
+    "#4877ac",
+    "#699dc8",
+    "#eaf2f7",
+    "#eaf5f0",
+    "#f8a359",
+    "#eb7139",
+    "#e86830"
+  ],
+  "custom-tab-bar/index.wxss": [
+    "#6e5f50",
+    "#b5461a",
+    "#ece3d6"
+  ],
+  "pages/submit/submit.wxss": [
+    "#ffe2af"
+  ],
+  "pages/flower-rules/index.wxss": [
+    "#eaf1f9"
+  ],
+  "pages/flower-mall/flower-mall.wxss": [
+    "#cb3930",
+    "#a81e1a",
+    "#8c1512",
+    "#ffe9a8"
+  ],
+  "pages/order-services/order-services.wxss": [
+    "#eaf1f7"
+  ],
+  "pages/yangge/common.wxss": [
+    "#fceaec"
+  ],
+  "pages/yangge/detail.wxss": [
+    "#ffe9b8"
+  ],
+  "pages/yangge/seasons.wxss": [
+    "#ffe9b8",
+    "#ffd86b"
+  ],
+  "pages/yangge/rank.wxss": [
+    "#ffd86b",
+    "#e3a93b",
+    "#fff0c0",
+    "#f5c86a",
+    "#b9bcc2",
+    "#f4f5f7",
+    "#e2e5e9",
+    "#ce9666",
+    "#fbe8d4",
+    "#efbf90",
+    "#c8955e",
+    "#d98a95"
+  ]
+}

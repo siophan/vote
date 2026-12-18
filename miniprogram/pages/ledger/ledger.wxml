@@ -1,17 +1,16 @@
-<view class="page-wrap plain">
-  <view class="profile-card soft">
-    <view class="profile-top">
-      <view>
-        <view class="profile-name">当前余额</view>
-        <view class="profile-sub">共 {{total}} 笔记录</view>
-      </view>
-      <view class="flower-balance"><text class="value">{{balance}}<text class="unit">朵</text></text></view>
+<view class="page plain {{largeText ? 'large' : ''}}">
+  <view class="card card-hero bal-card">
+    <view class="bal-main">
+      <view class="bal-title">当前余额</view>
+      <view class="bal-sub">共 {{total}} 笔记录</view>
     </view>
+    <view class="bal-value">{{balance}}<text class="bal-unit">朵</text></view>
   </view>
 
-  <view class="section">
-    <view wx:if="{{error}}" class="empty">{{error}}</view>
-    <view class="list-card entry" wx:for="{{items}}" wx:key="id">
+  <view class="ledger-list">
+    <view wx:if="{{error}}" class="card empty">{{error}}</view>
+    <view wx:elif="{{!loading && !items.length}}" class="card empty">暂无记录</view>
+    <view class="card entry" wx:for="{{items}}" wx:key="id">
       <view class="entry-main">
         <view class="list-title">{{item.reason_text}}</view>
         <view wx:if="{{item.note}}" class="list-sub">{{item.note}}</view>

@@ -1,34 +1,32 @@
 <template name="chapter">
-  <view class="chapter">
-    <text class="chapter-number">{{number}}</text>
-    <text class="chapter-title">{{title}}</text>
-    <view class="chapter-line"></view>
+  <view class="sec-head chapter">
+    <view class="sec-title chapter-title"><text class="chapter-number">{{number}}</text><text>{{title}}</text></view>
   </view>
 </template>
 <template name="earning">
   <view class="earning">
-    <view class="earning-copy">
+    <view class="earning-head">
       <view class="earning-title">{{title}}</view>
-      <view class="earning-detail">{{detail}}</view>
+      <text class="amount">+{{amount}} 朵{{unit}}</text>
     </view>
-    <text class="amount">+{{amount}} 朵{{unit}}</text>
+    <view class="earning-detail">{{detail}}</view>
   </view>
 </template>
 
-<view class="rules-page">
-  <view class="hero">
+<view class="page with-tab {{largeText ? 'large' : ''}}">
+  <view class="card card-hero hero">
     <view class="hero-title"><image src="./flower.svg" aria-hidden="true"/>小红花规则</view>
     <view class="hero-detail">攒花换好礼，下单能抵现——把您的每一份参与，都变成看得见的支持。</view>
   </view>
 
   <template is="chapter" data="{{number: 1, title: '小红花是什么'}}"/>
-  <view class="panel intro">
+  <view class="card card-warm panel intro">
     <view><text class="intro-emphasis">兑换好物、购物抵现</text>的记录，免费参赛；</view>
     <view>无强制消费，不可买卖、不可提现。</view>
   </view>
 
   <template is="chapter" data="{{number: 2, title: '怎么攒小红花'}}"/>
-  <view class="panel">
+  <view class="card card-warm panel">
     <block wx:if="{{rules}}">
       <template is="earning" data="{{title: '新人礼包', detail: '受邀新用户首次投稿审核通过后获得', amount: rules.invite.invitee_first}}"/>
       <template is="earning" data="{{title: '每日签到', detail: '每天登录后首次进入小程序自动签到', amount: rules.checkin.amount, unit: '/天'}}"/>
@@ -44,7 +42,7 @@
   </view>
 
   <template is="chapter" data="{{number: 3, title: '怎么花小红花'}}"/>
-  <view class="panel">
+  <view class="card card-warm panel">
     <view class="spend-row">
       <view class="icon gift"><image src="./gift.svg" aria-hidden="true"/></view>
       <view><view class="spend-title">兑换好物 · 小红花商城</view>
@@ -65,7 +63,7 @@
   </view>
 
   <template is="chapter" data="{{number: 4, title: '有效期与账本'}}"/>
-  <view class="panel">
+  <view class="card card-warm panel">
     <view class="detail-row"><text class="key">有效期</text><view>获得之日起 <text class="strong">24 个月内有效</text>，过期前两次提醒。</view></view>
     <view class="detail-row"><text class="key">账本</text><view>「小红花账本」逐笔记载来源与余额，<text class="strong">随时可查</text>。</view></view>
   </view>

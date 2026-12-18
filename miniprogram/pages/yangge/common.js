@@ -25,6 +25,7 @@ function open(page, period, event) {
 
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
+const largeText = require('../../utils/large-text')
 
 function shortDate(iso) {
   return Number(iso.slice(5, 7)) + '.' + iso.slice(8)
@@ -63,7 +64,7 @@ function campaignPage(title, { data, ...methods }) {
     data: { nav: header(title), ready: false, ...data },
     back, refresh,
     onLoad(query) { this.query = query || {} },
-    onShow() { this.refresh() },
+    onShow() { largeText.mixin.onShow.call(this); this.refresh() },
     onUnload() { this.seq++ },
     ...methods
   })

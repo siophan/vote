@@ -1,15 +1,15 @@
-<view class="page-wrap plain">
-  <view wx:if="{{needLogin}}" class="empty">
+<view class="page plain {{largeText ? 'large' : ''}}">
+  <view wx:if="{{needLogin}}" class="card empty">
     <view>登录后查看我的投稿</view>
     <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="login">去登录</button>
   </view>
-  <view wx:elif="{{error}}" class="empty">{{error}}</view>
-  <view wx:elif="{{loading}}" class="empty">正在加载…</view>
-  <view wx:elif="{{!works.length}}" class="empty">
+  <view wx:elif="{{error}}" class="card empty">{{error}}</view>
+  <view wx:elif="{{loading}}" class="card empty">正在加载…</view>
+  <view wx:elif="{{!works.length}}" class="card empty">
     <view>还没有投稿作品</view>
     <button class="btn btn-primary btn-small go" hover-class="btn-hover" bindtap="goSubmit">去投稿</button>
   </view>
-  <view class="list-card" wx:for="{{works}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+  <view class="card" wx:for="{{works}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
     <view class="list-row">
       <view class="list-title ellipsis title">{{item.title}}</view>
       <text class="tag {{item.statusInfo.tone}}">{{item.statusInfo.text}}</text>

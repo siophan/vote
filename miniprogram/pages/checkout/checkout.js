@@ -3,10 +3,11 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
 const { payOrder, paidText } = require('../../utils/pay')
+const largeText = require('../../utils/large-text')
 
 const PAY_OFF = '现金支付暂未开通'
 
-Page({
+Page(Object.assign({}, largeText.mixin, {
   data: {
     loading: true,
     error: '',
@@ -119,4 +120,4 @@ Page({
         if (err && err.message) ui.errorToast(err)
       })
   }
-})
+}))

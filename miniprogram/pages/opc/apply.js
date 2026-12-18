@@ -2,8 +2,9 @@ const { navigation, goBack, support, roleType, roleName, areaLabel } = require('
 const api = require('../../utils/request')
 const auth = require('../../utils/auth')
 const ui = require('../../utils/ui')
+const largeText = require('../../utils/large-text')
 
-Page({
+Page(Object.assign({}, largeText.mixin, {
   data: {
     ...navigation('入驻申请'),
     directions: ['社区服务', '文化活动', '健康养生', '邻里互助', '好物分享'],
@@ -118,4 +119,4 @@ Page({
       this.setData({ sending: false })
     }
   }
-})
+}))

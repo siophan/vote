@@ -4,6 +4,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const workCover = require('../../utils/work-cover')
+const largeText = require('../../utils/large-text')
 
 const WORKS_PAGE = 20
 
@@ -41,6 +42,7 @@ Page({
   },
 
   onShow() {
+    largeText.mixin.onShow.call(this)
     // 从作品页点赞回来，刷新数字
     if (this._shown) this.load()
     this._shown = true

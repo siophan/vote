@@ -1,9 +1,11 @@
 const api = require('../../utils/request')
+const largeText = require('../../utils/large-text')
 
 Page({
   data: { rules: null, flowerRate: null, rulesError: false, rateError: false },
 
   onShow() {
+    largeText.mixin.onShow.call(this)
     this.loadRules()
     this.loadRate()
   },

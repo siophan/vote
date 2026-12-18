@@ -1,1 +1,1 @@
-@import "../mine/member.wxss";.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #efe6d4}.row:last-child{border:0}.sub{font-size:12px;color:#8a7a62;margin-top:5px}.large .row{font-size:20px}.large .sub{font-size:15px}
+/* 无障碍设置页：样式全部来自 app.wxss 的 .page / .card / .row 系列 */
