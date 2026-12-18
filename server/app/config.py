@@ -24,6 +24,10 @@ MERCHANT_KEYS = (
     "WECHAT_PAY_NOTIFY_BASE",
 )
 
+# Published placeholders (the old default and .env.example): never sign tokens with them.
+PLACEHOLDER_JWT_SECRETS = {"change-me", "please-change-me-to-a-long-random-string"}
+JWT_SECRET_MIN_LENGTH = 32
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -36,7 +40,7 @@ class Settings(BaseSettings):
     SMS_ENCRYPTION_KEY: str = ""
     WECHAT_APPID: str = ""
     WECHAT_SECRET: str = ""
-    WECHAT_MOCK_LOGIN: bool = True
+    WECHAT_MOCK_LOGIN: bool = False
     ASSET_BASE_URL: str = "http://127.0.0.1:8001/static/assets/"
     UPLOAD_BASE_URL: str = "http://127.0.0.1:8001/static/uploads/"
     ADMIN_TOKEN_EXPIRE_HOURS: int = 12
@@ -68,6 +72,20 @@ class Settings(BaseSettings):
             missing = [k for k in MERCHANT_KEYS if not getattr(self, k)]
             if missing:
                 raise ValueError("WECHAT_PAY_MODE=live requires: " + ", ".join(missing))
+        return self
+
+    @model_validator(mode="after")
+    def _auth_is_not_forgeable(self) -> "Settings":
+        """Refuse to start with a guessable token key or with mock login on a real
+        deployment: either lets anyone sign in as any user (or operator)."""
+        if self.JWT_SECRET in PLACEHOLDER_JWT_SECRETS or len(self.JWT_SECRET) < JWT_SECRET_MIN_LENGTH:
+            raise ValueError(
+                f"JWT_SECRET must be a random string of at least {JWT_SECRET_MIN_LENGTH} characters, "
+                "not a placeholder"
+            )
+        if self.WECHAT_MOCK_LOGIN and (self.WECHAT_SECRET or self.WECHAT_PAY_MODE == "live"):
+            raise ValueError("WECHAT_MOCK_LOGIN=true is for local development only: "
+                             "turn it off when WECHAT_SECRET is set or WECHAT_PAY_MODE=live")
         return self
 
     @field_validator("ASSET_BASE_URL", "UPLOAD_BASE_URL")

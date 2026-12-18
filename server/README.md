@@ -52,10 +52,10 @@ TEST_DATABASE_URL=postgresql+psycopg://localhost/linghuali_test uv run pytest
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `DATABASE_URL` | `postgresql+psycopg://localhost/linghuali` | |
-| `JWT_SECRET` | `change-me` | 生产务必修改（≥32 字节） |
+| `JWT_SECRET` | 无（必填） | ≥32 个随机字符；占位值或过短时拒绝启动 |
 | `JWT_EXPIRE_DAYS` | `30` | |
 | `WECHAT_APPID` / `WECHAT_SECRET` | | 关闭 mock 后用于 jscode2session |
-| `WECHAT_MOCK_LOGIN` | `true` | true 时 openid = 请求体 `dev_openid` 或 `mock_dev_user` |
+| `WECHAT_MOCK_LOGIN` | `false` | true 时 openid = 请求体 `dev_openid` 或 `mock_dev_user`；仅限本地开发，和 `WECHAT_SECRET` 或 `WECHAT_PAY_MODE=live` 同时出现时拒绝启动 |
 | `ASSET_BASE_URL` | `http://127.0.0.1:8001/static/assets/` | 图片前缀，上线换 CDN |
 | `UPLOAD_BASE_URL` | `http://127.0.0.1:8001/static/uploads/` | 上传文件前缀 |
 | `ADMIN_TOKEN_EXPIRE_HOURS` | `12` | 运营后台登录有效期（小时） |

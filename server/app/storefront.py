@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Product
+from app.services.common import claim_initial_seed
 from app.services.pricing import STOREFRONT_DEDUCT_PERCENT
 
 REWARDS = (
@@ -28,9 +29,10 @@ def seed_storefront(db: Session, *, initial_stock: int = 0) -> None:
     rows.extend(dict(name=name, price=0, category=category, cash_price=cash, list_price=original,
                      max_deduct_cash=cash * STOREFRONT_DEDUCT_PERCENT // 100, image=image)
                 for name, category, cash, original, image in OFFERS)
-    existing = set(db.scalars(select(Product.name)))
-    for position, row in enumerate(rows):
-        if row["name"] not in existing:
+    names = [row["name"] for row in rows]
+    already = db.scalar(select(Product.id).where(Product.name.in_(names)).limit(1)) is not None
+    if claim_initial_seed(db, "seed:storefront", already_seeded=already):
+        for position, row in enumerate(rows):
             db.add(Product(**row, kind="goods", storefront=True, featured=True,
                            sort_order=position, stock=initial_stock))
     db.commit()

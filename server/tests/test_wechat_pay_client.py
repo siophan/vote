@@ -409,6 +409,8 @@ def test_mock_client(db):
 def pay_mode(monkeypatch):
     def set_mode(mode: str):
         monkeypatch.setenv("WECHAT_PAY_MODE", mode)
+        # Startup refuses mock login next to live pay (docs/bugs.md #1).
+        monkeypatch.setenv("WECHAT_MOCK_LOGIN", "false" if mode == "live" else "true")
         get_settings.cache_clear()
 
     yield set_mode

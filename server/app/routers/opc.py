@@ -272,6 +272,10 @@ def admin_update_promoter(promoter_id: int, data: PromoterUpdateIn, _: CurrentAd
         if ch is None or ch.type != "CHANNEL_CENTER":
             raise bad_request("所属渠道服务中心无效")
         p.channel_center_id = data.channel_center_id
+    owner = db.get(User, p.user_id) if p.user_id else None
+    if p.status == "ACTIVE" and owner is not None and owner.deleted_at is not None:
+        db.rollback()
+        raise bad_request("关联用户已注销，请先改绑到其他用户再启用")
     db.commit()
     db.refresh(p)
     return _promoter_dict(db, p)

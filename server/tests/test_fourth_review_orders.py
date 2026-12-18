@@ -347,3 +347,10 @@ def test_concurrent_auto_confirm_runs(client, db, session_factory):
         t.join(20)
     assert not errors and sum(counts) == len(ids)
     assert all(_order(db, i).status == "completed" for i in ids)
+
+
+def test_order_out_carries_shipped_at_for_the_after_sale_window(client, db):
+    """docs/bugs.md #5: the mini program falls back to shipped_at as the server does."""
+    h, oid = _completed(client, db, "win_listing", None, shipped_days_ago=30)
+    listed = next(o for o in client.get(f"{API}/me/orders", headers=h).json() if o["id"] == oid)
+    assert listed["completed_at"] is None and listed["shipped_at"] is not None

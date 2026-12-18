@@ -197,7 +197,9 @@ Page({
     const { submitted, selected } = this.data
     if (!selected) return { title: '龄花里赛事中心', path: '/pages/events/events' }
     const path = '/pages/event-detail/event-detail?id=' + selected.id + (submitted ? '&work=' + submitted.id : '')
-    const title = selected.share_template || ('我来参加「' + selected.title + '」啦，欢迎亲友一起来看看')
+    const title = selected.share_template
+      ? share.shareTitle(selected.share_template, { work: submitted && submitted.title, event: selected.title })
+      : '我来参加「' + selected.title + '」啦，欢迎亲友一起来看看'
     return { title, path: share.withFrom(path), imageUrl: selected.cover_url }
   }
 })

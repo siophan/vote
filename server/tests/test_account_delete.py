@@ -77,3 +77,40 @@ def test_delete_refused_with_open_after_sale(client, db):
                     json={"action": "approve", "case_id": case["id"]})
     assert r.status_code == 200 and r.json()["status"] == "refunded"
     assert client.delete("/api/v1/me", headers=h).status_code == 200
+
+
+def test_delete_deactivates_the_users_opc_identity(client, db):
+    """docs/bugs.md #2: a deleted promoter must not earn or bind new customers."""
+    from app.models import Promoter, User
+
+    h = login(client, "promoter-leaver")
+    uid = client.get("/api/v1/me", headers=h).json()["id"]
+    r = client.post("/api/v1/admin/opc/promoters", headers=ADMIN, json={
+        "name": "主理人甲", "type": "OPC_MANAGER", "user_id": uid, "invite_code": "OPCLEAVER1",
+    })
+    assert r.status_code == 200, r.text
+    pid = r.json()["id"]
+
+    assert client.delete("/api/v1/me", headers=h).status_code == 200
+    db.expire_all()
+    assert db.get(Promoter, pid).status == "INACTIVE"
+
+    # the published code no longer binds new users
+    newcomer = login(client, "newcomer-after-leave")
+    r = client.post("/api/v1/opc/bind", json={"invite_code": "OPCLEAVER1"}, headers=newcomer)
+    assert r.status_code == 400
+
+    # operators cannot switch it back on while it still points at the deleted account
+    r = client.patch(f"/api/v1/admin/opc/promoters/{pid}", json={"status": "ACTIVE"}, headers=ADMIN)
+    assert r.status_code == 400 and "已注销" in r.json()["detail"]
+    db.expire_all()
+    assert db.get(Promoter, pid).status == "INACTIVE"
+
+    # ...but can once it is moved to another user
+    heir = login(client, "promoter-heir")
+    heir_id = client.get("/api/v1/me", headers=heir).json()["id"]
+    r = client.patch(f"/api/v1/admin/opc/promoters/{pid}",
+                     json={"status": "ACTIVE", "user_id": heir_id}, headers=ADMIN)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "ACTIVE" and r.json()["user_id"] == heir_id
+    assert db.get(User, uid) is not None

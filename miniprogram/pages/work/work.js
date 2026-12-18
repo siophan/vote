@@ -160,7 +160,7 @@ Page({
       return { title: '龄花里｜用一条视频参加身边的比赛', path: share.withFrom('/pages/home/home') }
     }
     const template = work.share_template || this.shareDefault || '{作品}｜来看看我的参赛作品'
-    const title = template.replace(/\{(作品|赛事)\}/g, (_, key) => key === '作品' ? work.title || '龄花里作品' : work.event_title || '龄花里赛事')
+    const title = share.shareTitle(template, { work: work.title || '龄花里作品', event: work.event_title })
     return { title, path: share.withFrom(`/pages/work/work?id=${this.data.id}`) }
   }
 })

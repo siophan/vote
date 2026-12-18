@@ -150,7 +150,9 @@ Page({
   onShareAppMessage() {
     const event = this.data.event || {}
     return {
-      title: event.share_template || `${event.title || '龄花里赛事'}｜${event.desc || '用一条视频参加身边的比赛'}`,
+      title: event.share_template
+        ? share.shareTitle(event.share_template, { event: event.title })
+        : `${event.title || '龄花里赛事'}｜${event.desc || '用一条视频参加身边的比赛'}`,
       path: share.withFrom(`/pages/event-detail/event-detail?id=${this.data.id}`),
       imageUrl: event.cover_url
     }

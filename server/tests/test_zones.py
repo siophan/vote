@@ -1,5 +1,5 @@
 """The 大秧歌 standing zone: open all year, outside the seasonal programme."""
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import Event, Season, ZoneEntry
 from app.zones import YANGGE, seed_zones
@@ -59,3 +59,45 @@ def test_seed_zones_is_idempotent_and_keeps_counters(db):
     db.commit()
     assert db.scalar(select(Event.like_count).where(Event.id == event.id)) == 5
     assert len(db.scalars(select(ZoneEntry)).all()) == 10
+
+
+def test_seeds_never_recreate_renamed_initial_data(db):
+    """docs/bugs.md #7: `python -m app.seed` runs on every deploy."""
+    from app.models import AppSetting, Product
+    from app.seed import seed
+    from app.seed_data import PRODUCTS
+    from app.storefront import REWARDS, seed_storefront
+
+    seed_storefront(db)
+    first = db.scalar(select(Product).where(Product.name == PRODUCTS[0]["name"]))
+    first.name = "改过名的初始商品"
+    shelf = db.scalar(select(Product).where(Product.name == REWARDS[0][0]))
+    shelf.name = "改过名的优选商品"
+    event = db.scalar(select(Event).where(Event.title == "陕北秧歌腰鼓队"))
+    event.title = "改过名的秧歌赛事"
+    db.commit()
+    products, events = db.scalar(select(func.count(Product.id))), db.scalar(select(func.count(Event.id)))
+
+    assert seed(db) == {"events": 0, "products": 0}
+    seed_storefront(db)
+    assert db.scalar(select(func.count(Product.id))) == products
+    assert db.scalar(select(func.count(Event.id))) == events
+
+
+def test_seeds_already_applied_before_the_markers_are_not_rerun(db):
+    """A production database seeded by the old name-matching code gets the
+    markers on its first run of the new code, without seeding again."""
+    from sqlalchemy import delete
+
+    from app.models import AppSetting, Product
+    from app.seed import seed
+    from app.seed_data import PRODUCTS
+
+    db.execute(delete(AppSetting).where(AppSetting.key.in_(["seed:initial_products", "seed:zones"])))
+    first = db.scalar(select(Product).where(Product.name == PRODUCTS[0]["name"]))
+    first.name = "旧版本时就改过名"
+    db.commit()
+    products = db.scalar(select(func.count(Product.id)))
+    assert seed(db)["products"] == 0
+    assert db.scalar(select(func.count(Product.id))) == products
+    assert db.get(AppSetting, "seed:initial_products") is not None

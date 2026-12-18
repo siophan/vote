@@ -182,11 +182,12 @@ def test_regular_event_and_platform_find_submission(client, db):
     assert like.status_code == 200 and like.json()["like_count"] == 1
 
 
-def test_invite_code_image_uses_member_scene_and_refreshes_expired_token(client, monkeypatch):
+def test_invite_code_image_uses_member_scene_and_refreshes_expired_token(client, monkeypatch, tmp_path):
     import json
     import httpx
     from app.routers import me
     from app.wechat import MiniApi
+    monkeypatch.setattr(me, "INVITE_QR_DIR", tmp_path / "invite-qr")
 
     user = login(client, "inviter_test")
     requests = []
@@ -423,3 +424,33 @@ def test_opc_month_gmv_stays_with_the_promoter_of_the_order(db):
     assert promoter_month_gmv(db, new.id, "2025-11") == Decimal("0.00")
     assert promoter_month_gmv(db, new.id, "2026-12") == Decimal("200.00")
     assert promoter_month_gmv(db, old.id, "2026-12") == Decimal("0.00")
+
+
+def test_invite_code_image_is_cached_on_disk(client, monkeypatch, tmp_path):
+    """docs/bugs.md #10: a public URL must not call WeChat on every hit, not even
+    after a restart (a fresh MiniApi has an empty in-memory cache)."""
+    from app.routers import me
+
+    calls = []
+
+    class Api:
+        def invite_image(self, code):
+            calls.append(code)
+            return b"\x89PNG\r\n\x1a\nmock", "image/png"
+
+    monkeypatch.setattr(me, "INVITE_QR_DIR", tmp_path / "invite-qr")
+    monkeypatch.setattr(me, "_invite_ready", lambda: True)
+    monkeypatch.setattr(me, "mini_api", lambda: Api())
+    user = login(client, "cached_inviter")
+    code = client.get("/api/v1/me/invite-poster", headers=user).json()["invite_code"]
+    path = "/api/v1/me/invite-qr.png?code=" + code
+    for _ in range(3):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert calls == [code]
+    assert (tmp_path / "invite-qr" / (code + ".png")).read_bytes().endswith(b"mock")
+
+    # a frozen user's code is refused before the cache is consulted
+    uid = client.get("/api/v1/me", headers=user).json()["id"]
+    assert client.post(f"/api/v1/admin/users/{uid}/freeze", json={"frozen": True, "reason": "x"}, headers=ADMIN).is_success
+    assert client.get(path).status_code == 404

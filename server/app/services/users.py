@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.errors import bad_request
 from app.rules import normalize_city
-from app.models import OpcApplication, Order, SeasonReservation, ServiceBooking, Submission, User
+from app.models import OpcApplication, Order, Promoter, SeasonReservation, ServiceBooking, Submission, User
 from app.services import after_sales, shipping
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation, deleted_openid_prefix
@@ -263,6 +263,13 @@ def delete_account(db: Session, user_id: int) -> User:
         .execution_options(synchronize_session=False)
     )
     db.execute(delete(OpcApplication).where(OpcApplication.user_id == user.id))
+    # A deleted account must not keep earning commission or binding new customers
+    # with its code: new orders of its customers go to HOLD, as for any inactive
+    # promoter, until an operator moves the identity to another user.
+    db.execute(
+        update(Promoter).where(Promoter.user_id == user.id).values(status="INACTIVE")
+        .execution_options(synchronize_session=False)
+    )
     db.execute(delete(ServiceBooking).where(ServiceBooking.user_id == user.id))
     db.execute(delete(SeasonReservation).where(SeasonReservation.user_id == user.id))
     db.commit()

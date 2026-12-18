@@ -388,6 +388,8 @@ class OrderOut(BaseModel):
     expire_at: datetime | None
     paid_at: datetime | None
     completed_at: datetime | None = None
+    # The after-sale window falls back to it for older orders without completed_at.
+    shipped_at: datetime | None = None
 
 
 class PayParams(BaseModel):

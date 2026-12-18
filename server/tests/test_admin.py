@@ -196,3 +196,16 @@ def test_bare_and_prefixed_token_are_same_video(client):
     approve(client, s1, feed_token="ApYGPPNRF")
     r = _review(client, s2, feed_token="token/ApYGPPNRF")
     assert r.status_code == 400 and r.json()["detail"] == f"这条视频与作品 #{s1} 是同一条视频，请驳回本条投稿"
+
+
+def test_editor_can_use_the_events_admin_api(client, db):
+    """docs/bugs.md #3: the editor role owns the events tab."""
+    from app.models import AdminAccount
+
+    admin = db.get(AdminAccount, 1)
+    admin.role = "editor"
+    db.commit()
+    assert client.get("/api/v1/admin/events", headers=ADMIN).status_code == 200
+    admin.role = "support"
+    db.commit()
+    assert client.get("/api/v1/admin/events", headers=ADMIN).status_code == 403

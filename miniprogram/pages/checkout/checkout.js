@@ -6,6 +6,13 @@ const { payOrder, paidText } = require('../../utils/pay')
 
 const PAY_OFF = '现金支付暂未开通'
 
+// 取消支付后的提示：按订单的 expire_at 算剩余时间，保留时长由服务端配置
+function keptText(order) {
+  const ms = order.expire_at ? Date.parse(String(order.expire_at).replace(/(\.\d{3})\d+/, '$1')) - Date.now() : NaN
+  const minutes = ms > 0 ? Math.max(1, Math.ceil(ms / 60000)) : 0
+  return minutes ? `订单已保留 ${minutes} 分钟，可在我的订单里继续支付` : '订单已保留，可在我的订单里继续支付'
+}
+
 Page({
   data: {
     loading: true,
@@ -111,7 +118,7 @@ Page({
         if (order) {
           // 订单已创建但没付成：取消支付时给提示，其余错误展示原因；都去订单页继续处理
           if (err && err.message === PAY_OFF) return this.fail(err, false)
-          ui.toast(err && err.cancelled ? '订单已保留 15 分钟，可在我的订单里继续支付' : (err && err.message) || '支付没有完成')
+          ui.toast(err && err.cancelled ? keptText(order) : (err && err.message) || '支付没有完成')
           setTimeout(() => wx.redirectTo({ url: '/pages/orders/orders' }), 1200)
           return
         }

@@ -46,9 +46,11 @@ function cancelToast(o) {
 
 // Completed orders take after-sale requests for AFTER_SALE_DAYS after completion (server rule).
 const AFTER_SALE_DAYS = 7
+// Same as the server's window_closed: older orders without completed_at count from shipped_at.
 function afterSaleExpired(o, now) {
-  if (o.status !== 'completed' || !o.completed_at) return false
-  return now - parseTime(o.completed_at) > AFTER_SALE_DAYS * 86400000
+  const since = o.completed_at || o.shipped_at
+  if (o.status !== 'completed' || !since) return false
+  return now - parseTime(since) > AFTER_SALE_DAYS * 86400000
 }
 
 Page({

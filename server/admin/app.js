@@ -66,6 +66,8 @@
       logout(msg);
       throw new ApiError(msg);
     }
+    // A 413 from nginx is an HTML page with no detail: say what it means.
+    if (res.status === 413 && !(data && data.detail)) throw new ApiError("文件太大，请压缩到 8 MB 以内后再上传");
     if (!res.ok) throw new ApiError((data && data.detail) || `请求失败（${res.status}）`);
     return data;
   }

@@ -215,16 +215,47 @@ def _invite_ready() -> bool:
     return bool(settings.WECHAT_APPID and settings.WECHAT_SECRET and not settings.WECHAT_MOCK_LOGIN)
 
 
+# Generated mini program codes, one per invite code. The image depends on the code
+# alone, so it never goes stale; caching it keeps a public, unauthenticated URL
+# from spending the WeChat getwxacodeunlimit quota on every hit.
+INVITE_QR_DIR = UPLOADS_DIR / "invite-qr"
+INVITE_QR_TYPES = {".png": "image/png", ".jpg": "image/jpeg"}
+
+
+def _cached_invite_qr(code: str) -> tuple[bytes, str] | None:
+    for suffix, media_type in INVITE_QR_TYPES.items():
+        path = INVITE_QR_DIR / (code + suffix)
+        if path.is_file():
+            return path.read_bytes(), media_type
+    return None
+
+
+def _store_invite_qr(code: str, data: bytes, media_type: str) -> None:
+    suffix = ".jpg" if media_type == "image/jpeg" else ".png"
+    try:
+        INVITE_QR_DIR.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=INVITE_QR_DIR, prefix=".tmp-", delete=False) as tmp:
+            tmp.write(data)
+        Path(tmp.name).replace(INVITE_QR_DIR / (code + suffix))
+    except OSError:
+        log.exception("could not cache the invite mini program code %s", code)
+
+
 @router.get("/invite-qr.png")
 def invite_qr_png(db: DB, code: str = Query(pattern=r"^[A-Za-z0-9_-]{1,24}$")) -> Response:
     if not _invite_ready():
         raise HTTPException(503, "小程序码暂未开通，请使用好友转发")
     if not db.scalar(select(User.id).where(User.invite_code == code, ~User.frozen, User.deleted_at.is_(None))):
         raise HTTPException(404, "邀请码不可用")
-    try:
-        data, media_type = mini_api().invite_image(code)
-    except (httpx.HTTPError, MiniApiError, ValueError, AttributeError):
-        raise HTTPException(502, "暂时无法生成小程序码，请使用好友转发") from None
+    cached = _cached_invite_qr(code)
+    if cached is not None:
+        data, media_type = cached
+    else:
+        try:
+            data, media_type = mini_api().invite_image(code)
+        except (httpx.HTTPError, MiniApiError, ValueError, AttributeError):
+            raise HTTPException(502, "暂时无法生成小程序码，请使用好友转发") from None
+        _store_invite_qr(code, data, media_type)
     return Response(content=data, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
 
 

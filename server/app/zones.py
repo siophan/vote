@@ -56,7 +56,13 @@ def open_all_year(db, event) -> bool:
 
 def seed_zones(db) -> int:
     """Attach existing 大秧歌 events to the zone (matched by title, outside any
-    season) and insert the missing ones. Idempotent; keeps live counters."""
+    season) and insert the missing ones, once: a later run (each deploy) must
+    not recreate an event an operator renamed. Keeps live counters."""
+    from app.services.common import claim_initial_seed
+
+    already = db.scalar(select(ZoneEntry.event_id).limit(1)) is not None
+    if not claim_initial_seed(db, "seed:zones", already_seeded=already):
+        return 0
     created = 0
     for row in yangge_events():
         event = db.scalar(select(Event).where(Event.title == row["title"], Event.season_id.is_(None)).limit(1))

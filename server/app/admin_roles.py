@@ -16,7 +16,7 @@ for role in ("admin", "editor", "reviewer"):
 RESOURCES = {
     "yangge": "yangge",
     "work-desk":"rankings", "works":"works", "awards":"awards", "event-stats":"eventstats",
-    "programme":"events", "submissions":"submissions", "rankings":"rankings",
+    "programme":"events", "events":"events", "submissions":"submissions", "rankings":"rankings",
     "risk":"risk", "likes":"risk", "invitations":"risk", "users":"users", "flower-rules":"rules",
     "products":"products", "orders":"orders", "settings":"products", "express-companies":"orders",
     "opc":"opc",

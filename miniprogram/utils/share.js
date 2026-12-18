@@ -69,7 +69,15 @@ function withFrom(path) {
   return path + (path.indexOf('?') === -1 ? '?' : '&') + 'from=' + id
 }
 
+// 运营配置的分享文案支持 {作品} 和 {赛事} 两个占位符；没有作品的页面用赛事名代替 {作品}
+function shareTitle(template, names = {}) {
+  const event = names.event || '龄花里赛事'
+  const work = names.work || names.event || '龄花里作品'
+  return String(template).replace(/\{(作品|赛事)\}/g, (_, key) => (key === '作品' ? work : event))
+}
+
 module.exports = {
+  shareTitle,
   parseFrom,
   fromQuery,
   captureLaunch,

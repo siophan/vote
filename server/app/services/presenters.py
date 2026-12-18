@@ -174,4 +174,5 @@ def order_out(o: Order) -> OrderOut:
         expire_at=aware(o.expire_at) if o.expire_at else None,
         paid_at=aware(o.paid_at) if o.paid_at else None,
         completed_at=aware(o.completed_at) if o.completed_at else None,
+        shipped_at=aware(o.shipped_at) if o.shipped_at else None,
     )

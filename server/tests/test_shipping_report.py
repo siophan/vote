@@ -130,6 +130,8 @@ def test_mini_api_token_error_raises():
 
 
 def test_reporting_enabled_needs_real_pay_and_credentials(monkeypatch):
+    # A real WECHAT_SECRET rules out mock login at startup (docs/bugs.md #1).
+    monkeypatch.setenv("WECHAT_MOCK_LOGIN", "false")
     def enabled(**env) -> bool:
         for k, v in env.items():
             monkeypatch.setenv(k, v)
