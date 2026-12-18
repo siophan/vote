@@ -46,9 +46,9 @@
 .wk .bd .v { margin-top: 6rpx; color: var(--brand-deep); font-size: var(--fs-sm); line-height: 1.4; font-weight: 800; }
 
 /* 底部固定操作条：在秧歌底栏上方；页面底部同时给操作条和底栏留位 */
-.actions { position: fixed; z-index: 5; left: 0; bottom: calc(136rpx + env(safe-area-inset-bottom)); width: 100%; display: flex; gap: var(--gap-card); padding: 16rpx var(--page-x); background: var(--paper); border-top: 2rpx solid var(--line); box-shadow: 0 -6rpx 21rpx rgba(90, 60, 30, 0.06); }
-.large .actions { bottom: calc(148rpx + env(safe-area-inset-bottom)); }
+.actions { position: fixed; z-index: 5; left: 0; bottom: calc(148rpx + env(safe-area-inset-bottom)); width: 100%; display: flex; gap: var(--gap-card); padding: 16rpx var(--page-x); background: var(--paper); border-top: 2rpx solid var(--line); box-shadow: 0 -6rpx 21rpx rgba(90, 60, 30, 0.06); }
+.large .actions { bottom: calc(160rpx + env(safe-area-inset-bottom)); }
 .actions .action { flex: 1; min-width: 0; padding: 0 16rpx; font-size: var(--fs-lg); font-weight: 900; }
 .actions .ghost { background: var(--paper); border-color: var(--brand-deep); color: var(--brand-deep); }
-.page.has-actions { padding-bottom: calc(316rpx + var(--gap-section) + env(safe-area-inset-bottom)); }
-.page.large.has-actions { padding-bottom: calc(328rpx + var(--gap-section) + env(safe-area-inset-bottom)); }
+.page.has-actions { padding-bottom: calc(328rpx + var(--gap-section) + env(safe-area-inset-bottom)); }
+.page.large.has-actions { padding-bottom: calc(340rpx + var(--gap-section) + env(safe-area-inset-bottom)); }
