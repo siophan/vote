@@ -16,7 +16,7 @@
 | 6 | 低 | 结算页写死"保留 15 分钟" | `miniprogram/pages/checkout/checkout.js:115` | 已修 |
 | 7 | 中 | 每次部署跑的 seed 会把改过名的初始商品和大秧歌赛事重新建出来 | `server/app/seed.py:17` | 已修 |
 | 8 | 低 | 报名页、赛事详情页的分享标题不替换 `{作品}` `{赛事}` 占位符 | `miniprogram/pages/submit/submit.js:201` | 已修 |
-| 9 | 低 | 后台允许上传 8 MB 图片，nginx 只放行 5 MB，5–8 MB 的图片上传报"请求失败（413）" | `deploy/nginx-linghuali.conf:8` | 已修（需重新下发 nginx） |
+| 9 | 低 | 后台允许上传 8 MB 图片，nginx 只放行 5 MB，5–8 MB 的图片上传报"请求失败（413）" | `deploy/nginx-linghuali.conf:8` | 已修 |
 | 10 | 低 | 邀请小程序码接口无需登录、没有服务端缓存，每次请求都调微信接口 | `server/app/routers/me.py:218` | 已修 |
 
 ---
@@ -132,7 +132,7 @@
 
 **修法：** 把 nginx 的 `client_max_body_size` 调到 9m（略大于 8 MB 加表单开销），用 `patch-nginx.sh` 重新下发；或者反过来把前后端上限都改成 4 MB。如果 `vote.jh8.ai` 那层反代也有请求体上限，要一起调。
 
-**修复（12-18）：** nginx 的 `client_max_body_size` 调到 9m，并用 `patch-nginx.sh` 下发；后台遇到不带说明的 413 时，提示"文件太大，请压缩到 8 MB 以内后再上传"。`vote.jh8.ai` 那层旧反代没有调整，后台不经过它。
+**修复（12-18）：** nginx 的 `client_max_body_size` 调到 9m，并已用 `patch-nginx.sh` 下发到线上；后台遇到不带说明的 413 时，提示"文件太大，请压缩到 8 MB 以内后再上传"。`vote.jh8.ai` 那层旧反代没有调整，后台不经过它。
 
 ## 10. 邀请小程序码接口没有缓存（低）
 
