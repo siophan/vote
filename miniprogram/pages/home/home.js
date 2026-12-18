@@ -7,6 +7,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const auth = require('../../utils/auth')
+const config = require('../../config')
 
 function uploadTime(iso) {
   if (!iso) return ''
@@ -47,7 +48,7 @@ Page({
   onShow() {
     this.startRotation()
     this.scrollToRequestedEvents()
-    ui.syncTab(this, 0)
+    ui.syncTab(this)
     if (auth.isLoggedIn()) {
       api
         .get('/me')
@@ -130,7 +131,7 @@ Page({
     if (target === 'mall') return this.goMall()
     if (target === 'submit') return this.goSubmit()
     if (target === 'support') return wx.navigateTo({ url: '/pages/support/support' })
-    if (target === 'services') return wx.switchTab({ url: '/pages/services/services' })
+    if (target === 'services' && config.SERVICES_ENABLED) return wx.switchTab({ url: '/pages/services/services' })
     wx.pageScrollTo({
       selector: target === 'home_rewards' ? '#featured-rewards' : '#featured-events',
       offsetTop: this.headerOffset,

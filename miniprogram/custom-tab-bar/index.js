@@ -1,34 +1,17 @@
-const tabs = [
-  {
-    "pagePath": "pages/home/home",
-    "text": "首页"
-  },
-  {
-    "pagePath": "pages/events/events",
-    "text": "赛事"
-  },
-  {
-    "pagePath": "pages/mall/mall",
-    "text": "商城"
-  },
-  {
-    "pagePath": "pages/services/services",
-    "text": "服务"
-  },
-  {
-    "pagePath": "pages/mine/mine",
-    "text": "我的"
-  }
-]
+const { tabs, tabIndex } = require('../utils/tabs')
+
+// 分区页（商城子页、客服等）高亮「我的」
+const MINE = tabIndex('pages/mine/mine')
+
 Component({
   properties: {
     compact: Boolean,
     storefront: Boolean,
-    sectionPage: { type: Boolean, value: false, observer(value) { if (value) this.setData({ selected: 4 }) } }
+    sectionPage: { type: Boolean, value: false, observer(value) { if (value) this.setData({ selected: MINE }) } }
   },
   data: {
     selected: 0,
-    tabs: tabs.map(tab => ({ ...tab, icon: tab.pagePath.split('/')[1] }))
+    tabs
   },
   methods: {
     onTap(e) {

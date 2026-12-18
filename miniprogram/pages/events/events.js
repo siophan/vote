@@ -8,7 +8,7 @@ Page({
   data: { seasons: [], regularEvents: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
     expanded: false, rankError: '', workError: '', error: '', saving: false },
   onShow() { require('../../utils/content').showBrand(this);
-    ui.syncTab(this, 1)
+    ui.syncTab(this)
     this.load()
     clearInterval(this.refreshTimer)
     this.refreshTimer = setInterval(() => this.load(), 60000)

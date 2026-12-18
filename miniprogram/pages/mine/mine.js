@@ -28,7 +28,7 @@ Page({
 
   onShow() {
     require('../../utils/content').showBrand(this)
-    ui.syncTab(this, 4)
+    ui.syncTab(this)
     this.setData({ prefs: access.read() })
     this.refresh()
     const intent = getApp().globalData.memberIntent

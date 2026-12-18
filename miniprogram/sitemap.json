@@ -1,3 +1,7 @@
 {
-  "rules": [{ "action": "allow", "page": "*" }]
+  "rules": [
+    { "action": "disallow", "page": "pages/services/services" },
+    { "action": "disallow", "page": "pages/service-info/index" },
+    { "action": "allow", "page": "*" }
+  ]
 }

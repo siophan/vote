@@ -31,7 +31,7 @@ Page({
   },
 
   onShow() {
-    ui.syncTab(this, 2)
+    ui.syncTab(this)
     this.load()
   },
 

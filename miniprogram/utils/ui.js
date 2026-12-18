@@ -56,9 +56,10 @@ function channelsLink(text) {
   return found ? found[0].match(/^[\x21-\x7e]*/)[0] : value
 }
 
-// tab 页 onShow 时同步自定义 tabBar 高亮
-function syncTab(page, index) {
-  if (typeof page.getTabBar === 'function' && page.getTabBar()) {
+// tab 页 onShow 时同步自定义 tabBar 高亮（按页面路径找位置，底栏增减页面时不用改各页）
+function syncTab(page) {
+  const index = require('./tabs').tabIndex(page.route)
+  if (index >= 0 && typeof page.getTabBar === 'function' && page.getTabBar()) {
     page.getTabBar().setData({ selected: index })
   }
 }

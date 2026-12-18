@@ -25,4 +25,9 @@ try {
   inDevtools = info.platform === 'devtools'
 } catch (e) {}
 
-module.exports = envVersion === 'develop' && inDevtools ? LOCAL : ONLINE
+// 康养服务（底栏「服务」、服务详情、预约）暂不上线：按审核时的版本内容隐藏入口。
+// 恢复时改成 true，并把 pages/services/services 加回 app.json 的 tabBar.list、
+// 把服务入口加回 pages/yangge/tabs.wxml，再发新版本提审。
+const SERVICES_ENABLED = false
+
+module.exports = Object.assign({ SERVICES_ENABLED }, envVersion === 'develop' && inDevtools ? LOCAL : ONLINE)

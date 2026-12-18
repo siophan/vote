@@ -2,6 +2,5 @@
   <navigator class="yg-tab" open-type="switchTab" url="/pages/home/home"><image src="./assets/home.svg"/>首页</navigator>
   <navigator class="yg-tab on" open-type="switchTab" url="/pages/events/events"><image src="./assets/events.svg"/>赛事</navigator>
   <navigator class="yg-tab" open-type="switchTab" url="/pages/mall/mall"><image src="./assets/mall.svg"/>商城</navigator>
-  <navigator class="yg-tab" open-type="switchTab" url="/pages/services/services"><image src="./assets/services.svg"/>服务</navigator>
   <navigator class="yg-tab" open-type="switchTab" url="/pages/mine/mine"><image src="./assets/mine.svg"/>我的</navigator>
 </view>
