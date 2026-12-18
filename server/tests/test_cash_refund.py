@@ -12,7 +12,7 @@ from app.pay.mock import MockPayClient
 from app.pay.wechat import WechatPayClient
 from app.services.ledger import apply_delta, lock_user
 from app.services.payments import on_refund_result, refund_order, retry_refund
-from tests.conftest import ADMIN, balance, fund, login
+from tests.conftest import cash_quote, ADMIN, balance, fund, login
 from tests.test_cash_shop import cash_product
 from tests.test_pay_notify import signed_notify
 from tests.test_shop import ADDRESS
@@ -33,7 +33,8 @@ def _place(client, p, openid="user_a", flowers=2300):
     h = login(client, openid)
     if flowers:
         fund(client, h, flowers)
-    r = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": p.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h, p.id)})
     assert r.status_code == 200, r.text
     return h, r.json()
 

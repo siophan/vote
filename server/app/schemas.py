@@ -63,7 +63,17 @@ class Address(BaseModel):
     detail: str = Field(default="", max_length=200)
 
 
+class ConfirmedQuote(BaseModel):
+    cash_total: int
+    deduct_cash: int
+    deduct_flowers: int
+    pay_amount: int
+    flower_rate: int
+
+
 class OrderIn(BaseModel):
+    expected_quote: ConfirmedQuote | None = None
+    request_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{8,64}$")
     product_id: int
     from_selection: bool = False
     expected_price: int | None = Field(default=None, ge=0)
@@ -355,13 +365,8 @@ class QuoteIn(BaseModel):
     use_flowers: bool = True
 
 
-class QuoteOut(BaseModel):
-    cash_total: int
-    deduct_cash: int
-    deduct_flowers: int
-    pay_amount: int
+class QuoteOut(ConfirmedQuote):
     flower_balance: int
-    flower_rate: int
 
 
 class ShopConfigOut(BaseModel):

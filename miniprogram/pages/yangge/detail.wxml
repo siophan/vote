@@ -17,7 +17,7 @@
       <view class="state">{{period.status}}<text wx:if="{{period.remaining}}"> · 剩余 {{period.remaining}} 天</text></view>
     </view>
     <view class="bar"><view class="fill" style="width:{{period.progress || 0}}%"></view></view>
-    <view class="dates"><text>{{period.start}} 开启</text><text>{{period.end}} 开奖</text></view>
+    <view class="dates"><text>{{period.start}} 开启</text><text>{{period.end}} 截止</text></view>
   </view>
   <view class="block">
     <view class="sec-h"><view class="bar"></view><text class="h3">赛事说明</text></view>

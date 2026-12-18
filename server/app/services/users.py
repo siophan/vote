@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.errors import bad_request
 from app.rules import normalize_city
-from app.models import OpcApplication, Order, Promoter, SeasonReservation, ServiceBooking, Submission, User
+from app.models import (
+    OpcApplication, Order, Promoter, SeasonReservation, ServiceBooking, Submission, User,
+    YanggeReservation, YanggeWork,
+)
 from app.services import after_sales, shipping
 from app.services.common import insert_ignore
 from app.services.invitations import bind_invitation, deleted_openid_prefix
@@ -220,6 +223,9 @@ def delete_account(db: Session, user_id: int) -> User:
         select(Submission.id).where(Submission.user_id == user_id).order_by(Submission.id)
         .with_for_update(key_share=True)
     ).all()
+    # Awards also lock the work before its author.
+    db.execute(select(YanggeWork.id).where(YanggeWork.user_id == user_id)
+               .order_by(YanggeWork.id).with_for_update()).all()
     user = lock_user(db, user_id)
     if user.deleted_at is not None:
         db.commit()
@@ -272,6 +278,12 @@ def delete_account(db: Session, user_id: int) -> User:
     )
     db.execute(delete(ServiceBooking).where(ServiceBooking.user_id == user.id))
     db.execute(delete(SeasonReservation).where(SeasonReservation.user_id == user.id))
+    db.execute(delete(YanggeReservation).where(YanggeReservation.user_id == user.id))
+    # Keep stable work IDs for historical votes and awards. Rejected rows are outside
+    # the unique video index, so an empty link can safely replace every deleted link.
+    db.execute(update(YanggeWork).where(YanggeWork.user_id == user.id)
+               .values(status="rejected", video_url="", feed_token=None, title="", cover="", reason="")
+               .execution_options(synchronize_session=False))
     db.commit()
     return user
 

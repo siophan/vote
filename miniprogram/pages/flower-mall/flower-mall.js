@@ -4,6 +4,31 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const auth = require('../../utils/auth')
 
+// Keep the same confirmation across timeouts and page reloads. A new confirmed
+// donation gets a new ID only after the old one has a definite result.
+async function support(product) {
+  const user = getApp().globalData.user || await api.get('/me')
+  const key = 'charity_pending_' + user.id + '_' + product.id
+  const pending = wx.getStorageSync(key)
+  const body = pending || {
+    request_id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
+    product_id: product.id, quantity: 1, expected_price: product.price
+  }
+  const text = pending
+    ? '上次支持结果待确认。重试同一笔 ' + body.expected_price + ' 朵的支持，已成功的不会重复扣花。'
+    : '将使用 ' + product.price + ' 朵小红花，支持后不可撤销。'
+  if (!await ui.confirm('支持「' + product.name + '」', text, pending ? '重试上笔' : '确认支持')) return false
+  if (!pending) wx.setStorageSync(key, body)
+  try {
+    await api.post('/orders', body, { retry: false })
+  } catch (err) {
+    if ([400, 404, 409, 422].includes(err.statusCode)) wx.removeStorageSync(key)
+    throw err
+  }
+  wx.removeStorageSync(key)
+  return true
+}
+
 Page({
   data: {
     store: {},
@@ -145,10 +170,9 @@ Page({
         })
         .finally(() => this.setData({ redeemingId: null }))
     }
-    return ui.confirm(`支持「${product.name}」`, `将使用 ${product.price} 朵小红花，支持后不可撤销。`, '确认支持')
-      .then(async (ok) => {
+    return support(product)
+      .then((ok) => {
         if (!ok) return
-        await api.post('/orders', { product_id: product.id, quantity: 1 })
         this.load()
         wx.showModal({
           title: '感谢你的支持',
@@ -159,6 +183,13 @@ Page({
         })
       })
       .catch((err) => {
+        if (err.statusCode === 409) {
+          this.load()
+          return ui.notice('公益项目已更新', '本次未扣花，请核对最新项目和花数后再支持。')
+        }
+        if (err.statusCode === 0 || err.statusCode >= 500) {
+          return ui.notice('支持结果待确认', '请先查看我的订单。再次点击支持可重试同一笔，不会重复扣花。')
+        }
         if (!err.cancelled) ui.errorToast(err)
       })
       .finally(() => this.setData({ redeemingId: null }))

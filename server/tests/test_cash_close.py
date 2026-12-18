@@ -9,7 +9,7 @@ from app.models import FlowerLedger, Order, Payment, Product, User
 from app.pay import PayError, TradeState
 from app.services.ledger import apply_delta, lock_user
 from app.services.payments import close_expired
-from tests.conftest import ADMIN, balance, fund, login
+from tests.conftest import cash_quote, ADMIN, balance, fund, login
 from tests.test_cash_shop import cash_product, off_mode  # noqa: F401  (fixture)
 from tests.test_shop import ADDRESS
 
@@ -25,7 +25,8 @@ def _place(client, p, openid="user_a", flowers=2300):
     h = login(client, openid)
     if flowers:
         fund(client, h, flowers)
-    r = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": p.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h, p.id)})
     assert r.status_code == 200, r.text
     return h, r.json()
 
@@ -268,7 +269,8 @@ def test_my_orders_lazy_close_is_capped(db, client, monkeypatch):
     p = cash_product(db)
     p2 = cash_product(db, name="测试护膝")
     h, o1 = _place(client, p)
-    r = client.post(f"{API}/orders", json={"product_id": p2.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": p2.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h, p2.id)})
     o2 = r.json()
     _expire(db, o1["id"])
     _expire(db, o2["id"])
@@ -282,7 +284,8 @@ def test_my_orders_lazy_close_skips_abnormal_order(db, client, monkeypatch):
     p = cash_product(db)
     p2 = cash_product(db, name="测试护膝")
     h, o1 = _place(client, p)
-    r = client.post(f"{API}/orders", json={"product_id": p2.id, "quantity": 1, "address": ADDRESS}, headers=h)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": p2.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h, p2.id)})
     o2 = r.json()
     _expire(db, o1["id"])
     _expire(db, o2["id"])

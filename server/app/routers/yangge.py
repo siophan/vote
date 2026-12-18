@@ -73,7 +73,7 @@ def schedule(db: DB, user: OptionalUser):
 @router.put("/yangge/reservations/{period}")
 def reserve(period: int, db: DB, user: CurrentUser):
     cfg = campaign.settings(db, writing=True)
-    available(user)
+    available(lock_user(db, user.id))
     p = cfg.period(period)
     if china_day() >= p.start or not any(e.enabled for e in p.events):
         raise bad_request("该期暂不可预约")
@@ -137,9 +137,10 @@ def vote(work_id: int, db: DB, user: CurrentUser):
 @router.get("/admin/yangge")
 def dashboard(db: DB, admin: CurrentAdmin):
     cfg = campaign.settings(db, public=False)
-    counts = dict(db.execute(select(YanggeWork.status, func.count()).group_by(YanggeWork.status)).all())
-    reservations = dict(db.execute(select(YanggeReservation.period, func.count())
-                                   .group_by(YanggeReservation.period)).all())
+    counts = dict(db.execute(select(YanggeWork.status, func.count()).join(User).where(
+        User.deleted_at.is_(None)).group_by(YanggeWork.status)).all())
+    reservations = dict(db.execute(select(YanggeReservation.period, func.count()).join(User)
+                                   .where(User.deleted_at.is_(None)).group_by(YanggeReservation.period)).all())
     return dict(config=cfg, counts=counts, reservations=reservations, today=china_day(), role=admin.role)
 
 
@@ -151,7 +152,7 @@ def save(body: campaign.Settings, db: DB, admin: CurrentAdmin):
 @router.get("/admin/yangge/reservations")
 def reservations(db: DB, admin: CurrentAdmin, period: int = Query(ge=1, le=4), offset: int = Query(0, ge=0)):
     rows = db.execute(select(YanggeReservation, User.nickname).join(User)
-                      .where(YanggeReservation.period == period)
+                      .where(YanggeReservation.period == period, User.deleted_at.is_(None))
                       .order_by(YanggeReservation.created_at.desc(), YanggeReservation.user_id)
                       .limit(31).offset(offset)).all()
     return dict(items=[dict(user_id=r.user_id, name=name, created_at=r.created_at) for r, name in rows[:30]],

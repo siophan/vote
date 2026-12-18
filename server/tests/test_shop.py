@@ -85,12 +85,13 @@ def test_goods_order_and_ship(client, db):
 def test_charity_completes_immediately(client):
     h = login(client)
     charity = _product(client, "社区公益包")
-    r = client.post("/api/v1/orders", json={"product_id": charity["id"], "address": ADDRESS}, headers=h)
+    confirmation = {"product_id": charity["id"], "expected_price": charity["price"], "request_id": "donate-0001"}
+    r = client.post("/api/v1/orders", json={**confirmation, "address": ADDRESS}, headers=h)
     assert r.status_code == 400 and r.json()["detail"] == "小红花余额不足"  # 0 < 300
     assert balance(client, h) == 0
     fund(client, h, 330)
     assert balance(client, h) == 330
-    r = client.post("/api/v1/orders", json={"product_id": charity["id"]}, headers=h)
+    r = client.post("/api/v1/orders", json=confirmation, headers=h)
     assert r.status_code == 200, r.text
     o = r.json()
     assert o["status"] == "completed" and o["status_text"] == "已完成" and o["address"] is None

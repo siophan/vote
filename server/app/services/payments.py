@@ -18,7 +18,7 @@ from app.errors import bad_request, not_found
 from app.models import Order, Payment, Product, User
 from app.pay import PayClient, PayError
 from app.rules import china_day
-from app.schemas import Address, PayParams
+from app.schemas import Address, ConfirmedQuote, PayParams
 from app.services.ledger import apply_delta, lock_user
 from app.services.after_sales import check_clear, payment_event
 from app.services.orders import (
@@ -79,7 +79,8 @@ def _out_trade_no(order_id: int) -> str:
 
 
 def create_cash_order(
-    db: Session, user: User, product: Product, address: Address | None, quantity: int, use_flowers: bool
+    db: Session, user: User, product: Product, address: Address | None, quantity: int, use_flowers: bool,
+    expected: ConfirmedQuote | None,
 ) -> Order:
     """`user` and `product` are already row-locked by `create_order`."""
     require_cash_pay()
@@ -96,8 +97,12 @@ def create_cash_order(
     if pending:
         raise bad_request(DUPLICATE_PENDING)
 
-    # Priced from the locked balance, not from any quote the client saw earlier.
+    if expected is None:
+        raise bad_request("请更新小程序后重新确认结算金额")
+    # The server computes the binding price only after locking the buyer and product.
     q = quote(product, user.flower_balance, use_flowers, get_flower_rate(db))
+    if any(getattr(q, key) != value for key, value in expected.model_dump().items()):
+        raise HTTPException(409, "商品价格或小红花抵扣已变动，请重新确认")
     product.stock = product.stock - 1
     order = Order(
         user_id=user.id,

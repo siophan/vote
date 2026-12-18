@@ -59,12 +59,15 @@ Page({
 
   refreshQuote() {
     const useFlowers = this.data.useFlowers
+    const ticket = this.quoteTicket = (this.quoteTicket || 0) + 1
+    this.setData({ quote: null, quoteText: {} })
     return api
       .post('/orders/quote', { product_id: this.productId, use_flowers: useFlowers }, { auth: true })
       .then((q) => {
-        if (useFlowers !== this.data.useFlowers) return
+        if (ticket !== this.quoteTicket) return
         this.setData({
           quote: q,
+          'product.cashText': format.yuan(q.cash_total),
           quoteText: {
             cashTotal: format.yuan(q.cash_total),
             deductCash: format.yuan(q.deduct_cash),
@@ -74,11 +77,15 @@ Page({
           }
         })
       })
+      .catch(err => {
+        if (ticket === this.quoteTicket) throw err
+      })
   },
 
   toggleFlowers(e) {
+    if (this.data.submitting) return
     this.setData({ useFlowers: e.detail.value })
-    this.refreshQuote().catch((err) => this.fail(err, false))
+    this.refreshQuote().catch((err) => this.fail(err, true))
   },
 
   pickAddress() {
@@ -89,19 +96,20 @@ Page({
 
   submit() {
     if (this.data.submitting || !this.data.quote) return
-    const product = this.data.product
+    const { product, quote, useFlowers } = this.data
     if (product.stock <= 0) return ui.toast('这件商品暂时卖完了')
     this.setData({ submitting: true })
     const ensureAddress = this.data.address ? Promise.resolve(this.data.address) : chooseAddress()
     let order = null
-    ensureAddress
+    return ensureAddress
       .then((address) => {
         this.setData({ address })
         return api.post('/orders', {
           product_id: product.id,
           quantity: 1,
           address,
-          use_flowers: this.data.useFlowers
+          use_flowers: useFlowers,
+          expected_quote: quote
         })
       })
       .then((created) => {
@@ -121,6 +129,11 @@ Page({
           ui.toast(err && err.cancelled ? keptText(order) : (err && err.message) || '支付没有完成')
           setTimeout(() => wx.redirectTo({ url: '/pages/orders/orders' }), 1200)
           return
+        }
+        if (err && err.statusCode === 409) {
+          return this.init().then(() => {
+            if (this.data.quote) return ui.notice('结算金额已更新', '价格或小红花抵扣有变化，本次未下单。请核对新金额后再提交。')
+          })
         }
         if (err && err.message === PAY_OFF) return this.fail(err, false)
         if (err && err.message) ui.errorToast(err)

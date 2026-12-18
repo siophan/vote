@@ -31,19 +31,20 @@
     <view class="list-card">
       <view class="list-row">
         <view class="big-label">用小红花抵扣</view>
-        <switch checked="{{useFlowers}}" color="#66723f" bindchange="toggleFlowers" />
+        <switch disabled="{{submitting}}" checked="{{useFlowers}}" color="#66723f" bindchange="toggleFlowers" />
       </view>
-      <view class="list-sub flower-line" wx:if="{{useFlowers && quote.deduct_flowers > 0}}">用 {{quoteText.deductFlowers}} 朵抵 ¥{{quoteText.deductCash}}（有 {{quoteText.balance}} 朵）</view>
+      <view class="list-sub flower-line" wx:if="{{!quote}}">正在核对金额…</view>
+      <view class="list-sub flower-line" wx:elif="{{useFlowers && quote.deduct_flowers > 0}}">用 {{quoteText.deductFlowers}} 朵抵 ¥{{quoteText.deductCash}}（有 {{quoteText.balance}} 朵）</view>
       <view class="list-sub flower-line" wx:elif="{{useFlowers}}">暂时没有可抵扣的小红花（有 {{quoteText.balance}} 朵）</view>
       <view class="list-sub flower-line" wx:else>不使用小红花（有 {{quoteText.balance}} 朵）</view>
     </view>
 
-    <view class="list-card sum">
+    <view wx:if="{{quote}}" class="list-card sum">
       <view class="list-row sum-row"><text>商品金额</text><text>¥{{quoteText.cashTotal}}</text></view>
       <view class="list-row sum-row"><text>小红花抵扣</text><text>-¥{{quoteText.deductCash}}</text></view>
       <view class="list-row sum-row total"><text>实付</text><text class="pay-num">¥{{quoteText.payAmount}}</text></view>
     </view>
 
-    <button class="btn btn-primary btn-block submit" hover-class="btn-hover" loading="{{submitting}}" disabled="{{submitting || !quote}}" bindtap="submit">提交并支付 ¥{{quoteText.payAmount}}</button>
+    <button class="btn btn-primary btn-block submit" hover-class="btn-hover" loading="{{submitting}}" disabled="{{submitting || !quote}}" bindtap="submit">{{quote ? '提交并支付 ¥' + quoteText.payAmount : '正在核对金额…'}}</button>
   </block>
 </view>

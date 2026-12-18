@@ -56,7 +56,7 @@ def test_storefront_quote_and_order_apply_same_ceiling(client, db):
     body = {"product_id": rice["id"], "use_flowers": True}
     quote = client.post("/api/v1/orders/quote", headers=user, json=body).json()
     assert (quote["deduct_flowers"], quote["deduct_cash"], quote["pay_amount"]) == (1180, 1180, 4720)
-    order = client.post("/api/v1/orders", headers=user, json={**body, "address": ADDRESS}).json()
+    order = client.post("/api/v1/orders", headers=user, json={**body, "address": ADDRESS, "expected_quote": quote}).json()
     assert order["deduct_cash"] == quote["deduct_cash"] and order["pay_amount"] == quote["pay_amount"]
 
 

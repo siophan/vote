@@ -1,11 +1,12 @@
 import logging
 from datetime import UTC, datetime, timedelta
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import Order, Product, RedemptionSelection, User
+from app.models import FlowerLedger, Order, Product, RedemptionSelection, User
 from app.schemas import Address, OrderIn
 from app.services.after_sales import check_clear, has_pending_case
 from app.services.ledger import INSUFFICIENT_BALANCE, apply_delta, lock_user
@@ -28,6 +29,20 @@ def address_complete(addr: Address | None) -> bool:
 def create_order(db: Session, user: User, data: OrderIn) -> Order:
     # Lock order: user row first, then product row (same as cancel_order).
     locked = lock_user(db, user.id)
+    # Serialize retries on the account, then resolve the original debit even if sold out.
+    idem_key = None
+    if data.request_id:
+        idem_key = f"charity:{locked.id}:{data.request_id}"
+        previous = db.scalar(select(FlowerLedger.ref_id).where(
+            FlowerLedger.idem_key == idem_key, FlowerLedger.user_id == locked.id,
+            FlowerLedger.ref_type == "order", FlowerLedger.reason == "redeem"))
+        if previous is not None:
+            order = db.get(Order, previous)
+            if (order and order.user_id == locked.id and order.product_id == data.product_id
+                    and order.quantity == data.quantity and order.unit_price == data.expected_price
+                    and not data.from_selection and data.expected_quote is None):
+                return order
+            raise bad_request("该确认编号已经使用，请重新确认")
     product = db.scalars(
         select(Product).where(Product.id == data.product_id, Product.active.is_(True))
         .with_for_update(key_share=True).execution_options(populate_existing=True)
@@ -36,6 +51,15 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
         raise not_found(PRODUCT_NOT_FOUND)
     from app.services.storefront import require_enabled
     require_enabled(db, product)
+    if data.expected_quote is not None and not product.cash_price:
+        raise HTTPException(409, "商品结算方式已变更，请重新选择")
+    if idem_key and (product.kind != "charity" or product.cash_price):
+        raise HTTPException(409, "公益项目已变更，请重新选择")
+    if product.kind == "charity" and not product.cash_price:
+        if not idem_key or data.expected_price is None:
+            raise bad_request("请更新小程序后重新确认公益支持")
+        if data.expected_price != product.price:
+            raise HTTPException(409, "公益支持所需小红花已变动，请重新确认")
     if data.from_selection:
         selected = db.get(RedemptionSelection, (locked.id, product.id))
         if not selected or product.cash_price or not product.storefront or product.kind != "goods" or data.quantity != 1:
@@ -47,7 +71,8 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
         # Cash orders are allowed with flower debt: the balance is then 0, so they pay full cash.
         from app.services.payments import create_cash_order  # payments imports this module
 
-        return create_cash_order(db, locked, product, data.address, data.quantity, data.use_flowers)
+        return create_cash_order(db, locked, product, data.address, data.quantity, data.use_flowers,
+                                 data.expected_quote)
 
     if not (MIN_QTY <= data.quantity <= MAX_QTY):
         raise bad_request("兑换数量需在 1–99 之间")
@@ -75,7 +100,7 @@ def create_order(db: Session, user: User, data: OrderIn) -> Order:
     )
     db.add(order)
     db.flush()
-    apply_delta(db, locked, -total, "redeem", ref_type="order", ref_id=order.id)
+    apply_delta(db, locked, -total, "redeem", ref_type="order", ref_id=order.id, idem_key=idem_key)
     db.commit()
     db.refresh(order)
     return order

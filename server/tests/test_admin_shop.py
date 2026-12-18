@@ -3,7 +3,7 @@ from io import BytesIO
 from PIL import Image
 
 from app.models import Order
-from tests.conftest import ADMIN, fund, login
+from tests.conftest import cash_quote, ADMIN, fund, login
 from tests.test_cash_shop import cash_product
 from tests.test_shop import ADDRESS
 
@@ -99,12 +99,14 @@ def test_admin_settings_rate(client, db):
     p = cash_product(db)
     h = login(client)
     assert client.get(f"{API}/admin/settings", headers=ADMIN).json() == {"flower_rate": 100}
-    old = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h).json()
+    old = client.post(f"{API}/orders", headers=h, json={"product_id": p.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h, p.id)}).json()
     r = client.put(f"{API}/admin/settings", json={"flower_rate": 250}, headers=ADMIN)
     assert r.status_code == 200 and r.json() == {"flower_rate": 250}
     assert client.get(f"{API}/admin/settings", headers=ADMIN).json() == {"flower_rate": 250}
     h2 = login(client, "user_b")
-    new = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h2).json()
+    new = client.post(f"{API}/orders", headers=h2, json={"product_id": p.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h2, p.id)}).json()
     db.expire_all()
     assert db.get(Order, new["id"]).flower_rate == 250
     assert db.get(Order, old["id"]).flower_rate == 100
@@ -117,7 +119,8 @@ def test_admin_orders_payment_info(client, db):
     p = cash_product(db)
     h = login(client)
     fund(client, h, 2000)
-    o = client.post(f"{API}/orders", json={"product_id": p.id, "quantity": 1, "address": ADDRESS}, headers=h).json()
+    o = client.post(f"{API}/orders", headers=h, json={"product_id": p.id, "quantity": 1, "address": ADDRESS,
+        "expected_quote": cash_quote(client, h, p.id)}).json()
     r = client.get(f"{API}/admin/orders", params={"status": "pending_payment"}, headers=ADMIN)
     assert r.status_code == 200 and r.json()["total"] == 1
     row = r.json()["items"][0]
@@ -146,14 +149,14 @@ def test_admin_edit_does_not_revert_stock_sold_meanwhile(client, db):
     from sqlalchemy import select
 
     from app.models import Product
-    from tests.test_cash_orders import _order, _stock
+    from tests.test_cash_orders import _stock
 
     p = db.scalar(select(Product).where(Product.kind == "goods", Product.cash_price == 0,
                                         Product.active.is_(True)))
     shown = p.stock
     h = login(client)
     fund(client, h, p.price)
-    assert _order(client, h, p.id).status_code == 200
+    assert client.post(API + "/orders", headers=h, json={"product_id": p.id, "address": ADDRESS}).status_code == 200
     assert _stock(db, p.id) == shown - 1
 
     # the operator retyped stock from the stale form: refused, nothing saved

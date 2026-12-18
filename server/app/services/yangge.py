@@ -95,8 +95,9 @@ def update(db, data):
     old = Settings.model_validate(row.value)
     if old.revision != data.revision:
         raise bad_request("配置已更新，请刷新后再编辑")
-    used = set(db.execute(select(YanggeWork.period, YanggeWork.event_key).distinct()).all())
-    reserved = set(db.scalars(select(YanggeReservation.period)))
+    used = set(db.execute(select(YanggeWork.period, YanggeWork.event_key)
+                          .join(User).where(User.deleted_at.is_(None)).distinct()).all())
+    reserved = set(db.scalars(select(YanggeReservation.period).join(User).where(User.deleted_at.is_(None))))
     for p in data.periods:
         prev = old.period(p.id)
         if p.start != prev.start and (p.id in reserved or any(n == p.id for n, _ in used)):
@@ -138,6 +139,7 @@ def listing(db, cfg, *, period=None, event_key=None, status=None, mine=None, vie
     score = func.coalesce(votes.c.score, 0)
     stmt = (select(YanggeWork, User, score).join(User, User.id == YanggeWork.user_id)
             .outerjoin(votes, votes.c.work_id == YanggeWork.id))
+    stmt = stmt.where(User.deleted_at.is_(None))
     if period:
         stmt = stmt.where(YanggeWork.period == period)
     if event_key:
@@ -149,7 +151,7 @@ def listing(db, cfg, *, period=None, event_key=None, status=None, mine=None, vie
     if board or (not mine and not admin):
         from sqlalchemy import tuple_
         active = [(p.id, e.key) for p in cfg.periods for e in p.events if e.enabled]
-        stmt = stmt.where(YanggeWork.status == "approved", User.deleted_at.is_(None),
+        stmt = stmt.where(YanggeWork.status == "approved",
                           User.frozen.is_(False), tuple_(YanggeWork.period, YanggeWork.event_key).in_(active))
     if mine or (admin and status != "approved"):
         stmt = stmt.order_by(YanggeWork.id.desc())

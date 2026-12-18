@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models import Product
 from app.services.opc import calc_commission, resolve_tier
 from tests.conftest import ADMIN, approve, balance, fund, login, submit
-from tests.test_cash_orders import _order
+from tests.test_shop import ADDRESS
 from tests.test_cash_refund import _paid, _rows, _stock, refund_error  # noqa: F401
 from tests.test_cash_shop import cash_product
 
@@ -60,7 +60,7 @@ def test_redeem_sale(client,db):
     p = db.scalar(select(Product).where(Product.kind=="goods",Product.cash_price==0,Product.active.is_(True)))
     stock = p.stock
     fund(client,h, p.price)
-    oid = _order(client,h,p.id).json()["id"]
+    oid = client.post(API + "/orders", headers=h, json={"product_id": p.id, "address": ADDRESS}).json()["id"]
     case = apply(client,h,oid).json()
     handle(client,oid,case,"accept")
     assert handle(client,oid,case,"approve").json()["status"] == "refunded"
@@ -90,7 +90,7 @@ def test_store_config(client,db):
     data.update(cash_enabled=False, flower_enabled=False, flower_categories=["新分类"],projects=[
         dict(product_id=charity.id,progress="已送达",result="公示",published=False)])
     assert client.put(path,headers=ADMIN,json=cfg).status_code == 200
-    assert _order(client,h,p.id).status_code == 400
+    assert client.post(API + "/orders", headers=h, json={"product_id": p.id, "address": ADDRESS}).status_code == 400
     calendar = client.get(API+"/seasons").json()
     assert calendar["home_gifts"] == [] and all(not c["reward_text"] for c in calendar["events"])
     assert all(not item["reward_text"] for item in client.get(API+"/events").json()["items"])

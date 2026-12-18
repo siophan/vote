@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from app.models import CommissionLedger, Event, Order, Product, Promoter, ServiceItem, User, utcnow
 from app.services.opc import calc_commission, prev_month_str, resolve_tier, settle_monthly_tiers
-from tests.conftest import ADMIN, login
+from tests.conftest import cash_quote, ADMIN, login
 
 
 def test_opc_tier_boundaries():
@@ -82,6 +82,7 @@ def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
 
     # Place cash order & pay (mock pay immediately succeeds via sync)
     ord_resp = client.post("/api/v1/orders", headers=buyer_headers, json={
+        "expected_quote": cash_quote(client, buyer_headers, prod.id, False),
         "product_id": prod.id, "quantity": 1, "use_flowers": False,
         "address": {"name": "张阿姨", "phone": "13800001111", "detail": "文三路1号"}
     })
@@ -120,6 +121,7 @@ def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
     # 5. Unattributed buyer -> CHANNEL_SELF with "平台待分配"
     u2_headers = login(client, "opc_buyer_unattr")
     o2 = client.post("/api/v1/orders", headers=u2_headers, json={
+        "expected_quote": cash_quote(client, u2_headers, prod.id, False),
         "product_id": prod.id, "quantity": 1, "use_flowers": False,
         "address": {"name": "李伯伯", "phone": "13900002222", "detail": "西湖路2号"}
     }).json()["id"]

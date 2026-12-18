@@ -24,7 +24,6 @@ import urllib.request
 FIELDS = {
     "user": ["id", "nickname", "avatar_url", "city", "district", "community", "flower_balance", "growth_value",
              "level_name", "next_level_name", "next_level_value", "enrolled_count", "submission_count"],
-    "category": ["name", "note", "icon_key", "image_url", "event_count"],
     "event": ["id", "title", "category", "desc", "geo", "status_text", "emoji", "icon_key", "cover_url", "heat",
               "participant_count", "like_count", "flower_count", "voting_ends_at", "reward_text", "ai_allowed", "ai_label", "track", "video_status",
               "enrolled"],
@@ -73,6 +72,8 @@ class Client:
             status, payload = err.code, json.loads(err.read() or b"null")
         check(status == expect, f"{method} {path} -> {status} (want {expect})"
               + ("" if status == expect else f" {payload}"))
+        if status != expect:
+            sys.exit(f"Unexpected HTTP status for {method} {path}, stopping before dependent steps")
         return payload
 
 
@@ -94,10 +95,13 @@ def probe(base, path):
         return None, None
 
 
-def cash_mall(base, admin, anon):
+def cash_mall(base, admin):
     status, shop = probe(base, "/shop/config")
     if status != 200 or not isinstance(shop, dict) or "flower_rate" not in shop:
         print(f"  skip /shop/config unavailable ({status}): cash mall section not run")
+        return
+    if not shop.get("cash_pay_enabled"):
+        print("  skip cash sales disabled (WECHAT_PAY_MODE=off): cash mall section not run")
         return
     rate = shop["flower_rate"]
     check(isinstance(rate, int) and 1 <= rate <= 10000, f"flower_rate {rate}")
@@ -109,9 +113,6 @@ def cash_mall(base, admin, anon):
         "cash_price": cash_price, "max_deduct_cash": max_deduct, "stock": 5})
     product_id = created["id"]
     try:
-        if not any(p["id"] == product_id for p in anon.call("GET", "/products")):
-            print("  skip cash product hidden from /products (WECHAT_PAY_MODE=off): cash mall section not run")
-            return
         carl, carl_user = login(base, "carl")
         address = {"name": "张桂香", "phone": "13800000000", "province": "浙江省", "city": "杭州市",
                    "district": "西湖区", "detail": "翠苑一区 1 幢"}
@@ -122,12 +123,15 @@ def cash_mall(base, admin, anon):
         quote = carl.call("POST", "/orders/quote", {"product_id": product_id, "use_flowers": True})
         check(quote["deduct_cash"] == 300 and quote["deduct_flowers"] == flowers
               and quote["pay_amount"] == cash_price - 300, f"quote {quote}")
-        order = carl.call("POST", "/orders", {"product_id": product_id, "address": address, "use_flowers": True})
+        checkout = {"product_id": product_id, "address": address, "use_flowers": True, "expected_quote": quote}
+        stale = dict(quote, pay_amount=quote["pay_amount"] - 1)
+        carl.call("POST", "/orders", dict(checkout, expected_quote=stale), expect=409)
+        order = carl.call("POST", "/orders", checkout)
         has_fields(order, "order")
         has_fields(order, "cash_order")
         check(order["status"] == "pending_payment" and order["pay_amount"] == cash_price - 300, f"pending {order}")
         check(carl.call("GET", "/me")["flower_balance"] == 0, "flowers deducted at order time")
-        carl.call("POST", "/orders", {"product_id": product_id, "address": address}, expect=400)  # one pending each
+        carl.call("POST", "/orders", checkout, expect=400)  # one pending each
         params = carl.call("POST", f"/orders/{order['id']}/pay")
         check(params["mock"] is True, f"pay params are mock {params}")
         paid = carl.call("POST", f"/pay/mock/{order['id']}/succeed")
@@ -161,21 +165,26 @@ def main():
     print("[public catalog]")
     anon = Client(base)
     anon.call("GET", "/health")
-    cats = anon.call("GET", "/categories")
-    check(len(cats) == 15, f"15 categories (got {len(cats)})")
-    has_fields(cats[0], "category")
-    summary = anon.call("GET", "/events/summary")
-    check(summary == {"event_count": 110, "category_count": 15, "geo_levels": 6}, f"summary {summary}")
-    featured = anon.call("GET", "/events?featured=1")
-    items = featured["items"] if isinstance(featured, dict) else featured
-    check([e["title"] for e in items][:2] == ["银龄才艺开放麦", "我的银龄活力日"], "featured order matches prototype")
+    calendar = anon.call("GET", "/seasons")
+    seasons = calendar.get("seasons", [])
+    regular = calendar.get("regular_events", [])
+    check(bool(seasons), f"published seasons: {len(seasons)}")
+    check(all(e["is_regular"] for e in regular), f"regular events: {len(regular)}")
+    items = [e for e in calendar.get("events", []) + regular if e.get("registration_open")]
+    if not items:
+        sys.exit("No event currently accepts registration. Open a test event in the isolated database.")
     has_fields(items[0], "event")
-    page = anon.call("GET", "/events?category=才艺&page=1&page_size=100")
-    check(page["total"] == 6 and len(page["items"]) == 6, "category filter 才艺 = 6")
-    products = anon.call("GET", "/products?featured=1")
-    check(len(products) == 4, "4 featured products")
-    has_fields(products[0], "product")
-    check(len(anon.call("GET", "/products?category=公益专区")) == 1, "公益专区 has 1 product")
+    special_status, special = probe(base, "/yangge")
+    if special_status == 404:
+        print("  skip unpublished yangge campaign")
+    else:
+        check(special_status == 200 and len((special or {}).get("periods", [])) == 4, "independent yangge schedule")
+    products = anon.call("GET", "/products?storefront=true")
+    check(bool(products), "storefront offers")
+    if products:
+        has_fields(products[0], "product")
+    if not items[0].get("cover_url"):
+        sys.exit("Missing cover for the first open event")
     req = urllib.request.Request(items[0]["cover_url"], method="HEAD")
     try:
         with urllib.request.urlopen(req) as r:
@@ -199,7 +208,7 @@ def main():
     has_fields(sub, "submission")
     has_fields(sub["author"], "author")
     check(sub["status"] == "pending", "submission pending")
-    other_event = items[1]["id"]
+    other_event = items[1]["id"] if len(items) > 1 else event_id
     alice.call("POST", "/submissions", {"event_id": other_event, "title": "同一条", "video_url": link}, expect=400)
     check(len(alice.call("GET", "/me/submissions")) == 1, "me/submissions lists it (duplicate video blocked)")
     check(len(alice.call("GET", "/me/enrollments")) >= 1, "me/enrollments")
@@ -241,8 +250,11 @@ def main():
 
     print("[mall]")
     all_products = anon.call("GET", "/products")
-    goods = min((p for p in all_products if p["kind"] == "goods"), key=lambda p: p["price"])
-    charity = next(p for p in all_products if p["kind"] == "charity")
+    available = [p for p in all_products if p["stock"] > 0 and p["price"] > 0 and not p["cash_price"]]
+    goods = min((p for p in available if p["kind"] == "goods"), key=lambda p: p["price"], default=None)
+    charity = next((p for p in available if p["kind"] == "charity"), None)
+    if not goods or not charity:
+        sys.exit("Need one stocked flower product and one active charity project in the test database")
     address = {"name": "张桂香", "phone": "13800000000", "province": "浙江省", "city": "杭州市",
                "district": "西湖区", "detail": "翠苑一区 1 幢"}
     earned = alice.call("GET", "/me")["flower_balance"]
@@ -261,30 +273,35 @@ def main():
     check(cancelled["status"] == "cancelled", "cancelled")
     check(alice.call("GET", "/me")["flower_balance"] == bal, "refund restored balance")
     alice.call("POST", f"/orders/{order['id']}/cancel", expect=400)
-    order2 = alice.call("POST", "/orders", {"product_id": charity["id"]})
+    donation = {"product_id": charity["id"], "expected_price": charity["price"], "request_id": "smoke-donation"}
+    alice.call("POST", "/orders", dict(donation, expected_price=charity["price"] + 1), expect=409)
+    order2 = alice.call("POST", "/orders", donation)
+    check(alice.call("POST", "/orders", donation)["id"] == order2["id"], "one order per donation")
     check(order2["status"] == "completed" and order2["address"] is None, "charity order completed")
     order3 = alice.call("POST", "/orders", {"product_id": goods["id"], "address": address}, expect=400)  # price - 1 left
     check(len(alice.call("GET", "/me/orders")) == 2, "me/orders lists 2")
     shipped = admin.call("POST", f"/admin/orders/{order2['id']}/ship", {"tracking_no": "SF123"}, expect=400)
 
     print("[cash mall]")
-    cash_mall(base, admin, anon)
+    cash_mall(base, admin)
 
     print("[admin console APIs]")
     stats = admin.call("GET", "/admin/stats")
-    check(set(stats) == {"pending_submissions", "pending_shipments", "users_today", "flowers_today",
+    check(set(stats) >= {"pending_submissions", "pending_shipments", "users_today", "flowers_today",
                           "likes_today", "risk_pending", "refund_abnormal"}, f"stats {stats}")
     found = admin.call("GET", f"/admin/users?q={alice_user['id']}")
     check(any(u["id"] == alice_user["id"] for u in found["items"]), "admin user search by id")
     adj = admin.call("POST", f"/admin/users/{alice_user['id']}/flowers", {"delta": 5, "note": "smoke 补发"})
     check(adj["flower_balance"] == bal - charity["price"] + 5, "admin adjust +5")
-    check(admin.call("GET", "/admin/events?q=开放麦")["total"] >= 1, "admin events search")
+    check(admin.call("GET", f"/admin/events?q={items[0]['title']}")["total"] >= 1, "admin events search")
     page = urllib.request.urlopen(base.replace("/api/v1", "") + "/admin/")
     check(page.status == 200 and b"app.js" in page.read(), "admin console served at /admin/")
 
     print("[ledger]")
     ledger = alice.call("GET", "/flowers/ledger?page=1&page_size=30")
     check("balance" in ledger and "total" in ledger, "ledger envelope")
+    if not ledger.get("items"):
+        sys.exit("Expected ledger entries after orders and adjustments")
     has_fields(ledger["items"][0], "ledger")
     reasons = {e["reason"] for e in ledger["items"]}
     check({"upload_reward", "like_received", "redeem", "refund", "admin_adjust"} <= reasons,

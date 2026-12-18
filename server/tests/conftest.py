@@ -95,6 +95,13 @@ def client(session_factory):
     app.dependency_overrides.clear()
 
 
+def cash_quote(client, headers, product_id, use_flowers=True):
+    response = client.post("/api/v1/orders/quote", headers=headers,
+                           json={"product_id": product_id, "use_flowers": use_flowers})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def login(client, openid: str = "user_a") -> dict:
     r = client.post("/api/v1/auth/login", json={"code": "x", "dev_openid": openid})
     assert r.status_code == 200, r.text

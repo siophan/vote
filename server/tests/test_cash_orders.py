@@ -7,7 +7,7 @@ from app.models import FlowerLedger, Order, Payment, Product, User
 from app.services.ledger import apply_delta, lock_user
 from app.services.orders import lock_order
 from app.services.payments import PayAmountMismatch, mark_paid
-from tests.conftest import balance, fund, login
+from tests.conftest import cash_quote, balance, fund, login
 from tests.test_cash_shop import cash_product, off_mode  # noqa: F401  (fixture)
 from tests.test_shop import ADDRESS
 
@@ -20,6 +20,7 @@ def _uid(client, h) -> int:
 
 def _order(client, h, product_id, **extra):
     body = {"product_id": product_id, "quantity": 1, "address": ADDRESS, **extra}
+    body["expected_quote"] = cash_quote(client, h, product_id, body.get("use_flowers", True))
     return client.post(f"{API}/orders", json=body, headers=h)
 
 
@@ -116,7 +117,7 @@ def test_expired_pending_order_does_not_block_reorder(client, db):
     assert _stock(db, p.id) == 8
 
 
-def test_create_uses_current_balance_not_quote(client, db):
+def test_balance_change_requires_new_quote(client, db):
     p = cash_product(db)
     h = login(client)
     fund(client, h, 2300)
@@ -124,6 +125,9 @@ def test_create_uses_current_balance_not_quote(client, db):
     assert q["deduct_flowers"] == 1500
     apply_delta(db, lock_user(db, _uid(client, h)), -2000, "admin_adjust")
     db.commit()
+    old = {"product_id": p.id, "address": ADDRESS, "expected_quote": q}
+    assert client.post(f"{API}/orders", json=old, headers=h).status_code == 409
+    assert balance(client, h) == 300
     r = _order(client, h, p.id)
     assert r.status_code == 200, r.text
     assert (r.json()["deduct_flowers"], r.json()["deduct_cash"], r.json()["pay_amount"]) == (300, 300, 3690)
@@ -148,7 +152,7 @@ def test_flower_order_still_blocked_with_debt(client, db):
     fund(client, h, 5000)
     db.get(User, _uid(client, h)).flower_debt = 3
     db.commit()
-    r = _order(client, h, 1)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": 1, "address": ADDRESS})
     assert r.status_code == 400 and r.json()["detail"] == "账户有待处理的小红花欠款"
     assert balance(client, h) == 5000
 
@@ -156,7 +160,7 @@ def test_flower_order_still_blocked_with_debt(client, db):
 def test_off_mode_rejects_cash_order(client, db, off_mode):  # noqa: F811
     p = cash_product(db)
     h = login(client)
-    r = _order(client, h, p.id)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": p.id, "address": ADDRESS})
     assert r.status_code == 400 and r.json()["detail"] == "现金支付暂未开通"
     assert _stock(db, p.id) == 10
 
@@ -290,7 +294,7 @@ def test_mock_succeed_404_outside_mock_mode(client, db, off_mode):  # noqa: F811
 def test_flower_order_unchanged(client, db):
     h = login(client)
     fund(client, h, 5000)
-    r = _order(client, h, 1)
+    r = client.post(f"{API}/orders", headers=h, json={"product_id": 1, "address": ADDRESS})
     assert r.status_code == 200, r.text
     o = r.json()
     assert (o["status"], o["total_price"], o["pay_amount"], o["cash_total"]) == ("pending_shipment", 680, 0, 0)
