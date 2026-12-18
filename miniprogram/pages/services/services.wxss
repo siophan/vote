@@ -1,6 +1,6 @@
 .svc-page {
   min-height: 100vh;
-  padding: 20rpx 30rpx calc(170rpx + env(safe-area-inset-bottom));
+  padding: 20rpx 30rpx calc(182rpx + env(safe-area-inset-bottom));
   background: #f7f2eb;
   color: #302b24;
   font-size: 24rpx;

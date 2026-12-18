@@ -1,6 +1,6 @@
 page { background: #FCF6EC; }
 .store-page {
-  padding: 0 15px calc(76px + env(safe-area-inset-bottom));
+  padding: 0 15px calc(84px + env(safe-area-inset-bottom));
   color: #33291F;
   font-family: "Noto Sans CJK SC", "PingFang SC", sans-serif;
   font-size: 16px;

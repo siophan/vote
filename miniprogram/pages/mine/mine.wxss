@@ -1,6 +1,6 @@
 @import "./member.wxss";
 
-.mine-v16 { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.mine-v16 { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .r-endorse {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   background: #FBF4DF; border: 1px solid #EBD89B; border-radius: 10px;

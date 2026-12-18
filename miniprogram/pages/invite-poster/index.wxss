@@ -1,6 +1,6 @@
 .ip-page {
   max-width: 520px; min-height: 100vh; margin: 0 auto;
-  padding: 18rpx 30rpx calc(68px + env(safe-area-inset-bottom));
+  padding: 18rpx 30rpx calc(74px + env(safe-area-inset-bottom));
   background: #f7f2eb; color: #33291f;
 }
 .ip-hero {

@@ -44,11 +44,11 @@
 .wk .bd .who { font-size: 23rpx; color: #8A7A68; margin-top: 4rpx; }
 .wk .bd .v { font-size: 23rpx; color: #E0431E; font-weight: 800; margin-top: 6rpx; }
 
-.actions { position: fixed; z-index: 5; left: 0; bottom: calc(114rpx + env(safe-area-inset-bottom)); width: 100%; background: #fff; border-top: 1rpx solid #EEE4D6; padding: 18rpx 32rpx; display: flex; gap: 15rpx; box-shadow: 0 -6rpx 21rpx rgba(90,60,30,.06); }
+.actions { position: fixed; z-index: 5; left: 0; bottom: calc(128rpx + env(safe-area-inset-bottom)); width: 100%; background: #fff; border-top: 1rpx solid #EEE4D6; padding: 18rpx 32rpx; display: flex; gap: 15rpx; box-shadow: 0 -6rpx 21rpx rgba(90,60,30,.06); }
 .actions .action { flex: 1; text-align: center; padding: 20rpx 0; border-radius: 145rpx; font-size: 31rpx; font-weight: 900; }
 .actions .ghost { background: #fff; border: 3rpx solid #E0431E; color: #E0431E; }
 .actions .primary { background: linear-gradient(90deg,#F0742E,#C8102E); color: #fff; box-shadow: 0 7rpx 21rpx rgba(200,16,46,.3); }
 
-.yg-page.has-actions { padding-bottom: calc(290rpx + env(safe-area-inset-bottom)); }
+.yg-page.has-actions { padding-bottom: calc(304rpx + env(safe-area-inset-bottom)); }
 .rw .ic { width: 44rpx; height: 44rpx; margin: 0 auto 8rpx; }
 .flower { display: inline-block; width: 19rpx; height: 19rpx; vertical-align: -3rpx; }

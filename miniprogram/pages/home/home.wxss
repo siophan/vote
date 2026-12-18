@@ -1,6 +1,6 @@
 /* 首页 V9 · Banner去黑框 + 适老化大字版 */
 .ref-home {
-  padding: 2px 15px calc(68px + env(safe-area-inset-bottom));
+  padding: 2px 15px calc(74px + env(safe-area-inset-bottom));
 }
 
 .r-endorse {

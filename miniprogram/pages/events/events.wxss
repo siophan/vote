@@ -1,5 +1,5 @@
 @import "./competition.wxss";
-.ref-page { padding-bottom:calc(80px + env(safe-area-inset-bottom)); }
+.ref-page { padding-bottom:calc(86px + env(safe-area-inset-bottom)); }
 .r-endorse,.reg-note { background:#fbf5df; border:1px solid #eddfb3; border-radius:9px; }
 .r-endorse { display:flex; align-items:center; justify-content:center; gap:5px; padding:9px 4px; margin-bottom:11px; color:#86681d; font-size:11.5px; font-weight:700; }
 .r-seal { padding:1px 3px; border-radius:3px; background:#be9433; color:white; flex:none; }
