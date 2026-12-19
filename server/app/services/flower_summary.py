@@ -53,5 +53,5 @@ def flower_summary(db: Session, user: User) -> FlowerSummaryOut:
             days=days, cycle_day=(days - 1) % cycle + 1 if days else 0, next_bonus=next_bonus,
             today_counted=last_day == day,
         ),
-        invites=InviteSummaryOut(pending=counts.get("pending", 0), rewarded=counts.get("rewarded", 0)),
+        invites=InviteSummaryOut(capped=counts.get("capped", 0), pending=counts.get("pending", 0), rewarded=counts.get("rewarded", 0)),
     )

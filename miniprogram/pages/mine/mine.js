@@ -83,7 +83,6 @@ Page({
       if (auth.getToken() !== token) return
       const user = center.profile
       const next = user.next_level_value
-      auth.setUser(user)
       access.store(center.accessibility)
       const likes = user.received_like_count
       this.setData({
@@ -186,6 +185,6 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '来龄花里，和我一起参赛', path: share.withFrom('/pages/home/home') }
+    return share.card({ title: '来龄花里，和我一起参赛', path: '/pages/home/home' })
   }
 })

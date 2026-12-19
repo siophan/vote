@@ -3,7 +3,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
@@ -59,14 +59,14 @@ def get_me(user: CurrentUser, db: DB) -> UserOut:
 def delete_me(user: CurrentUser, db: DB) -> dict:
     uid = user.id
     delete_account(db, uid)
-    _remove_avatar_files(uid)  # only once the deletion has committed
+    # Only once the deletion has committed. The dash separates user 1 from 12.
+    _remove_user_files("avatars", uid)
+    _remove_user_files("submissions", uid)
     return {"ok": True}
 
 
-def _remove_avatar_files(user_id: int) -> None:
-    """Best effort: delete `avatars/{user_id}-*`. The dash matters: user 1
-    must not take user 12's files."""
-    folder = UPLOADS_DIR / "avatars"
+def _remove_user_files(scope: str, user_id: int) -> None:
+    folder = UPLOADS_DIR / scope
     try:
         files = list(folder.glob(f"{user_id}-*"))
     except OSError:
@@ -75,7 +75,7 @@ def _remove_avatar_files(user_id: int) -> None:
         try:
             path.unlink(missing_ok=True)
         except OSError:
-            log.warning("could not remove avatar file %s", path.name)
+            log.warning("could not remove %s file %s", scope, path.name)
 
 
 @router.patch("", response_model=UserOut)
@@ -242,25 +242,26 @@ def _store_invite_qr(code: str, data: bytes, media_type: str) -> None:
 
 
 @router.get("/invite-qr.png")
-def invite_qr_png(db: DB, code: str = Query(pattern=r"^[A-Za-z0-9_-]{1,24}$")) -> Response:
+def invite_qr_png(db: DB, env: Literal["release", "trial"] = "release", code: str = Query(pattern=r"^[A-Za-z0-9_-]{1,24}$")) -> Response:
     if not _invite_ready():
         raise HTTPException(503, "小程序码暂未开通，请使用好友转发")
     if not db.scalar(select(User.id).where(User.invite_code == code, ~User.frozen, User.deleted_at.is_(None))):
         raise HTTPException(404, "邀请码不可用")
-    cached = _cached_invite_qr(code)
+    key = code if env == "release" else "trial." + code
+    cached = _cached_invite_qr(key)
     if cached is not None:
         data, media_type = cached
     else:
         try:
-            data, media_type = mini_api().invite_image(code)
+            data, media_type = mini_api().invite_image(code) if env == "release" else mini_api().scene_image("i=" + code, env)
         except (httpx.HTTPError, MiniApiError, ValueError, AttributeError):
             raise HTTPException(502, "暂时无法生成小程序码，请使用好友转发") from None
-        _store_invite_qr(code, data, media_type)
+        _store_invite_qr(key, data, media_type)
     return Response(content=data, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/invite-poster")
-def my_invite_poster(user: CurrentUser, db: DB) -> dict:
+def my_invite_poster(user: CurrentUser, db: DB, env: Literal["trial", "release"] = "release") -> dict:
     """邀请参赛海报生成页 V1 数据（专属邀请码、统计与 3 种风格模板）."""
     from app.services.opc import ensure_user_invite_code
 
@@ -281,6 +282,13 @@ def my_invite_poster(user: CurrentUser, db: DB) -> dict:
     base = get_settings().ASSET_BASE_URL.split("/static/")[0].rstrip("/")
     qr_url = f"{base}/api/v1/me/invite-qr.png?code={code}" if _invite_ready() else ""
 
+    from app.services.promotion import share_source
+    source = share_source(db, user)
+    if source and _invite_ready():
+        qr_url = f"{base}/api/v1/opc/qr/{source}?env={env}"
+    elif env == "trial" and qr_url:
+        qr_url += "&env=trial"
+
     palette = [
         ("warm", "#E8632C", "#C44E1E", "#FFF0E8", "v9-event-family-photo.jpg"),
         ("happy", "#D98B3A", "#A8661F", "#FFF3E4", "v9-event-joyful-baby.jpg"),
@@ -297,6 +305,7 @@ def my_invite_poster(user: CurrentUser, db: DB) -> dict:
         "nickname": user.nickname,
         "avatar_url": user.avatar_url,
         "invite_code": code,
+        "share_source": source,
         "invited_count": int(total),
         "rewarded_count": int(rewarded),
         "pending_count": int(pending),

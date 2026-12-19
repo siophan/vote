@@ -24,7 +24,7 @@ def test_mock_login_creates_user_with_zero_balance(client):
     assert set(user) == {
         "id", "nickname", "avatar_url", "city", "district", "community", "flower_balance",
         "growth_value", "level_name", "next_level_name", "next_level_value",
-        "enrolled_count", "submission_count", "received_like_count", "flower_debt", "frozen", "invite_code", "created_at",
+        "enrolled_count", "submission_count", "received_like_count", "flower_debt", "frozen", "invite_code", "created_at", "share_source",
     }
 
     # second login: same user

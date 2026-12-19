@@ -59,7 +59,8 @@
     const headers = multipart ? {} : { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(url, { method, headers, body: multipart ? body : JSON.stringify(body) });
-    if (res.ok && res.headers.get("content-type")?.includes("spreadsheetml")) return res.blob();
+    const type = res.headers.get("content-type") || "";
+    if (res.ok && (type.includes("spreadsheetml") || type.startsWith("image/webp"))) return res.blob();
     const data = await res.json().catch(() => null);
     if (res.status === 401 && !path.startsWith("/admin/auth/")) {
       const msg = (data && data.detail) || "登录已失效，请重新登录";
@@ -206,14 +207,15 @@
   });
 
   function route() {
+    const finance = location.hash.split("?")[0] === "#opc-finance";
     const policy = location.hash === "#opc-policy";
     const storePage = Object.hasOwn(storeRoutes,location.hash.slice(1)) && storeRoutes[location.hash.slice(1)];
     const applications = location.hash === "#opc-applications";
-    const requested = storePage ? "products" : (policy || applications) ? "opc" : location.hash.slice(1);
+    const requested = storePage ? "products" : (finance || policy || applications) ? "opc" : location.hash.slice(1);
     const tab = me.tabs.includes(requested) && Object.hasOwn(TABS,requested) ? requested : me.tabs[0];
     nav.querySelectorAll("a[data-tab]").forEach(link => {
       link.hidden = !me.tabs.includes(link.dataset.tab);
-      const matchesOpc = tab !== "opc" || link.hash === (applications ? "#opc-applications" : "#opc");
+      const matchesOpc = tab !== "opc" || link.hash === (finance ? "#opc-finance" : applications ? "#opc-applications" : "#opc");
       if (matchesOpc && link.dataset.tab === tab && (!link.dataset.store || link.dataset.store === (storePage?.area || "cash"))) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
@@ -229,7 +231,9 @@
     const dlg = $("#dialog");
     if (dlg.open) dlg.close();
     main.innerHTML = "";
-    if (applications && tab === "opc") {
+    if (finance && tab === "opc") {
+      busy(null,null,()=>financePanel({main,api,esc,busy,toast,fmtTime,admin:me.role==="admin"}));
+    } else if (applications && tab === "opc") {
       busy(null, null, () => opcApplications({main, api, esc, busy, toast, fmtTime}));
     } else if (policy && tab === "opc") {
       busy(null,null,()=>opcPolicy({main,api,esc,busy,toast,back:()=>{location.hash="opc";}}));
@@ -329,7 +333,7 @@
   /** Yuan text input -> integer fen (rounded so 19.9 * 100 float error cannot leak through); NaN when not a number. */
   const toFen = (v) => (/^\s*\d+(\.\d{0,2})?\s*$/.test(v) ? Math.round(parseFloat(v) * 100) : NaN);
   const PAY_KIND = { pay: "支付", refund: "退款" };
-  const PAY_STATUS = { pending: "处理中", processing: "微信处理中", success: "成功", failed: "失败", abnormal: "异常", closed: "已关闭" };
+  const PAY_STATUS = { pending: "待确认", processing: "微信处理中", success: "成功", failed: "失败", abnormal: "异常", mismatch: "退款回执不符，请核实，勿重复退款", closed: "已关闭" };
   const REFUNDABLE = ["pending_shipment", "shipped", "completed"];
   const REFUND_FAILED = "退款失败：请稍后重试或线下退款";
   const LOGISTICS_TEXT = { 1: "快递", 2: "同城配送", 3: "虚拟商品", 4: "用户自提" };
@@ -356,7 +360,7 @@
     const pays = (o.payments || []).map((p) => `<div class="pay-row"><span>${PAY_KIND[p.kind] || esc(p.kind)} ${yuan(p.amount)}</span>
       <span class="pay-st ${esc(p.status)}">${PAY_STATUS[p.status] || esc(p.status)}</span><span>${esc(p.out_no)}${p.wx_id ? ` · 微信 ${esc(p.wx_id)}` : ""}</span>
       <span>${fmtTime(p.created_at)}</span>${p.wechat_after_offline ? `<span class="pay-st abnormal">微信也已退款，可能重复退款</span>` : ""}</div>`).join("");
-    return `<p class="feed-info">实付 <b>${yuan(o.pay_amount)}</b> · 抵扣 <b>${o.deduct_flowers}</b> 朵 · 商户单号 ${esc(o.out_trade_no || "—")}${o.transaction_id ? ` · 微信单号 ${esc(o.transaction_id)}` : ""}
+    return `<p class="feed-info">${o.actual_paid_cents == null && !o.paid_at ? "应付" : "实付"} <b>${yuan(o.actual_paid_cents ?? o.pay_amount)}</b>${o.buyer_shipping_cents ? "（含运费 "+yuan(o.buyer_shipping_cents)+"）" : ""}${o.refund_cents ? " · 已退 "+yuan(o.refund_cents) : ""}${o.has_finance && me.tabs.includes("opc") ? ` · <a href="#opc-finance?order=${o.id}">核算与运费</a>` : ""} · 抵扣 <b>${o.deduct_flowers}</b> 朵 · 商户单号 ${esc(o.out_trade_no || "—")}${o.transaction_id ? ` · 微信单号 ${esc(o.transaction_id)}` : ""}
       ${o.paid_at ? ` · 支付于 ${fmtTime(o.paid_at)}` : o.expire_at ? ` · 超时 ${fmtTime(o.expire_at)}` : ""}</p>${pays ? `<div class="pay-list">${pays}</div>` : ""}`;
   }
 
@@ -386,7 +390,7 @@
         button.onclick = async () => {
           const note = action === "reject" ? prompt("请填写给用户的驳回原因") : "";
           if (action === "reject" && !note?.trim()) return;
-          if (action === "approve" && !confirm(`确认退回 ${cash ? yuan(o.pay_amount) + " 和 " + o.deduct_flowers : o.total_price} 朵小红花？${o.status === "pending_shipment" ? "将恢复库存。" : "发货后不自动回补库存。"}`)) return;
+          if (action === "approve" && !confirm(`确认退回 ${cash ? yuan(o.pay_amount-(o.refund_cents||0)) + " 和 " + o.deduct_flowers : o.total_price} 朵小红花？${o.status === "pending_shipment" ? "将恢复库存。" : "发货后不自动回补库存。"}`)) return;
           const res = await busy(button,null,()=>api(`/admin/orders/${o.id}/after-sale`,{method:"POST",body:{case_id:sale.id,action,note}}));
           if (res) { toast(res.label, res.status === "failed"); loadOrders(); refreshCounts(); }
         };
@@ -398,8 +402,9 @@
       const acts = document.createElement("div");
       acts.className = "actions";
       acts.style.marginTop = "10px";
-      if (!sale?.active && REFUNDABLE.includes(o.status)) {
-        acts.innerHTML = `<button class="btn small danger" type="button" data-act="refund">全额退款</button>`;
+      const abnormal = ["pending_payment", "closed"].includes(o.status) && (o.payments || []).some(p => p.kind === "pay" && p.status === "abnormal");
+      if (!sale?.active && (abnormal || REFUNDABLE.includes(o.status))) {
+        acts.innerHTML = `<button class="btn small danger" type="button" data-act="refund">${abnormal ? "核实并退回异常实收" : "全额退款"}</button>`;
       } else {
         // The server decides (failed / abnormal / stuck); offline only when WeChat cannot still pay out.
         acts.innerHTML = (o.refund_retryable ? `<button class="btn small" type="button" data-act="retry">重试退款</button>` : "")
@@ -411,10 +416,19 @@
         if (!btn) return;
         const act = btn.dataset.act;
         const done = (msg, isErr = false) => { toast(msg, isErr); loadOrders(); refreshCounts(); };
-        // 200 with the refund failed / abnormal (offline allowed) means WeChat refused it.
-        const refunded = (res, msg) => (res.refund_offline_allowed ? done(REFUND_FAILED, true) : done(msg));
+        const refunded = (res, msg) => {
+          const status = latestRefund(res)?.status;
+          if (status === "mismatch") return done(PAY_STATUS.mismatch, true);
+          if (status === "pending") return done("退款结果待确认，请勿线下重复退款", true);
+          return res.refund_offline_allowed ? done(REFUND_FAILED, true) : done(msg);
+        };
         if (act === "refund") {
-          if (!confirm(`确定对订单 #${o.id} 全额退款 ${yuan(o.pay_amount)}？抵扣的 ${o.deduct_flowers} 朵小红花会退回用户。`)) return;
+          const message = o.status === "closed"
+            ? `订单 #${o.id} 已关闭。确认按微信核实的异常实收金额退款？库存和小红花已退回，不会重复处理。`
+            : o.status === "pending_payment"
+            ? `订单 #${o.id} 支付金额异常。确认按微信核实的实收金额退款并退回抵扣的小红花？`
+            : `确定对订单 #${o.id} 退清余款 ${yuan(o.pay_amount-(o.refund_cents||0))}？抵扣的 ${o.deduct_flowers} 朵小红花会退回用户。`;
+          if (!confirm(message)) return;
           const res = await busy(btn, null, () => api(`/admin/orders/${o.id}/refund`, { method: "POST" }));
           if (res) refunded(res, `#${o.id} 已发起退款`);
         } else if (act === "retry") {
@@ -478,10 +492,11 @@
   function offlineRefundDialog(o, onDone) {
     const dlg = $("#dialog");
     const refund = latestRefund(o);
+    if (!refund || !(refund.amount > 0)) return toast("缺少有效退款流水，请刷新核对", true);
     dlg.innerHTML = `<form method="dialog">
       <h2>标记已线下退款 · #${o.id}</h2>
       <p class="hint" style="margin:0">标记前请先在微信支付商户平台按退款单号 ${esc(refund ? refund.out_no : "—")} 查询，确认这笔退款没有成功（建议先点「重试退款」，微信按同一单号处理，不会重复退）。</p>
-      <p class="hint" style="margin:0">仅在已通过其他渠道把 ${yuan(o.pay_amount)} 退给用户后使用。标记后订单变为「已退款」，无法撤销。</p>
+      <p class="hint" style="margin:0">仅在已通过其他渠道把 ${yuan(refund.amount)} 退给用户后使用。标记后订单变为「已退款」，无法撤销。</p>
       <label>备注（必填，说明如何退的）<input name="note" maxlength="200" required></label>
       <p class="error" hidden></p>
       <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn danger" value="save">确认标记</button></div>
@@ -659,7 +674,8 @@
         <label>最多抵扣（元）<input name="max_deduct_cash" inputmode="decimal" placeholder="如 15.00，须小于现金价" value="${p && p.cash_price > 0 ? fenText(p.max_deduct_cash) : ""}"></label></div>
       <div class="grid2" data-mode="cash">
         <label>单件成本（元）<input name="cost_cents" inputmode="decimal" value="${fenText(p?.cost_cents ?? 0)}"></label>
-        <label>每单运费成本（元）<input name="shipping_cost_cents" inputmode="decimal" value="${fenText(p?.shipping_cost_cents ?? 0)}"></label>
+        <label>向用户收取运费（元，包邮填 0）<input name="buyer_shipping_cents" inputmode="decimal" value="${fenText(p?.buyer_shipping_cents ?? 0)}"></label>
+        <label>每单运费模板（元，缺少实际运费时使用）<input name="shipping_cost_cents" inputmode="decimal" value="${fenText(p?.shipping_cost_cents ?? 0)}"></label>
       </div>
       <label ${mode0==="cash"?"":"hidden"}>参考价 / 划线价（元，可选）<input name="list_price" inputmode="decimal" value="${p?.list_price ? fenText(p.list_price) : ""}"></label>
       <div class="grid2"><label>库存<input name="stock" type="number" min="0" step="1" required value="${p ? p.stock : 999}"></label>
@@ -720,7 +736,7 @@
       }
       if (!Number.isInteger(body.sort_order)) return fail("排序需为整数");
       if (form.mode.value === "cash") {
-        for (const key of ["cost_cents","shipping_cost_cents"]) {
+        for (const key of ["cost_cents","shipping_cost_cents","buyer_shipping_cents"]) {
           const amount = toFen(form.elements[key].value);
           if (!Number.isSafeInteger(amount) || amount > 2147483647) return fail("请填写有效的单件成本和运费成本（元，非负，最多两位小数）");
           body[key] = amount;
@@ -739,7 +755,7 @@
         const price = Number(form.price.value);
         if (!Number.isInteger(price) || price < 1) return fail("请填写大于 0 的整数价格（朵）");
         if (form.kind.value === "charity") body.storefront = false;
-        Object.assign(body, { kind: form.kind.value, price, cash_price: 0, max_deduct_cash: 0, list_price: form.list_price.value.trim() ? toFen(form.list_price.value) : 0 });
+        Object.assign(body, { kind: form.kind.value, price, buyer_shipping_cents: 0, cash_price: 0, max_deduct_cash: 0, list_price: form.list_price.value.trim() ? toFen(form.list_price.value) : 0 });
       }
       const file = form.photo.files[0];
       const res = await busy(e.submitter, err, async () => {
@@ -817,7 +833,7 @@
         <span class="badge ${ledger.debt ? "locked" : "active"}" style="margin-left:8px">欠款 ${ledger.debt} 朵</span>
         <span class="badge ${user.frozen ? "disabled" : "active"}">${user.frozen ? "已冻结" : "正常"}</span></p>
       ${user.frozen && user.frozen_reason ? `<p class="hint" style="margin:4px 0 0">冻结原因：${esc(user.frozen_reason)}</p>` : ""}
-      <p>今日打卡 ${progress.today.checked_in?"已完成":"待完成"} · 投稿奖励 ${progress.today.uploads_rewarded}/${progress.today.upload_limit} · 点赞所得 ${progress.today.liker_flowers}/${progress.today.liker_cap} 朵</p><p>邀请伙伴 ${progress.invites.rewarded} 人已奖励，${progress.invites.pending} 人待达标</p>
+      <p>今日打卡 ${progress.today.checked_in?"已完成":"待完成"} · 投稿奖励 ${progress.today.uploads_rewarded}/${progress.today.upload_limit} · 点赞所得 ${progress.today.liker_flowers}/${progress.today.liker_cap} 朵</p><p>邀请伙伴 ${progress.invites.rewarded} 人已奖励，${progress.invites.capped || 0} 人达上限未奖励，${progress.invites.pending} 人待达标</p>
       <form class="adjust" id="adjust">
         <label>增减数量<input name="delta" type="number" step="1" required placeholder="如 50 或 -20"></label>
         <label>备注（必填，用户可见）<input name="note" maxlength="200" required placeholder="如：线下活动补发"></label>
@@ -921,7 +937,7 @@
     return box;
   }
 
-  const INVITE_TEXT = { pending: "待奖励", rewarded: "已奖励", invalid: "已作废" };
+  const INVITE_TEXT = { capped: "当日已达上限", pending: "待奖励", rewarded: "已奖励", invalid: "已作废" };
 
   async function loadInvitations(uid, box) {
     const data = await busy(null, null, () => api("/admin/invitations", { params: { inviter_id: uid, page_size: PAGE_SIZE } }));
@@ -1061,7 +1077,7 @@
   const RULE_GROUPS = [
     ["投稿奖励", [["upload.amount", "每次奖励（朵）", 0, 1000], ["upload.daily_limit", "每天最多奖励几次", 1, null]]],
     ["连续创作打卡", [["streak.cycle_days", "一轮几天", 1, null], ["streak.cycle_bonus", "满一轮额外奖励（朵）", 0, 1000]]],
-    ["邀请好友", [["invite.inviter", "邀请人奖励（朵）", 0, 1000], ["invite.invitee_first", "被邀请人首投奖励（朵）", 0, 1000]]],
+    ["邀请好友（V2 固定规则）", [["invite.inviter", "首件作品审核通过奖励邀请人（朵）", 10, 10], ["invite.daily_limit", "每人每天最多奖励次数", 3, 3]]],
     ["点赞", [["like.owner", "作者每被赞一次（朵）", 0, 1000], ["like.liker_every", "点赞者每几次有效点赞奖励一次", 1, null], ["like.liker_amount", "点赞者每次奖励（朵）", 0, 1000],
       ["like.liker_daily_cap", "点赞者每天奖励上限（朵）", 0, null], ["like.work_cap", "单作品点赞加分享奖励上限（朵）", 0, 1000]]],
     ["分享与登录", [["share.amount", "分享带来点赞的奖励（朵）", 0, 1000], ["checkin.amount", "每日登录奖励（朵）", 0, 1000]]],
@@ -1084,7 +1100,7 @@
 
   function renderRulesForm(cur) {
     const card = $("#rules-card");
-    const num = (path, min, max, value) => `<input name="${path}" data-path="rules.${path}" type="number" step="1" required min="${min}" ${max != null ? `max="${max}"` : ""} value="${esc(value)}">`;
+    const num = (path, min, max, value) => `<input name="${path}" data-path="rules.${path}" type="number" step="1" ${path.startsWith("invite.") ? "readonly" : ""} required min="${min}" ${max != null ? `max="${max}"` : ""} value="${esc(value)}">`;
     card.innerHTML = `<form class="rules-form" novalidate>
       <div class="hint" style="margin:0">当前是第 <b>${cur.version}</b> 版（${fmtTime(cur.created_at)}，${esc(cur.note)}）</div>
       ${RULE_GROUPS.map(([title, fields]) => `<fieldset><legend>${title}</legend><div class="grid2">${fields.map(([path, label, min, max]) =>
@@ -1118,6 +1134,7 @@
           (rules[g] ||= {})[k] = raw === "" ? null : Number(raw);
         }
       }
+      rules.invite.invitee_first = 0;
       rules.streak.day_bonus = {};
       dayBox.querySelectorAll("input").forEach((i) => {
         const v = Number(i.value || 0);
@@ -1132,7 +1149,10 @@
         if (live(card)) { rulesState.page = 1; renderRulesForm(res); loadRuleVersions(); }
       }
     });
-    card._load = (rules) => { renderRulesForm({ ...cur, rules }); };
+    card._load = (rules) => {
+      // Restore adjustable settings without importing obsolete V1 invite bonuses.
+      renderRulesForm({ ...cur, rules: { ...rules, invite: cur.rules.invite } });
+    };
   }
 
   async function loadRuleVersions() {
@@ -1155,7 +1175,7 @@
       card.querySelector("[data-load]")?.addEventListener("click", () => {
         const rc = $("#rules-card");
         if (rc) rc._load(v.rules);
-        toast(`已把第 ${v.version} 版参数载入表单，填写说明后保存才会生效`);
+        toast(`已把第 ${v.version} 版参数载入表单，邀请奖励沿用 V2 固定规则，保存后生效`);
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
       list.append(card);

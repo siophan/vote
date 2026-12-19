@@ -2,6 +2,7 @@
 (every 5 minutes; a month already settled is left as it is, so it settles within minutes of
 00:00 Beijing time on the 1st whatever the server's time zone):
 
+    python -m app.jobs close-commissions          close due commissions on/after the 10th (Beijing time)
     python -m app.jobs close-expired                close unpaid cash orders past expire_at
     python -m app.jobs auto-confirm                 confirm receipt of orders shipped AUTO_CONFIRM_DAYS ago
                                                     (vote-jobs.service runs it right after close-expired)
@@ -38,7 +39,16 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("auto-confirm", help=f"发货满 {AUTO_CONFIRM_DAYS} 天未确认收货的订单自动确认收货（有售后处理中的跳过）")
     p_opc = sub.add_parser("settle-monthly-tiers", help="核定 OPC 主理人上月归属成交额与次月分润档位")
     p_opc.add_argument("--month", dest="stat_month", type=_stat_month, default=None, help="指定结算月份 YYYY-MM，须是已结束的月份（默认上自然月）")
+    sub.add_parser("close-commissions", help="每月 10 日起结算上月及以前的到期分润")
     args = ap.parse_args(argv)
+    if args.cmd == "close-commissions":
+        from app.services.settlements import close_due
+        with SessionLocal() as db:
+            result = close_due(db)
+            db.commit()
+            if result["count"]:
+                print(result["message"])
+        return 0
 
     if args.cmd == "settle-monthly-tiers":
         with SessionLocal() as db:

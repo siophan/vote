@@ -51,7 +51,6 @@ Page({
     const me = auth.isLoggedIn() ? api.get('/me').catch(() => null) : Promise.resolve(null)
     return Promise.all([api.get(`/submissions/${this.data.id}`), me])
       .then(([work, me]) => {
-        if (me) getApp().globalData.user = me
         work = Object.assign({}, work, { feed_token: withTokenPrefix(work.feed_token) })
         this.setData({
           work,
@@ -111,7 +110,7 @@ Page({
     const { work, liked, liking, isMine, votingClosed } = this.data
     if (liking || liked) return
     if (isMine) return ui.toast('不能给自己的作品点赞')
-    if (votingClosed) return ui.toast('本赛事已结束点赞')
+    if (votingClosed) return ui.toast(work.voting_disabled_reason || '本赛事已结束点赞')
     if (work.status !== 'approved') return ui.toast('作品审核通过后才能点赞')
     this.setData({ liking: true })
     // 只在有合法来源时才带 from_user_id（不能传空串或 null）
@@ -157,10 +156,10 @@ Page({
   onShareAppMessage() {
     const work = this.data.work || {}
     if (work.status !== 'approved') {
-      return { title: '龄花里｜用一条视频参加身边的比赛', path: share.withFrom('/pages/home/home') }
+      return share.card({ title: '龄花里｜用一条视频参加身边的比赛', path: '/pages/home/home' })
     }
     const template = work.share_template || this.shareDefault || '{作品}｜来看看我的参赛作品'
     const title = share.shareTitle(template, { work: work.title || '龄花里作品', event: work.event_title })
-    return { title, path: share.withFrom(`/pages/work/work?id=${this.data.id}`) }
+    return share.card({ title, path: `/pages/work/work?id=${this.data.id}`, imageUrl: work.cover_url || undefined })
   }
 })

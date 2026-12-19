@@ -1,4 +1,10 @@
 <view class="page-wrap plain">
+  <view wx:if="{{loading}}" class="empty">正在读取个人资料…</view>
+  <view wx:elif="{{!ready}}" class="empty">
+    <view>请重新加载当前账号的资料后再编辑</view>
+    <button class="btn btn-outline btn-small" bindtap="loadProfile">重新加载</button>
+  </view>
+  <block wx:else>
   <view class="avatar-block">
     <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
       <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
@@ -29,4 +35,5 @@
   </view>
 
   <button class="btn btn-primary btn-block save" hover-class="btn-hover" loading="{{saving}}" bindtap="save">保存</button>
+  </block>
 </view>

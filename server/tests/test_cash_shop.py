@@ -60,6 +60,7 @@ def test_quote_endpoint(client, db):
     r = client.post(f"{API}/orders/quote", json={"product_id": p.id}, headers=h)
     assert r.status_code == 200
     assert r.json() == {
+        "buyer_id": client.get(f"{API}/me", headers=h).json()["id"],
         "cash_total": 3990, "deduct_cash": 1500, "deduct_flowers": 1500,
         "pay_amount": 2490, "flower_balance": 2300, "flower_rate": 100,
     }

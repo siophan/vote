@@ -103,12 +103,12 @@ def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
     assert led["risk_amt"] == "5.00"
     assert led["manager_amt"] == "30.00"
     assert led["channel_amt"] == "25.00"
-    assert led["status"] == "settled"
+    assert led["status"] == "waiting"
 
     # Verify manager's mini-program OPC dashboard
     dash = client.get("/api/v1/me/opc", headers=mgr_headers).json()
     assert dash["is_manager"] is True
-    assert dash["manager"]["settled_commission"] == "30.00"
+    assert dash["manager"]["settled_commission"] == "0.00"
     assert dash["manager"]["attributed_users"] == 1
 
     # 4. Refund order -> commission ledger reversed
@@ -118,7 +118,7 @@ def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
     assert led_after.status == "reversed"
     assert led_after.reversed_at is not None
 
-    # 5. Unattributed buyer -> CHANNEL_SELF with "平台待分配"
+    # 5. Natural buyer: no channel commission
     u2_headers = login(client, "opc_buyer_unattr")
     o2 = client.post("/api/v1/orders", headers=u2_headers, json={
         "expected_quote": cash_quote(client, u2_headers, prod.id, False),
@@ -127,11 +127,7 @@ def test_opc_end_to_end_order_pay_refund_and_hold(client, db):
     }).json()["id"]
     client.post(f"/api/v1/orders/{o2}/pay", headers=u2_headers)
     client.post(f"/api/v1/pay/mock/{o2}/succeed", headers=u2_headers)
-    led2 = db.query(CommissionLedger).filter_by(order_id=o2).one()
-    assert led2.source_type == "CHANNEL_SELF"
-    assert led2.manager_amt == Decimal("0.00")
-    assert led2.channel_amt == Decimal("55.00")
-    assert led2.channel_account_label == "平台待分配"
+    assert db.query(CommissionLedger).filter_by(order_id=o2).count() == 0
 
     # 6. Monthly tier settlement endpoint works cleanly
     # (only a finished month can be settled)

@@ -45,7 +45,7 @@ class MockPayClient:
     def close(self, out_trade_no: str) -> None:
         return None
 
-    def refund(self, out_trade_no: str, out_refund_no: str, amount: int) -> str:
+    def refund(self, out_trade_no: str, out_refund_no: str, amount: int, *, total: int | None = None) -> str:
         return "SUCCESS"
 
     def parse_notify(self, headers: Mapping[str, str], body: bytes) -> dict:

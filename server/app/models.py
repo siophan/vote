@@ -322,6 +322,7 @@ class Product(TimestampMixin, Base):
     storefront: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     list_price: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     cost_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    buyer_shipping_cents: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     shipping_cost_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
@@ -366,6 +367,9 @@ class Order(TimestampMixin, Base):
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # NULL captured_at denotes a pre-V2 order. Never infer a new order's owner from later scans.
+    source_captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_promoter_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
     # Cash mall (amounts in cents). total_price stays "flowers consumed by this order".
     cash_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     deduct_cash: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -392,9 +396,18 @@ class Order(TimestampMixin, Base):
 
     product: Mapped[Product] = relationship(lazy="joined", innerjoin=True)
     user: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+    finance: Mapped["OrderFinance | None"] = relationship(lazy="selectin", viewonly=True)
     payments: Mapped[list["Payment"]] = relationship(
         lazy="selectin", order_by="Payment.id", back_populates="order"
     )
+
+    @property
+    def abnormal_receipt(self) -> int | None:
+        # For a mismatched transaction no normal sale was booked. The refund
+        # request records the amount confirmed by the provider.
+        if self.paid_at is None and self.status in ("refunding", "refunded"):
+            return next((p.amount for p in reversed(self.payments) if p.kind == "refund"), None)
+        return None
 
     @property
     def is_cash(self) -> bool:
@@ -505,7 +518,7 @@ class Invitation(Base):
 
     invitee_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     inviter_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending / rewarded / invalid
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending / rewarded / capped / invalid
     first_submission_id: Mapped[int | None] = mapped_column(ForeignKey("submissions.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -515,6 +528,7 @@ class Promoter(TimestampMixin, Base):
     """OPC 主理人 / 渠道服务中心."""
 
     __tablename__ = "promoters"
+    owner_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
@@ -578,13 +592,37 @@ class SmsDelivery(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class PromotionEvent(Base):
+    """Server-observed lifecycle. No raw QR payload or personal contact data."""
+    __tablename__ = "promotion_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    promoter_id: Mapped[int] = mapped_column(ForeignKey("promoters.id"), index=True)
+    origin: Mapped[str] = mapped_column(String(12))
+    action: Mapped[str] = mapped_column(String(12))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"))
+
+
+class PromotionSource(Base):
+    """First valid commercial source. No commissions until a cash payment succeeds."""
+    __tablename__ = "promotion_sources"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    promoter_id: Mapped[int] = mapped_column(ForeignKey("promoters.id"), index=True)
+    origin: Mapped[str] = mapped_column(String(12))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class UserAttribution(Base):
-    """用户归属关系：首单/专属码注册即锁定，12 个月一期，复购或服务记录自动顺延."""
+    """用户归属关系：首笔现金订单支付锁定，12 个月一期，复购或服务记录自动顺延."""
 
     __tablename__ = "user_attributions"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     owner_promoter_id: Mapped[int] = mapped_column(ForeignKey("promoters.id"), index=True, nullable=False)
+    source_origin: Mapped[str | None] = mapped_column(String(12))
     first_order_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -600,6 +638,66 @@ class MonthlyTier(Base):
     attributed_gmv: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0.00"))
     tier: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class OrderFinance(Base):
+    """Only new cash orders have a snapshot. Amounts in cents."""
+    __tablename__ = "order_finance"
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    basis: Mapped[dict] = mapped_column(JSON)
+    actual_shipping: Mapped[int | None] = mapped_column(Integer)
+    refunded: Mapped[int] = mapped_column(Integer, default=0)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    posted_period: Mapped[str | None] = mapped_column(String(7))
+    dirty: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class FinanceChange(Base):
+    __tablename__ = "finance_changes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[int] = mapped_column(Integer)
+    reference: Mapped[str] = mapped_column(String(100), unique=True)
+    note: Mapped[str] = mapped_column(String(200))
+    actor: Mapped[int | None] = mapped_column(ForeignKey("admin_accounts.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CommissionPosting(Base):
+    """Immutable signed order movements in one monthly close."""
+    __tablename__ = "commission_postings"
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), primary_key=True)
+    manager_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("promoters.id"), index=True)
+    manager_bill_id: Mapped[int | None] = mapped_column(ForeignKey("commission_bills.id"), index=True)
+    channel_bill_id: Mapped[int | None] = mapped_column(ForeignKey("commission_bills.id"), index=True)
+    figures: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CommissionBill(Base):
+    __tablename__ = "commission_bills"
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    __table_args__ = (
+        UniqueConstraint("promoter_id", "owner_user_id", "period", name="uq_commission_payee_period"),
+        Index("uq_commission_unassigned_period", "promoter_id", "period", unique=True,
+              postgresql_where=text("owner_user_id IS NULL"), sqlite_where=text("owner_user_id IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), index=True)
+    promoter_id: Mapped[int] = mapped_column(ForeignKey("promoters.id"))
+    name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[int] = mapped_column(Numeric(18, 0))
+    carry: Mapped[int] = mapped_column(Numeric(18, 0), default=0)
+    state: Mapped[str] = mapped_column(String(16), default="pending")
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("admin_accounts.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_by: Mapped[int | None] = mapped_column(ForeignKey("admin_accounts.id"))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reference: Mapped[str | None] = mapped_column(String(100), unique=True)
 
 
 class CommissionLedger(Base):

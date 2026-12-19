@@ -1,0 +1,21 @@
+<view class="opc-card">
+  <view class="oc-h">我的月度对账单</view>
+  <view class="oc-tip">确认收货满 7 天且售后已结束的订单，每月 10 日结算上月及更早的合格订单。已结算订单退款，在后续账单冲回。</view>
+  <view wx:for="{{billRows}}" wx:key="id" wx:for-item="bill">
+    <view class="led-row" data-id="{{bill.id}}" bindtap="viewBill">
+      <view><view class="lr-t">{{bill.period}} · {{bill.label}}</view>
+        <view class="lr-s">{{bill.name}} · 本期 ¥{{bill.current}} · 结转 ¥{{bill.previous}}</view></view>
+      <view class="tr-o">¥{{bill.total}} {{selectedBill === bill.id ? '收起' : '›'}}</view>
+    </view>
+    <view wx:if="{{selectedBill === bill.id}}" class="bill-lines">
+      <view class="led-row" wx:for="{{billItems}}" wx:key="order">
+        <view><view class="lr-t">#{{item.order}} · {{item.kind}}</view>
+          <view class="lr-s">净利变动 ¥{{item.net}} · {{item.rate}}%</view></view>
+        <view class="tr-o">¥{{item.total}}</view>
+      </view>
+    </view>
+  </view>
+  <view class="oc-tip" wx:if="{{loadingBills}}">查询中…</view>
+  <view class="oc-tip" wx:elif="{{billError || billMore}}" bindtap="loadBills">{{billError ? '查询失败，点击重试' : '查看更多账单 ›'}}</view>
+  <view class="oc-tip" wx:elif="{{!billRows.length}}">暂无月度账单</view>
+</view>

@@ -2,7 +2,7 @@ const api = require('../../utils/request')
 const auth = require('../../utils/auth')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
-const { chooseAddress } = require('../../utils/address')
+const { chooseRedemptionAddress } = require('../../utils/address')
 const { payOrder, paidText } = require('../../utils/pay')
 
 const STATUS_TABS = [
@@ -84,7 +84,7 @@ Page({
   },
 
   onHide() { this.stopTimer() },
-  onUnload() { this.stopTimer() },
+  onUnload() { this.loadTicket = null; this.stopTimer() },
 
   stopTimer() {
     if (this.timer) clearInterval(this.timer)
@@ -135,7 +135,13 @@ Page({
   },
 
   load() {
-    if (!auth.isLoggedIn()) {
+    const ticket = this.loadTicket = (this.loadTicket || 0) + 1
+    const token = auth.getToken()
+    if (token !== this.ordersToken) {
+      this.ordersToken = token
+      this.setData({ orders: [], filteredOrders: [], selections: [], loading: true, error: '', needLogin: false })
+    }
+    if (!token) {
       this.showLoginPrompt()
       return Promise.resolve()
     }
@@ -144,6 +150,8 @@ Page({
       this.flowersOnly ? api.get('/shop/redemptions', null, { auth: true }) : Promise.resolve([])
     ])
       .then(([orders, selections]) => {
+        if (ticket !== this.loadTicket) return
+        if (token !== auth.getToken()) return this.load()
         const list = orders
           .filter((o) => !this.flowersOnly || !o.cash_total)
           .map((o) =>
@@ -154,7 +162,10 @@ Page({
               created: format.datetime(o.created_at),
               totalText: format.number(o.total_price),
               isCash: o.cash_total > 0,
-              payText: format.yuan(o.pay_amount),
+              payText: format.yuan(o.actual_paid_cents == null ? o.pay_amount : o.actual_paid_cents),
+              paymentLabel: o.paid_at || o.actual_paid_cents != null ? '实付' : '应付',
+              freightText: format.yuan(o.buyer_shipping_cents || 0),
+              refundText: format.yuan(o.refund_cents || 0),
               deductFlowersText: format.number(o.deduct_flowers),
               minutesLeft: minutesLeft(o, Date.now())
             })
@@ -163,6 +174,8 @@ Page({
         this.applyFilter()
       })
       .catch((err) => {
+        if (ticket !== this.loadTicket) return
+        if (token !== auth.getToken()) return this.load()
         if (err.cancelled) return this.showLoginPrompt()
         this.setData({ loading: false, error: err.message })
       })
@@ -193,6 +206,8 @@ Page({
 
   async updateSelection(e) {
     if (this.data.selectionBusy) return
+    const token = auth.getToken()
+    if (!token || token !== this.ordersToken) return this.load()
     const { id, remove } = e.currentTarget.dataset
     const item = this.data.selections.find((p) => p.id === id)
     if (!item) return
@@ -202,7 +217,9 @@ Page({
         await api.request('/shop/redemptions/' + id, { method: 'DELETE', auth: true })
       } else {
         if (!(await ui.confirm('确认兑换「' + item.name + '」', '将使用 ' + item.price + ' 朵小红花。', '选择地址'))) return
-        const address = await chooseAddress()
+        if (token !== auth.getToken()) return this.load()
+        const address = await chooseRedemptionAddress(auth.getDeliveryAddress())
+        if (token !== auth.getToken()) return this.load()
         await api.post('/orders', { product_id: id, from_selection: true, expected_price: item.price, address })
         ui.toast('兑换成功')
       }

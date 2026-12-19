@@ -75,7 +75,7 @@ def test_summary_shape_and_values(client, monkeypatch):
         "balance": 0, "debt": 0,
         "today": {"checked_in": False, "uploads_rewarded": 0, "upload_limit": 3, "liker_flowers": 0, "liker_cap": 5},
         "streak": {"days": 0, "cycle_day": 0, "next_bonus": 0, "today_counted": False},
-        "invites": {"pending": 0, "rewarded": 0},
+        "invites": {"pending": 0, "rewarded": 0, "capped": 0},
     }
     _checkin(client, h)
     mine = submit(client, h, event_id=1).json()["id"]
@@ -124,7 +124,7 @@ def test_my_invitations(client):
     assert set(by_id[ids["kid_b"]]["invitee"]) == {"id", "nickname", "avatar_url"}
     assert by_id[ids["kid_b"]]["created_at"]
     s = client.get("/api/v1/me/flowers/summary", headers=inviter).json()
-    assert s["invites"] == {"pending": 1, "rewarded": 1}
+    assert s["invites"] == {"pending": 1, "rewarded": 1, "capped": 0}
     assert client.get("/api/v1/me/invitations", headers=kid_a).json() == {"items": [], "total": 0}
     assert client.get("/api/v1/me/invitations").status_code == 401
 

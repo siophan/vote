@@ -1,19 +1,15 @@
 """Operator APIs for the cash mall: refunds (spec §3 运营端)."""
 
 from hashlib import sha256
-from io import BytesIO
-from tempfile import NamedTemporaryFile
-from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, UploadFile
-from PIL import Image, ImageOps
 from sqlalchemy import select
 
 from app.services import after_sales, storefront
+from app.services.images import encode_image, write_image
 from app.deps import DB, CurrentAdmin, get_current_admin
 from app.config import UPLOADS_DIR
-from app.errors import bad_request
 from app.models import Product, RedemptionSelection, User
 from app.routers.admin import PG, _like, _page, order_admin_out
 from app.schemas import (
@@ -78,34 +74,11 @@ def upload_media(scope: Literal["events", "submissions", "content", "services", 
 
 
 def save_image(file, db, folder_name):
-    limit = 8 * 1024 * 1024
-    raw = file.file.read(limit + 1)
-    if len(raw) > limit:
-        raise bad_request("图片不能超过 8 MB")
-    try:
-        with Image.open(BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as image:
-            if image.width * image.height > 24_000_000:
-                raise bad_request("图片不能超过 2400 万像素")
-            image.thumbnail((1600, 1600))
-            normalized = ImageOps.exif_transpose(image).convert("RGBA")
-            encoded = BytesIO()
-            normalized.save(encoded, format="WEBP", lossless=folder_name=="support", quality=85, exif=b"", icc_profile=b"")
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        raise bad_request("请选择有效的 JPG、PNG 或 WebP 图片") from None
-    content = encoded.getvalue()
+    content = encode_image(file.file, lossless=folder_name == "support")
     name = sha256(content).hexdigest() + ".webp"
-    folder = UPLOADS_DIR / folder_name
-    folder.mkdir(exist_ok=True, parents=True)
-    target = folder / name
+    target = UPLOADS_DIR / folder_name / name
     if not target.exists():
-        with NamedTemporaryFile(dir=folder, delete=False) as tmp:
-            temp_path = Path(tmp.name)
-        try:
-            temp_path.write_bytes(content)
-            temp_path.chmod(0o644)
-            temp_path.replace(target)
-        finally:
-            temp_path.unlink(missing_ok=True)
+        write_image(target, content)
     db.commit()
     return {"image": f"upload:{folder_name}/{name}"}
 
@@ -118,6 +91,7 @@ def product_admin_out(p: Product, cfg=None) -> ProductAdminOut:
         image=p.image,
         cost_cents=p.cost_cents,
         shipping_cost_cents=p.shipping_cost_cents,
+        buyer_shipping_cents=p.buyer_shipping_cents,
     )
 
 

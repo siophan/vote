@@ -1,10 +1,15 @@
 from datetime import UTC, datetime
+from secrets import token_hex
+from typing import BinaryIO
 
+from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import UPLOADS_DIR
 from app.errors import bad_request, not_found
+from app.services.images import encode_image, member_cover_name, write_image
 from app.models import Submission, User
 from app.rules import (
     DUPLICATE_VIDEO_OTHER,
@@ -15,13 +20,15 @@ from app.rules import (
 )
 from app.schemas import FeedPatch, ReviewIn, SubmissionIn
 from app.services.seasons import entry_groups
-from app.services.work_control import decision, record, withdraw_prize
+from app.services.work_control import blocked_ids, decision, record, withdraw_prize
 from app.services.events import enroll, get_event_or_404
 from app.services.review_rewards import on_approved, on_unapproved
 
 SUBMISSION_NOT_FOUND = "作品不存在"
 FEED_INFO_REQUIRED = "请填写视频 token"
 FEED_FIELDS = ("finder_user_name", "feed_id", "feed_token", "cover_url")
+APPROVED_ACTION = "审核通过"
+WITHDRAWN_ACTION = "撤回审核"
 
 
 def ensure_video_unused(db: Session, video_url: str | None, user_id: int, exclude_id: int | None = None) -> None:
@@ -63,7 +70,7 @@ def ensure_feed_info(sub: Submission) -> None:
     (<channel-video>); it also identifies the video, catching repeats whose short
     links differ. finder_user_name + feed_id are optional: when present the work
     page also offers a jump to 视频号 (wx.openChannelsActivity)."""
-    if not sub.feed_token:
+    if not sub.feed_token or not normalize_feed_token(sub.feed_token):
         raise bad_request(FEED_INFO_REQUIRED)
 
 
@@ -77,10 +84,29 @@ def normalize_feed_token(value: str) -> str | None:
     value = value.strip()
     if not value:
         return None
-    return value if value.startswith(FEED_TOKEN_PREFIX) else FEED_TOKEN_PREFIX + value
+    payload = value.removeprefix(FEED_TOKEN_PREFIX).strip()
+    if not payload or payload.startswith(FEED_TOKEN_PREFIX) or any(c.isspace() for c in payload):
+        raise bad_request("请填写有效的视频播放凭证")
+    token = FEED_TOKEN_PREFIX + payload
+    if len(token) > 1000:
+        raise bad_request("视频播放凭证过长")
+    return token
+
+
+def member_cover_file(sub: Submission | None, filename: str | None = None) -> FileResponse:
+    name = member_cover_name(sub.cover_url) if sub else None
+    if not name or not name.startswith(f"{sub.user_id}-") or (filename is not None and name != filename):
+        raise not_found("作品封面不存在")
+    target = UPLOADS_DIR / "submissions" / name
+    if not target.is_file():
+        raise not_found("作品封面不存在")
+    return FileResponse(target, media_type="image/webp", headers={"Cache-Control": "private, no-store"})
 
 
 def _apply_feed_fields(sub: Submission, values: dict) -> None:
+    ref = (values.get("cover_url") or "").strip()
+    if member_cover_name(ref) and ref != sub.cover_url:
+        raise bad_request("不能使用其他投稿的封面")
     for field in FEED_FIELDS:
         value = values.get(field)
         if value is None:
@@ -88,7 +114,7 @@ def _apply_feed_fields(sub: Submission, values: dict) -> None:
         setattr(sub, field, normalize_feed_token(value) if field == "feed_token" else value.strip() or None)
 
 
-def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission:
+def create_submission(db: Session, user: User, data: SubmissionIn, *, cover: BinaryIO | None = None) -> Submission:
     if user.frozen:
         raise bad_request("账号已被冻结，暂不能投稿")
     event = get_event_or_404(db, data.event_id)
@@ -116,7 +142,25 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
     group = data.entry_group or entry_groups(event)[0]
     if group not in entry_groups(event):
         raise bad_request("请选择该赛事的参赛组别")
+    target = None
+    image = encode_image(cover) if cover is not None else None
+    # Enroll locks and rechecks the author for every mode through commit.
     enroll(db, user, event)
+    if not video_url:
+        # No unique video link yet. Serialize retries by author, including
+        # requests retried without a cover after a network timeout.
+        pending = db.scalar(select(Submission.id).where(
+            Submission.user_id == user.id, Submission.event_id == event.id,
+            Submission.status == "pending", Submission.submit_mode == "platform_find",
+            Submission.title == title, Submission.finder_nickname == finder_nickname,
+            Submission.entry_group == group, Submission.id.not_in(blocked_ids()),
+        ).limit(1))
+        if pending is not None:
+            raise bad_request("同一组别已有该昵称的同名作品待审核，请在「我的作品」查看")
+    if image is not None:
+        # A unique file per submission allows rollback and account deletion
+        # without removing another author's or an operator's copy.
+        target = UPLOADS_DIR / "submissions" / f"{user.id}-{token_hex(16)}.webp"
     sub = Submission(
         user_id=user.id,
         event_id=event.id,
@@ -125,16 +169,24 @@ def create_submission(db: Session, user: User, data: SubmissionIn) -> Submission
         submit_mode=submit_mode,
         finder_nickname=finder_nickname,
         video_url=video_url,
+        cover_url=f"upload:submissions/{target.name}" if target else None,
         entry_group=group,
         status="pending",
         upload_day=china_day(),
     )
     db.add(sub)
     try:
+        if target:
+            db.flush()
+            write_image(target, image)
         db.commit()
-    except IntegrityError:  # lost a race on uq_submissions_live_video
+    except Exception as exc:
         db.rollback()
-        raise bad_request(DUPLICATE_VIDEO_OWN) from None
+        if target:
+            target.unlink(missing_ok=True)
+        if isinstance(exc, IntegrityError):  # lost a race on uq_submissions_live_video
+            raise bad_request(DUPLICATE_VIDEO_OWN) from None
+        raise
     db.refresh(sub)
     return sub
 
@@ -153,8 +205,16 @@ def lock_submission(db: Session, submission_id: int) -> Submission:
     return sub
 
 
-def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) -> Submission:
+def _editable_submission(db: Session, submission_id: int) -> Submission:
+    # Account deletion locks the author's works before clearing video identity.
     sub = lock_submission(db, submission_id)
+    if sub.author.deleted_at is not None:
+        raise bad_request("作者已注销，不能审核或编辑该作品")
+    return sub
+
+
+def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) -> Submission:
+    sub = _editable_submission(db, submission_id)
     control = decision(db, sub, data.revision)
     if control.recycled:
         raise bad_request("请先从回收站恢复作品")
@@ -179,8 +239,10 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) ->
         sub.reject_reason = None
         if not was_approved:  # approving it again only updates the fields above
             on_approved(db, sub)
-        from app.services.opc import touch_attribution
-        touch_attribution(db, sub.user_id)
+            # A reversal and re-approval correct the same work, not a new service.
+            if not any(item.get("action") in (APPROVED_ACTION, WITHDRAWN_ACTION) for item in control.history):
+                from app.services.opc import touch_attribution
+                touch_attribution(db, sub.user_id)
     else:
         sub.status = "rejected"
         sub.reject_reason = (data.reason or "").strip() or "未通过审核"
@@ -189,7 +251,7 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) ->
             control.homepage = control.popular = False
             note = withdraw_prize(db, sub.id)
         note = sub.reject_reason + note
-    record(control, actor, "审核通过" if data.action == "approve" else ("撤回审核" if was_approved else "驳回"), note)
+    record(control, actor, APPROVED_ACTION if data.action == "approve" else (WITHDRAWN_ACTION if was_approved else "驳回"), note)
     db.commit()
     db.refresh(sub)
     return sub
@@ -197,7 +259,7 @@ def review_submission(db: Session, submission_id: int, data: ReviewIn, actor) ->
 
 def update_feed_info(db: Session, submission_id: int, data: FeedPatch, actor) -> Submission:
     """Fix the 视频号 info of a submission without changing its status."""
-    sub = lock_submission(db, submission_id)
+    sub = _editable_submission(db, submission_id)
     if data.video_url is not None and data.video_url.strip():
         norm = normalize_video_url(data.video_url)
         if norm is None:

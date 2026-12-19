@@ -30,4 +30,4 @@ try {
 // 把服务入口加回 pages/yangge/tabs.wxml，再发新版本提审。
 const SERVICES_ENABLED = false
 
-module.exports = Object.assign({ SERVICES_ENABLED }, envVersion === 'develop' && inDevtools ? LOCAL : ONLINE)
+module.exports = Object.assign({ SERVICES_ENABLED, QR_ENV: envVersion === 'release' ? 'release' : 'trial' }, envVersion === 'develop' && inDevtools ? LOCAL : ONLINE)

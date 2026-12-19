@@ -12,15 +12,16 @@ from sqlalchemy import Select, case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request, not_found
-from app.models import WorkControl, Event, Like, Season, SeasonEntry, Submission, User
+from app.models import WorkControl, Event, Like, SeasonEntry, Submission, User
 from app.rules import china_day
 from app.zones import open_all_year
 from app.services.common import insert_ignore
+from app.services.events import lock_event
 from app.services.flower_rules import FlowerRules, current_rules
 from app.services.flowers import award, claw_back, find_award
 from app.services.invitations import deleted_openid_prefix
 from app.services.ledger import lock_users
-from app.services.seasons import voting_cutoff
+from app.services.seasons import season_status, voting_cutoff
 from app.services.work_control import blocked_ids, public_filter
 from app.services.presenters import aware
 from app.services.submissions import SUBMISSION_NOT_FOUND, lock_submission
@@ -40,18 +41,36 @@ class LikeResult:
     flower_balance: int
 
 
-def _check_likeable(user: User, sub: Submission, now: datetime) -> None:
+def voting_state(db: Session, sub: Submission, now: datetime) -> tuple[bool, str | None]:
+    """Return event visibility and the reason voting is unavailable, if any."""
+    if not open_all_year(db, sub.event):
+        season = sub.event.season
+        if not db.get(SeasonEntry, sub.event_id) or not season or season.publication not in ("published", "archived"):
+            return False, LIKE_VOTING_CLOSED
+        if season.publication == "archived":
+            return True, LIKE_VOTING_CLOSED
+        if season_status(season) == "即将开始":
+            return True, "赛期尚未开始"
+    if sub.author.frozen:
+        return True, LIKE_AUTHOR_FROZEN
+    ends = voting_cutoff(sub.event)
+    if ends is not None and ends <= now:
+        return True, LIKE_VOTING_CLOSED
+    return True, None
+
+
+def _check_likeable(user: User, sub: Submission) -> None:
     if user.frozen:
         raise bad_request(LIKE_LIKER_FROZEN)
     if sub.user_id == user.id:
         raise bad_request(LIKE_OWN_WORK)
     if sub.status != "approved":
         raise bad_request(LIKE_NOT_APPROVED)
-    if sub.author.frozen:
-        raise bad_request(LIKE_AUTHOR_FROZEN)
-    ends = voting_cutoff(sub.event)
-    if ends is not None and ends <= now:
-        raise bad_request(LIKE_VOTING_CLOSED)
+
+
+def _prior_accounts(user: User):
+    return select(User.id).where(User.deleted_at.is_not(None),
+                                 User.openid.like(deleted_openid_prefix(user.openid) + "%"))
 
 
 def _liked_before_deletion(db: Session, user: User, submission_id: int) -> bool:
@@ -59,9 +78,8 @@ def _liked_before_deletion(db: Session, user: User, submission_id: int) -> bool:
     like on the work (valid or voided): one like per person, not per account.
     Needs no lock: deleted accounts cannot like, and like rows are never
     removed, so the answer cannot change under us."""
-    prior = select(User.id).where(User.openid.like(deleted_openid_prefix(user.openid) + "%")).scalar_subquery()
     return db.scalar(
-        select(Like.id).where(Like.submission_id == submission_id, Like.user_id.in_(prior)).limit(1)
+        select(Like.id).where(Like.submission_id == submission_id, Like.user_id.in_(_prior_accounts(user))).limit(1)
     ) is not None
 
 
@@ -115,21 +133,36 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
     if sub is None:
         raise not_found(SUBMISSION_NOT_FOUND)
     # 1. validate
-    if not open_all_year(db, sub.event):
-        season = db.get(Season, sub.event.season_id) if sub.event.season_id else None
-        if not db.get(SeasonEntry, sub.event_id) or not season or season.publication != "published":
-            raise bad_request(LIKE_VOTING_CLOSED)
+    _, reason = voting_state(db, sub, now)
+    if reason:
+        raise bad_request(reason)
     if db.scalar(blocked_ids().where(WorkControl.work_id == sub.id)):
         raise bad_request(LIKE_NOT_APPROVED)
-    _check_likeable(user, sub, now)
+    _check_likeable(user, sub)
     if _liked_before_deletion(db, user, sub.id):
         return LikeResult(already_liked=True, like_count=sub.like_count, liker_bonus=0,
                           flower_balance=user.flower_balance)
-    # 3. (resolved before the insert, since it is stored on the like row;
-    # a plain read, so the order has no observable effect)
+    # Lock the work, its event, then all users before inserting the FK row.
+    # Delete-account changes a unique user key and cannot upgrade its lock
+    # while a concurrent insert holds KEY SHARE on the very same user.
+    sub = lock_submission(db, sub.id)
+    if sub.status != "approved" or db.scalar(blocked_ids().where(WorkControl.work_id == sub.id)):
+        raise bad_request(LIKE_NOT_APPROVED)
+    lock_event(db, sub.event_id)
     sharer_id = _sharer_id(db, from_user_id, user.id, sub.user_id)
+    users = lock_users(db, *{sub.user_id, user.id, *([sharer_id] if sharer_id else [])})
+    author, liker = users[sub.user_id], users[user.id]
+    if author.frozen or author.deleted_at:
+        raise bad_request(LIKE_AUTHOR_FROZEN)
+    if liker.frozen or liker.deleted_at:
+        raise bad_request(LIKE_LIKER_FROZEN)
+    if sharer_id is not None and users[sharer_id].frozen:
+        sharer_id = None
+    now = datetime.now(UTC)
+    _, reason = voting_state(db, sub, now)
+    if reason:
+        raise bad_request(reason)
     day = china_day(now)
-    # 2. insert-ignore: (user_id, submission_id) is unique
     like_id = db.execute(
         insert_ignore(db, Like)
         .values(
@@ -143,11 +176,6 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
         return LikeResult(already_liked=True, like_count=sub.like_count, liker_bonus=0,
                           flower_balance=user.flower_balance)
 
-    # 4. lock the work and count the like. Re-check under the lock: the work
-    # may have been rejected since the unlocked read above.
-    sub = lock_submission(db, sub.id)
-    if sub.status != "approved" or db.scalar(blocked_ids().where(WorkControl.work_id == sub.id)):
-        raise bad_request(LIKE_NOT_APPROVED)
     sub.like_count += 1
     sub.last_like_at = now
     db.execute(
@@ -155,13 +183,6 @@ def like_submission(db: Session, user: User, submission_id: int, from_user_id: i
         .values(like_count=Event.like_count + 1)
         .execution_options(synchronize_session=False)
     )
-    users = lock_users(db, *{sub.user_id, user.id, *([sharer_id] if sharer_id else [])})
-    author, liker = users[sub.user_id], users[user.id]
-    if author.frozen:
-        raise bad_request(LIKE_AUTHOR_FROZEN)
-    if liker.frozen:
-        raise bad_request(LIKE_LIKER_FROZEN)
-
     version_id, rules = current_rules(db)
     # 5. author first, then the sharer from what is left under work_cap
     _pay_owner_and_share(db, sub, like_id, 1, author, users.get(sharer_id), version_id, rules)
@@ -209,7 +230,8 @@ def liked_ids(db: Session, user: User | None, submission_ids: list[int]) -> set[
     if user is None or not submission_ids:
         return set()
     return set(db.scalars(
-        select(Like.submission_id).where(Like.user_id == user.id, Like.submission_id.in_(submission_ids))
+        select(Like.submission_id).where(Like.submission_id.in_(submission_ids),
+                                         (Like.user_id == user.id) | Like.user_id.in_(_prior_accounts(user)))
     ))
 
 

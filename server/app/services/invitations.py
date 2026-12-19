@@ -3,9 +3,9 @@ and operator invalidation (which claws the rewards back)."""
 
 import hashlib
 import hmac
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -33,7 +33,7 @@ def bind_invitation(db: Session, invitee: User, from_user_id: int | None) -> Non
     if db.scalar(select(User.id).where(User.openid.like(deleted_openid_prefix(invitee.openid) + "%")).limit(1)):
         return  # this WeChat account deleted an earlier account: it is nobody's new invitee
     inviter = db.get(User, from_user_id)
-    if inviter is None or inviter.frozen:
+    if inviter is None or inviter.frozen or inviter.deleted_at is not None:
         return
     db.execute(
         insert_ignore(db, Invitation)
@@ -41,6 +41,19 @@ def bind_invitation(db: Session, invitee: User, from_user_id: int | None) -> Non
         .on_conflict_do_nothing(index_elements=["invitee_id"])
     )
     db.commit()
+
+
+def finish_signup_invitation(db: Session, uid: int, ticket: str, sender: int | None) -> None:
+    from app.security import valid_signup_ticket
+
+    if not sender or sender >= uid or not valid_signup_ticket(ticket, uid):
+        return
+    user = lock_user(db, uid)
+    if user.deleted_at or user.frozen or db.get(Invitation, uid):
+        return
+    if db.scalar(select(Submission.id).where(Submission.user_id == uid).limit(1)):
+        return
+    bind_invitation(db, user, sender)
 
 
 def lock_author_for_approval(db: Session, author_id: int) -> User:
@@ -57,7 +70,7 @@ def lock_author_for_approval(db: Session, author_id: int) -> User:
 
 
 def reward_first_approval(db: Session, sub: Submission) -> None:
-    """Pay inviter and invitee when the invitee's first submission is approved.
+    """Pay the direct inviter when the invitee's first submission is approved.
     The caller holds the submission lock and has set `sub.status`; never commits."""
     inv = db.scalars(
         select(Invitation)
@@ -79,19 +92,24 @@ def reward_first_approval(db: Session, sub: Submission) -> None:
     locked = lock_users(db, inv.inviter_id, inv.invitee_id)
     inviter, invitee = locked[inv.inviter_id], locked[inv.invitee_id]
     version_id, rules = current_rules(db)
-    award(
-        db, inviter, rules.invite.inviter, "invite_reward",
-        idem_key=f"invite:{inv.invitee_id}", ref_type="user", ref_id=inv.invitee_id,
-        rule_version_id=version_id,
-    )
-    award(
-        db, invitee, rules.invite.invitee_first, "invitee_bonus",
-        idem_key=f"invitee:{inv.invitee_id}", ref_type="submission", ref_id=sub.id,
-        rule_version_id=version_id,
-    )
-    inv.status = "rewarded"
+    # The inviter row is locked above. Count original credits even if later reversed.
+    now = datetime.now(UTC)
+    start = now.astimezone(timezone(timedelta(hours=8))).replace(
+        hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    used = db.scalar(select(func.count()).select_from(FlowerLedger).where(
+        FlowerLedger.user_id == inviter.id, FlowerLedger.reason == "invite_reward",
+        FlowerLedger.created_at >= start, FlowerLedger.created_at < start + timedelta(days=1)))
     inv.first_submission_id = sub.id
-    inv.rewarded_at = datetime.now(UTC)
+    if used >= rules.invite.daily_limit:
+        inv.status = "capped"
+    else:
+        entry = award(
+            db, inviter, rules.invite.inviter, "invite_reward",
+            idem_key=f"invite:{inv.invitee_id}", ref_type="user", ref_id=inv.invitee_id,
+            rule_version_id=version_id,
+        )
+        inv.status = "rewarded" if entry else "invalid"
+        inv.rewarded_at = now if entry else None
     db.flush()
 
 

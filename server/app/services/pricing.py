@@ -65,7 +65,7 @@ def quote(product: Product, balance: int, use_flowers: bool, rate: int) -> Quote
         cash_total=cash_total,
         deduct_cash=deduct_cash,
         deduct_flowers=deduct_flowers,
-        pay_amount=cash_total - deduct_cash,
+        pay_amount=cash_total - deduct_cash + (product.buyer_shipping_cents or 0),
         flower_rate=rate,
         flower_balance=balance,
     )

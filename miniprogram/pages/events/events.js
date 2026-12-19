@@ -1,13 +1,17 @@
 const api = require('../../utils/request')
+const auth = require('../../utils/auth')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const format = require('../../utils/format')
 const workCover = require('../../utils/work-cover')
+const access = require('../../utils/accessibility')
 
 Page({
   data: { seasons: [], regularEvents: [], current: null, participants: '0', ranks: [], works: [], visibleWorks: [],
     expanded: false, rankError: '', workError: '', error: '', saving: false },
-  onShow() { require('../../utils/content').showBrand(this);
+  onShow() {
+    this.setData({ largeRankText: access.read().large_text })
+    require('../../utils/content').showBrand(this)
     ui.syncTab(this)
     this.load()
     clearInterval(this.refreshTimer)
@@ -16,7 +20,11 @@ Page({
   onHide() { clearInterval(this.refreshTimer) },
   onUnload() { clearInterval(this.refreshTimer) },
   load() {
+    const token = auth.getToken()
+    const ticket = this.calendarTicket = {}
+    const active = () => this.calendarTicket === ticket && auth.getToken() === token
     return api.get('/seasons').then(({ seasons, current, regular_events }) => {
+      if (!active()) return
       const periods = seasons.map(s => ({ ...s, eventNames: s.entries.map(e => e.title).join(' / ') }))
       const themeCount = seasons.reduce((count, s) => count + s.entries.length, 0)
       const months = seasons.length ? Number(seasons[0].start.slice(5, 7)) + '月—' + Number(seasons[seasons.length - 1].end.slice(5, 7)) + '月 · ' : ''
@@ -27,7 +35,7 @@ Page({
       }))
       this.setData({ seasons: periods, regularEvents, scheduleSummary: months + seasons.length + '期' + themeCount + '场' + (regularEvents.length ? '＋常规赛事' : ''), error: '' })
       return this.showPeriod(seasons.find(s => s.id === this.chosenPeriod) || current)
-    }).catch(e => this.setData({ error: e.message }))
+    }).catch(e => { if (active()) this.setData({ error: e.message }) })
   },
   showPeriod(current) {
     const ticket = this.requestVersion = (this.requestVersion || 0) + 1
@@ -70,9 +78,12 @@ Page({
   saveReservation(season, enabled) {
     if (this.data.saving) return
     this.setData({ saving: true })
-    api.request('/seasons/' + season.id + '/reservation', { method: enabled ? 'PUT' : 'DELETE', auth: true })
+    return api.request('/seasons/' + season.id + '/reservation', { method: enabled ? 'PUT' : 'DELETE', auth: true })
       .then(() => {
-        this.setData({ seasons: this.data.seasons.map(s => s.id === season.id ? { ...s, saved: enabled } : s) })
+        // Reads started before the write completed can still contain the old booking.
+        this.calendarTicket = null
+        const update = s => s && s.id === season.id ? { ...s, saved: enabled } : s
+        this.setData({ seasons: this.data.seasons.map(update), current: update(this.data.current), error: '' })
         if (enabled) {
           wx.showModal({ title: '预约成功', content: '需要在开赛时提醒你吗？',
             confirmText: '添加日历', cancelText: '暂不提醒',
@@ -113,5 +124,5 @@ Page({
     wx.pageScrollTo({scrollTop:0,duration:220})
   },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()) },
-  onShareAppMessage() { return { title: '龄花里赛事中心', path: share.withFrom('/pages/events/events') } }
+  onShareAppMessage() { return share.card({ title: '龄花里赛事中心', path: '/pages/events/events' }) }
 })

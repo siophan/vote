@@ -1,15 +1,17 @@
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Form, UploadFile
+from pydantic import Json
 from sqlalchemy import func, select, case
 from app.models import WorkControl
-from app.services.work_control import blocked_ids
+from app.services.images import work_cover_url
+from app.services.work_control import blocked_ids, public_filter
 
 from app.deps import DB, CurrentUser, OptionalUser
 from app.errors import bad_request, not_found
-from app.models import Event, FlowerLedger, Submission, User, Season, SeasonEntry
+from app.models import Event, FlowerLedger, Submission, User
 from app.routers.common import Pagination
-from app.zones import open_all_year
 from app.rules import asset_url, normalize_city
 from app.schemas import (
     FlowerRulesOut,
@@ -24,9 +26,9 @@ from app.schemas import (
 )
 from app.services.flower_rules import current_rules
 from app.services.seasons import voting_cutoff
-from app.services.likes import like_submission, liked_ids, rankable
+from app.services.likes import like_submission, liked_ids, rankable, voting_state
 from app.services.presenters import aware, ledger_out, submission_out
-from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission
+from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission, member_cover_file
 
 FLOWERS_RETIRED = "送花已升级为点赞，请更新小程序到最新版本"
 
@@ -49,7 +51,8 @@ def public_works(db: DB, order: Literal["latest", "popular"] = "latest", categor
     works = db.scalars(stmt.order_by(sort, Submission.id.desc()).limit(min(40, max(1, limit)))).unique()
     return [
         {"id": work.id, "title": work.title, "nickname": work.author.nickname, "shares": work.share_count,
-         "created_at": aware(work.created_at), "event": work.event.title, "cover_url": asset_url(work.cover_url), "cover": asset_url(work.cover_url or work.event.cover), "likes": work.like_count}
+         "created_at": aware(work.created_at), "event": work.event.title, "cover_url": (cover := work_cover_url(work)),
+         "cover": cover or asset_url(work.event.cover), "likes": work.like_count}
         for work in works
     ]
 
@@ -57,6 +60,18 @@ def public_works(db: DB, order: Literal["latest", "popular"] = "latest", categor
 @router.post("/submissions", response_model=SubmissionOut)
 def post_submission(data: SubmissionIn, db: DB, user: CurrentUser) -> SubmissionOut:
     return submission_out(create_submission(db, user, data))
+
+
+@router.post("/submissions/with-cover", response_model=SubmissionOut)
+def post_with_cover(data: Annotated[Json[SubmissionIn], Form()], file: UploadFile,
+                    db: DB, user: CurrentUser) -> SubmissionOut:
+    return submission_out(create_submission(db, user, data, cover=file.file))
+
+
+@router.get("/submissions/{submission_id}/cover/{filename}")
+def public_cover(submission_id: int, filename: str, db: DB):
+    work = db.scalar(select(Submission).where(Submission.id == submission_id, *public_filter()))
+    return member_cover_file(work, filename)
 
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetail)
@@ -69,18 +84,12 @@ def get_submission(submission_id: int, db: DB, user: OptionalUser) -> Submission
     suppressed = db.scalar(blocked_ids().where(WorkControl.work_id == sub.id))
     if suppressed and (not user or user.id != sub.user_id):
         raise not_found(SUBMISSION_NOT_FOUND)
-    if suppressed:
-        event_available, voting_enabled = False, False
-    elif open_all_year(db, sub.event):
-        event_available, voting_enabled = True, True
-    else:
-        publication = db.scalar(select(Season.publication).join(Event, Event.season_id == Season.id)
-                                .join(SeasonEntry, SeasonEntry.event_id == Event.id).where(Event.id == sub.event_id))
-        event_available = publication in ("published", "archived")
-        voting_enabled = publication == "published"
+    event_available, reason = voting_state(db, sub, datetime.now(UTC))
+    if suppressed or sub.status != "approved":
+        event_available, reason = event_available and not suppressed, "该作品暂不能点赞"
     work = submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]))
     return SubmissionDetail(**work.model_dump(), share_template=sub.event.share_template or "", event_available=event_available,
-                            voting_enabled=voting_enabled,
+                            voting_enabled=reason is None, voting_disabled_reason=reason,
                             voting_ends_at=voting_cutoff(sub.event))
 
 

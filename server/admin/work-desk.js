@@ -19,7 +19,9 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
     w.risk && chip("风控复核","warn"), w.broken && chip("播放异常","warn"), w.test && chip("测试标记","warn"),
     w.homepage && chip("首页"), w.popular && chip("热门"), w.tag && chip(w.tag)
   ].filter(Boolean).join("");
+  const previewCover = id => api("/admin/work-desk/"+id+"/cover");
   const thumb = w => {
+    if (w.member_cover) return '<span class="wd-cover"><img data-member-cover="'+w.id+'" alt="作品封面"></span>';
     const image = safeUrl(w.cover || w.fallback);
     return `<span class="wd-cover">${image?`<img src="${esc(image)}" loading="lazy" alt="作品封面">`:""}${!w.cover?`<i>${image?"赛事图":"无封面"}</i>`:""}</span>`;
   };
@@ -117,6 +119,15 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
         <td>${fmtTime(w.created_at).split(" ").join("<br>")}</td>
         <td><button class="wd-link" data-act="detail">${isAward?"管理奖项":view==="review"&&w.status==="pending"?"审核":isWorks?"管理":"查看"} ›</button></td>
         </tr>`).join(""));
+      grid.querySelectorAll("img[data-member-cover]").forEach(async img=>{
+        try {
+          const blob=await previewCover(img.dataset.memberCover);
+          if(!img.isConnected)return;
+          const src=URL.createObjectURL(blob);
+          img.onload=img.onerror=()=>URL.revokeObjectURL(src);
+          img.src=src;
+        } catch { img.alt="封面加载失败"; }
+      });
       $("#wd-page").replaceChildren(data.total>pageSize?pager(page,data.total,p=>{page=p;load();}):"");
     }
     async function load(){
@@ -179,6 +190,7 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
     }
     async function openWork(key){
       const w=await api("/admin/work-desk/"+key);
+      const coverBlob=w.member_cover ? await previewCover(key).catch(()=>null) : null;
       if(!root.isConnected)return;
       const dlg=document.createElement("dialog");
       dlg.className="wd-drawer";
@@ -227,7 +239,15 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
           ${ledger}</form>`;
       const f=dlg.querySelector("form"), err=dlg.querySelector(".error");
       f.onsubmit=e=>e.preventDefault();
-      if(editing)imagePicker(f.elements.cover_url,"submissions",api);
+      const localCover=coverBlob ? URL.createObjectURL(coverBlob) : "";
+      if(localCover){
+        dlg.addEventListener("close",()=>URL.revokeObjectURL(localCover),{once:true});
+        dlg.querySelector("img[data-member-cover]").src=localCover;
+      }else if(w.member_cover){
+        dlg.querySelector("img[data-member-cover]").alt="封面加载失败";
+      }
+      if(editing)imagePicker(f.elements.cover_url,"submissions",api,
+        value=>w.member_cover && value===w.cover_ref ? localCover : adminImageUrl(value));
       if(video){
         try{dlg.querySelector(".wd-qr").append(workQR(video));}
         catch{dlg.querySelector(".wd-qr").textContent="请打开原链接";}

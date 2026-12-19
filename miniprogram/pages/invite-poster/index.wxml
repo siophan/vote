@@ -41,7 +41,7 @@
     <button class="ip-btn primary" wx:if="{{poster.qr_url}}" loading="{{saving}}" bindtap="savePoster"><image wx:if="{{!saving}}" src="./art/save.svg"/>保存海报</button>
     <button class="ip-btn ghost" open-type="share"><image src="./art/share.svg"/>发给好友</button>
   </view>
-  <view class="ip-note"><text wx:if="{{!poster.qr_url}}">小程序码暂不可用，请点击「发给好友」。</text>新朋友通过邀请首次注册后建立邀请关系，首次投稿审核通过后按规则发放奖励。</view>
+  <view class="ip-note"><text wx:if="{{!poster.qr_url}}">小程序码暂不可用，请点击「发给好友」。</text>新朋友通过邀请首次注册后建立邀请关系，好友首件作品审核通过，您得 10 朵，每天最多奖励 3 人。</view>
   <view class="ip-sign">花样银龄，乐在龄里 · 龄花里</view>
   <custom-tab-bar section-page="{{true}}"/>
   <canvas type="2d" id="posterCanvas" class="hidden-canvas"></canvas>

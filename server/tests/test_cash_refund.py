@@ -314,7 +314,7 @@ def test_late_payment_after_close_auto_refunds(client, db, refund_processing):
     assert (row.status, row.amount) == ("processing", 2490)
     assert refund_processing == [(_order(db, o["id"]).out_trade_no, row.out_no, 2490)]
 
-    on_refund_result(db, row.out_no, "SUCCESS", "wx_refund_1", {"refund_status": "SUCCESS"})
+    on_refund_result(db, row.out_no, "SUCCESS", "wx_refund_1", _refund_resource(db, o["id"]))
     order = _order(db, o["id"])
     assert order.status == "refunded" and order.refunded_at is not None
     [row] = _rows(db, o["id"], "refund")
@@ -587,10 +587,10 @@ def test_failed_refund_flags(client, db, refund_error):
 
 
 def test_refund_success_notify_after_mark_offline_is_flagged(client, db, wx_refund, monkeypatch, caplog):
-    def timeout(self, out_trade_no, out_refund_no, amount):
-        raise PayError("refund: network error: ReadTimeout")  # WeChat may have accepted it
+    def rejected(self, out_trade_no, out_refund_no, amount):
+        raise PayError("refund rejected", 403, "NOT_ENOUGH")
 
-    monkeypatch.setattr(WechatPayClient, "refund", timeout)
+    monkeypatch.setattr(WechatPayClient, "refund", rejected)
     _, h, o = _paid(client, db)
     assert _cancel(client, h, o["id"]).json()["status"] == "refunding"
     assert [x.status for x in _rows(db, o["id"], "refund")] == ["failed"]

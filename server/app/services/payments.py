@@ -97,13 +97,15 @@ def create_cash_order(
     if pending:
         raise bad_request(DUPLICATE_PENDING)
 
-    if expected is None and not get_settings().LEGACY_ORDER_CLIENTS:
+    if expected is None and (product.buyer_shipping_cents or not get_settings().LEGACY_ORDER_CLIENTS):
         raise bad_request("请更新小程序后重新确认结算金额")
+    if expected is not None and expected.buyer_id != user.id:
+        raise HTTPException(409, "下单账号已变更，请重新确认收货地址和报价")
     # The server computes the binding price only after locking the buyer and product.
     q = quote(product, user.flower_balance, use_flowers, get_flower_rate(db))
-    if expected is not None and any(getattr(q, key) != value for key, value in expected.model_dump().items()):
+    if expected is not None and any(getattr(q, key) != value
+                                    for key, value in expected.model_dump(exclude={"source_version", "buyer_id"}).items()):
         raise HTTPException(409, "商品价格或小红花抵扣已变动，请重新确认")
-    product.stock = product.stock - 1
     order = Order(
         user_id=user.id,
         product_id=product.id,
@@ -119,10 +121,17 @@ def create_cash_order(
         flower_rate=q.flower_rate,
         expire_at=datetime.now(UTC) + timedelta(minutes=get_settings().ORDER_PAY_TIMEOUT_MINUTES),
     )
+    from app.services.promotion import snapshot
+    version = snapshot(db, order)
+    if (expected.source_version if expected else None) != version:
+        raise HTTPException(409, "服务来源已变动，请重新确认")
+    product.stock = product.stock - 1
     db.add(order)
     db.flush()
     if q.deduct_flowers:
         apply_delta(db, user, -q.deduct_flowers, "cash_deduct", ref_type="order", ref_id=order.id)
+    from app.services.settlements import freeze
+    freeze(db, order, product)
     order.out_trade_no = _out_trade_no(order.id)
     db.add(Payment(order_id=order.id, kind="pay", out_no=order.out_trade_no, amount=q.pay_amount,
                    status="pending"))
@@ -218,6 +227,8 @@ def mark_paid(db: Session, order: Order, transaction_id: str, amount: int, raw: 
         return start_refund(db, order, restock=False, return_flowers=False)
     order.status = "pending_shipment"
     from app.services.opc import record_order_commission
+    from app.services.promotion import activate_payment
+    activate_payment(db, order)
     record_order_commission(db, order)
     db.commit()
     db.refresh(order)
@@ -320,6 +331,8 @@ def cancel_unpaid(db: Session, order: Order) -> Order:
     if order.status == "pending_shipment":
         order = lock_order(db, order.id)  # mark_paid committed; take the lock again
         if order.status == "pending_shipment":
+            # A case may have opened while the newly paid order was unlocked.
+            check_clear(db, order)
             return start_refund(db, order, restock=True)
         db.commit()
     return order
@@ -437,7 +450,11 @@ def refund_retryable(row: Payment | None, now: datetime) -> bool:
 def refund_offline_allowed(row: Payment | None) -> bool:
     """Whether an operator may mark this refund as done outside the system (the order must
     also be `refunding`). Never for a refund WeChat may still pay out (pending / processing)."""
-    return row is not None and row.status in ("failed", "abnormal")
+    if row is None:
+        return False
+    # Historical "failed" rows included timeouts. Require a definite rejection.
+    return row.status == "abnormal" or (row.status == "failed" and isinstance(row.notify_raw, dict)
+                                         and row.notify_raw.get("rejection_code") == "NOT_ENOUGH")
 
 
 def start_refund(
@@ -448,13 +465,18 @@ def start_refund(
 
     The order becomes `refunding` and the flowers (and, with `restock`, the stock) go back in
     a committed local transaction before WeChat is asked. A synchronous SUCCESS finishes the
-    refund; PROCESSING marks the row `processing` and waits for the refund notify; a PayError
-    leaves the refund row `failed` for an operator (retry / mark offline) and is not raised.
+    refund; PROCESSING waits for the refund notify. Only a definite rejection
+    allows offline handling. An uncertain request stays pending for same-ID retry.
     Anything else propagates and leaves the row `pending`, which an operator may retry once it
     is stuck (`refund_retryable`)."""
     client = pay.pay_client_for(db)  # off mode fails here, before anything changes
     order_id, out_trade_no = order.id, order.out_trade_no
-    amount = order.pay_amount if amount is None else amount
+    from app.models import OrderFinance
+    f = db.get(OrderFinance, order.id)
+    original = order.pay_amount if amount is None else amount
+    amount = original - (f.refunded if f else 0)
+    if amount <= 0:
+        raise bad_request("订单已退清")
     out_refund_no = _out_refund_no(order_id)
     db.add(Payment(order_id=order_id, kind="refund", out_no=out_refund_no, amount=amount, status="pending"))
     order.status = "refunding"
@@ -463,21 +485,28 @@ def start_refund(
     if restock:
         _restock(db, order)
     db.commit()
-    return _request_refund(db, client, order_id, out_trade_no, out_refund_no, amount)
+    return _request_refund(db, client, order_id, out_trade_no, out_refund_no, amount, original)
 
 
 def _request_refund(
-    db: Session, client: PayClient, order_id: int, out_trade_no: str, out_refund_no: str, amount: int
+    db: Session, client: PayClient, order_id: int, out_trade_no: str, out_refund_no: str, amount: int, original: int,
+    *, prior_uncertain: bool = False,
 ) -> Order:
     """Ask WeChat for the refund (no lock held) and record a synchronous outcome. Commits.
 
     Only PayError is caught: anything else may have been raised after WeChat accepted the
     refund, so it must not unlock mark-offline (the row stays `pending`)."""
     try:
-        status = client.refund(out_trade_no, out_refund_no, amount)
-    except PayError:
-        log.exception("refund %s for order %s failed", out_refund_no, order_id)
-        return _settle_pending_refund(db, order_id, out_refund_no, "failed")
+        status = (client.refund(out_trade_no, out_refund_no, amount, total=original)
+                  if amount != original else client.refund(out_trade_no, out_refund_no, amount))
+    except pay.RefundMismatch as exc:
+        return _settle_pending_refund(db, order_id, out_refund_no, "mismatch", exc.response)
+    except PayError as exc:
+        # A timeout, gateway error or unreadable response can follow acceptance.
+        rejected = not prior_uncertain and exc.status_code == 403 and exc.code == "NOT_ENOUGH"
+        log.exception("refund %s for order %s rejected=%s", out_refund_no, order_id, rejected)
+        return _settle_pending_refund(db, order_id, out_refund_no, "failed" if rejected else "pending",
+                                      {"rejection_code": exc.code} if rejected else None)
     if status == "PROCESSING":
         return _settle_pending_refund(db, order_id, out_refund_no, "processing")
     if status == "SUCCESS":
@@ -487,14 +516,19 @@ def _request_refund(
     return order
 
 
-def _settle_pending_refund(db: Session, order_id: int, out_refund_no: str, status: str) -> Order:
+def _settle_pending_refund(db: Session, order_id: int, out_refund_no: str, status: str,
+                           raw: dict | None = None) -> Order:
     """Record a synchronous refund outcome under the order lock. Commits."""
     db.rollback()
     order = lock_order(db, order_id)
     row = _refund_row(db, out_refund_no)
     if row.status == "pending":  # a notify or an operator may have settled it meanwhile
         row.status = status
-        if status == "failed":
+        if status == "mismatch":
+            row.notify_raw = raw
+            payment_event(db, order, "failed", "退款回执与申请不一致，请核实")
+        elif status == "failed":
+            row.notify_raw = raw
             payment_event(db, order, "failed")
     db.commit()
     db.refresh(order)
@@ -522,13 +556,27 @@ def on_refund_result(
         db.commit()
         return
     row = _refund_row(db, out_refund_no)
+    if status == "SUCCESS" and raw is not None:
+        # Earlier partial refunds reduce this leg, not the original transaction total.
+        total = order.pay_amount if order.paid_at else row.amount
+        if (not pay.refund_matches(raw, order.out_trade_no, out_refund_no, row.amount, total)
+                or (order.transaction_id and raw.get("transaction_id") != order.transaction_id)):
+            log.error("refund %s does not match order %s", out_refund_no, order.id)
+            status = "mismatch"
+    if row.status == "mismatch" and status != "SUCCESS":
+        # Only a matching confirmation may clear a disputed success.
+        db.commit()
+        return
     if status == "SUCCESS":
         order.status = "refunded"
         order.refunded_at = datetime.now(UTC)
         row.status = "success"
         from app.services.opc import reverse_order_commission
-        reverse_order_commission(db, order)
+        reverse_order_commission(db, order, refund_amount=row.amount)
         payment_event(db, order, "refunded")
+    elif status == "mismatch":
+        row.status = "mismatch"
+        payment_event(db, order, "failed", "退款回执与申请不一致，请核实")
     elif status in ("ABNORMAL", "CLOSED"):
         log.error("refund %s for order %s ended %s", out_refund_no, order.id, status)
         row.status = "abnormal"
@@ -567,7 +615,7 @@ def refund_order(db: Session, order_id: int) -> Order:
     `_refund_abnormal_payment`)."""
     order = lock_order(db, order_id)
     check_clear(db, order)
-    if order.is_cash and order.status == "pending_payment" and _pay_row(db, order).status == "abnormal":
+    if order.is_cash and order.status in ("pending_payment", "closed") and _pay_row(db, order).status == "abnormal":
         return _refund_abnormal_payment(db, order)
     if not order.is_cash or order.status not in REFUNDABLE_STATUSES:
         raise bad_request(NOT_REFUNDABLE)
@@ -576,9 +624,8 @@ def refund_order(db: Session, order_id: int) -> Order:
 
 def _refund_abnormal_payment(db: Session, order: Order) -> Order:
     """WeChat took a payment for this order that was recorded `abnormal` (e.g. a different
-    amount), so the order is still `pending_payment`, holding the flowers and the stock, and
-    nothing else moves it. Refund what WeChat received, through the normal refund flow: the
-    order becomes `refunding` and the flowers and stock go back now, once; a failed refund is
+    amount). Refund what WeChat received. Release flowers and stock only if
+    this order was still pending when the payment arrived. A failed refund is
     retried or marked offline like any other. The pay row stays `abnormal` as the evidence.
     Refused unless WeChat reports the order paid. The caller holds the order lock."""
     client = pay.pay_client_for(db)
@@ -594,7 +641,9 @@ def _refund_abnormal_payment(db: Session, order: Order) -> Order:
         "refunding abnormal payment on order %s (%s): order asked %s, WeChat received %s",
         order.id, order.out_trade_no, order.pay_amount, state.amount,
     )
-    return start_refund(db, order, restock=True, amount=state.amount)
+    # A closed order already released its stock and flowers during closure.
+    held = order.status == "pending_payment"
+    return start_refund(db, order, restock=held, return_flowers=held, amount=state.amount)
 
 
 def retry_refund(db: Session, order_id: int) -> Order:
@@ -607,11 +656,16 @@ def retry_refund(db: Session, order_id: int) -> Order:
         raise bad_request(NOT_RETRYABLE)
     client = pay.pay_client_for(db)
     payment_event(db, order, "refunding", "重新发起退款")
+    prior_uncertain = not refund_offline_allowed(row)
     row.status = "pending"  # a concurrent retry now sees it in flight
     row.updated_at = now  # restart the stuck clock even when it was `pending` already
     order_id, out_trade_no, out_refund_no, amount = order.id, order.out_trade_no, row.out_no, row.amount
+    from app.models import OrderFinance
+    f = db.get(OrderFinance, order.id)
+    original = amount + (f.refunded if f else 0)
     db.commit()
-    return _request_refund(db, client, order_id, out_trade_no, out_refund_no, amount)
+    return _request_refund(db, client, order_id, out_trade_no, out_refund_no, amount, original,
+                           prior_uncertain=prior_uncertain)
 
 
 def mark_refund_offline(db: Session, order_id: int, note: str) -> Order:
@@ -629,7 +683,8 @@ def mark_refund_offline(db: Session, order_id: int, note: str) -> Order:
     order.status = "refunded"
     order.refunded_at = datetime.now(UTC)
     from app.services.opc import reverse_order_commission
-    reverse_order_commission(db, order, reason=f"线下退款冲正：{note}" if note else "线下退款冲正")
+    reverse_order_commission(db, order, reason=f"线下退款冲正：{note}" if note else "线下退款冲正",
+                             refund_amount=row.amount)
     db.commit()
     db.refresh(order)
     return order

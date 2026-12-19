@@ -1,4 +1,5 @@
 const api = require('../../utils/request')
+const auth = require('../../utils/auth')
 const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const { chooseAddress } = require('../../utils/address')
@@ -28,6 +29,17 @@ Page({
   onLoad(options) {
     this.productId = Number(options.id)
     this.init()
+  },
+
+  onShow() {
+    if (this.quoteToken && this.quoteToken !== auth.getToken()) this.resetAccount()
+  },
+
+  resetAccount() {
+    this.quoteTicket = (this.quoteTicket || 0) + 1
+    this.quoteToken = null
+    this.setData({address: null, quote: null, quoteText: {}, submitting: false,
+      loading: false, error: '登录账号已变更，请重新加载并选择收货地址。'})
   },
 
   init() {
@@ -61,15 +73,23 @@ Page({
     const useFlowers = this.data.useFlowers
     const ticket = this.quoteTicket = (this.quoteTicket || 0) + 1
     this.setData({ quote: null, quoteText: {} })
-    return api
-      .post('/orders/quote', { product_id: this.productId, use_flowers: useFlowers }, { auth: true })
+    return auth.ensureLogin()
+      .then(() => getApp().ensureSource())
+      .then(() => api.post('/orders/quote', { product_id: this.productId, use_flowers: useFlowers }, { auth: true }))
       .then((q) => {
         if (ticket !== this.quoteTicket) return
+        const token = auth.getToken()
+        const user = getApp().globalData.user
+        if (!token || (user && user.id !== q.buyer_id) ||
+            (this.quoteToken && token !== this.quoteToken)) return this.resetAccount()
+        this.quoteToken = token
         this.setData({
+          address: this.data.address || auth.getDeliveryAddress(),
           quote: q,
           'product.cashText': format.yuan(q.cash_total),
           quoteText: {
             cashTotal: format.yuan(q.cash_total),
+            freight: format.yuan(q.buyer_shipping_cents || 0),
             deductCash: format.yuan(q.deduct_cash),
             deductFlowers: format.number(q.deduct_flowers),
             payAmount: format.yuan(q.pay_amount),
@@ -89,20 +109,27 @@ Page({
   },
 
   pickAddress() {
+    const token = this.quoteToken
+    if (!token || token !== auth.getToken()) return this.resetAccount()
     chooseAddress()
-      .then((address) => this.setData({ address }))
+      .then((address) => token === auth.getToken() ? this.setData({ address }) : this.resetAccount())
       .catch((err) => err && err.message && ui.errorToast(err))
   },
 
   submit() {
     if (this.data.submitting || !this.data.quote) return
+    const token = this.quoteToken
+    if (!token || token !== auth.getToken()) return this.resetAccount()
     const { product, quote, useFlowers } = this.data
     if (product.stock <= 0) return ui.toast('这件商品暂时卖完了')
     this.setData({ submitting: true })
     const ensureAddress = this.data.address ? Promise.resolve(this.data.address) : chooseAddress()
     let order = null
     return ensureAddress
-      .then((address) => {
+      .then(async (address) => {
+        if (token !== auth.getToken()) throw new Error('下单账号已变更')
+        await getApp().ensureSource()
+        if (token !== auth.getToken()) throw new Error('下单账号已变更')
         this.setData({ address })
         return api.post('/orders', {
           product_id: product.id,
@@ -113,6 +140,7 @@ Page({
         })
       })
       .then((created) => {
+        if (token !== auth.getToken()) throw new Error('下单账号已变更')
         order = created
         return payOrder(created.id, format.yuan(created.pay_amount))
       })
@@ -122,6 +150,7 @@ Page({
         wx.redirectTo({ url: '/pages/orders/orders' })
       })
       .catch((err) => {
+        if (token !== auth.getToken() || /下单账号/.test(err && err.message)) return this.resetAccount()
         this.setData({ submitting: false })
         if (order) {
           // 订单已创建但没付成：取消支付时给提示，其余错误展示原因；都去订单页继续处理
@@ -132,6 +161,9 @@ Page({
         }
         if (err && err.statusCode === 409) {
           return this.init().then(() => {
+            if (this.data.quote && /来源/.test(err.message || '')) {
+              return ui.notice('服务来源已更新', '本次未下单。请核对最新服务来源后再提交。')
+            }
             if (this.data.quote) return ui.notice('结算金额已更新', '价格或小红花抵扣有变化，本次未下单。请核对新金额后再提交。')
           })
         }

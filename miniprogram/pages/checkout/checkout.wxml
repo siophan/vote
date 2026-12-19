@@ -39,9 +39,15 @@
       <view class="list-sub flower-line" wx:else>不使用小红花（有 {{quoteText.balance}} 朵）</view>
     </view>
 
+    <view wx:if="{{quote.pending_promoter}}" class="list-card">
+      <view class="big-label">服务来源 · {{quote.pending_promoter}}</view>
+      <view class="list-sub">首笔现金订单支付成功后生效，归属期 12 个月，不改变本单价格。</view>
+    </view>
+
     <view wx:if="{{quote}}" class="list-card sum">
       <view class="list-row sum-row"><text>商品金额</text><text>¥{{quoteText.cashTotal}}</text></view>
       <view class="list-row sum-row"><text>小红花抵扣</text><text>-¥{{quoteText.deductCash}}</text></view>
+      <view wx:if="{{quote.buyer_shipping_cents}}" class="list-row sum-row"><text>运费</text><text>¥{{quoteText.freight}}</text></view>
       <view class="list-row sum-row total"><text>实付</text><text class="pay-num">¥{{quoteText.payAmount}}</text></view>
     </view>
 

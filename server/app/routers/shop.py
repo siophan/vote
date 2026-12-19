@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query
 from sqlalchemy import delete, select
 
 from app.deps import DB, CurrentUser
-from app.models import Product, RedemptionSelection
+from app.models import Product, PromotionSource, RedemptionSelection, utcnow
 from app.errors import bad_request, not_found
 from app.services.common import insert_ignore
 from app.services.ledger import INSUFFICIENT_BALANCE, lock_user
@@ -14,6 +14,7 @@ from app.services import after_sales, storefront as store
 from app.services.orders import cancel_order, confirm_receipt, create_order
 from app.services.payments import request_pay_params, sync_order
 from app.services.presenters import order_out, product_out, store_product_out
+from app.services.promotion import checkout_source
 from app.services.pricing import cash_pay_enabled, get_flower_rate, quote, require_cash_pay
 
 router = APIRouter(tags=["shop"])
@@ -113,7 +114,7 @@ def shop_config(db: DB) -> ShopConfigOut:
     return ShopConfigOut(flower_rate=get_flower_rate(db), cash_pay_enabled=cash_pay_enabled())
 
 
-@router.post("/orders/quote", response_model=QuoteOut)
+@router.post("/orders/quote", response_model=QuoteOut, response_model_exclude_none=True)
 def post_quote(data: QuoteIn, db: DB, user: CurrentUser) -> QuoteOut:
     require_cash_pay()
     product = db.get(Product, data.product_id)
@@ -121,4 +122,9 @@ def post_quote(data: QuoteIn, db: DB, user: CurrentUser) -> QuoteOut:
         raise not_found("商品不存在")
     store.require_enabled(db, product)
     q = quote(product, user.flower_balance, data.use_flowers, get_flower_rate(db))
-    return QuoteOut(**asdict(q))
+
+    source = db.get(PromotionSource, user.id)
+    owner, version = checkout_source(db, user.id, utcnow())
+    pending = owner.name if owner and source and owner.id == source.promoter_id else None
+    return QuoteOut(**asdict(q), buyer_id=user.id, pending_promoter=pending, source_version=version,
+                    buyer_shipping_cents=product.buyer_shipping_cents or None)

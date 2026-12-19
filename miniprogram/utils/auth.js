@@ -24,19 +24,54 @@ function isLoggedIn() {
   return !!getToken()
 }
 
-function setUser(user) {
+let profileVersion = 0
+let sourceBeforeProfile
+// 仅保留本次登录明确选定的收货地址，不将姓名、电话和详细地址写入本地缓存。
+let deliveryAddress
+
+function setDeliveryAddress(token, address) {
+  if (!token || token !== getToken()) return false
+  deliveryAddress = { token, address }
+  return true
+}
+
+function getDeliveryAddress() {
+  return deliveryAddress && deliveryAddress.token === getToken() ? deliveryAddress.address : null
+}
+
+function getProfileVersion() { return profileVersion }
+
+function setUser(user, version = profileVersion) {
   const app = getApp()
+  if (version !== profileVersion) {
+    // 登记重试先返回时，仍用首次 /me 补全身份，但保留刚确认的分享来源。
+    if (app.globalData.user || !sourceBeforeProfile || sourceBeforeProfile.token !== getToken()) return
+    user = { ...user, share_source: sourceBeforeProfile.source }
+  }
+  sourceBeforeProfile = undefined
   if (app && app.globalData) app.globalData.user = user
-  if (user) share.cacheUserId(user.id)
+  if (user) share.cacheProfile(user)
+}
+
+function setSource(source) {
+  profileVersion++
+  const app = getApp()
+  const user = app.globalData.user
+  if (user) user.share_source = source
+  else sourceBeforeProfile = { token: getToken(), source }
+  share.cacheProfile({id: user ? user.id : share.getCachedUserId(), share_source: source})
 }
 
 // 清掉本地登录状态（退出登录、注销、凭证失效）
-function clearToken() {
+function clearToken(keepEntry = false) {
+  profileVersion++
+  sourceBeforeProfile = undefined
+  deliveryAddress = undefined
   try {
     wx.removeStorageSync(TOKEN_KEY)
     wx.removeStorageSync(CHECKIN_DAY_KEY)
   } catch (e) {}
-  share.clearCachedUserId()
+  share.clearCachedUserId(keepEntry)
   const app = getApp()
   if (app && app.globalData) app.globalData.user = null
 }
@@ -57,11 +92,9 @@ function wxLogin() {
 function exchange(code) {
   const data = { code }
   // 通过分享链接进来的新用户：把分享者带给后端（只有新建用户时才会绑定邀请）
-  const from = share.getLaunchFrom()
-  if (from) data.from_user_id = from
-  const app = getApp()
-  const inviteCode = app && app.globalData && app.globalData.launchInviteCode
-  if (inviteCode) data.invite_code = inviteCode
+  const entry = share.readEntry()
+  if (entry.personal_from) data.from_user_id = entry.personal_from
+  Object.assign(data, entry)
   return new Promise((resolve, reject) => {
     wx.request({
       url: config.API_BASE + '/auth/login',
@@ -69,7 +102,7 @@ function exchange(code) {
       data,
       success: (res) => {
         if (res.statusCode === 200 && res.data && res.data.token) {
-          resolve(res.data)
+          resolve({data: res.data, entry})
         } else {
           reject(new Error((res.data && res.data.detail) || '登录失败，请稍后再试'))
         }
@@ -84,9 +117,14 @@ function login() {
   if (loginPromise) return loginPromise
   loginPromise = wxLogin()
     .then(exchange)
-    .then((data) => {
+    .then(({data, entry}) => {
+      profileVersion++
+      deliveryAddress = undefined
       wx.setStorageSync(TOKEN_KEY, data.token)
+      share.consumeEntry(entry)
       setUser(data.user)
+      share.rememberSignup(data.signup_ticket, data.user.id)
+      if (share.readSignup() || share.readEntry().entries) getApp().captureInviteCode()
       return data
     })
   const done = () => {
@@ -132,11 +170,12 @@ function finishLogin(ok) {
 module.exports = {
   CHECKIN_DAY_KEY,
   getToken,
+  setDeliveryAddress, getDeliveryAddress,
   isLoggedIn,
   clearToken,
   logout: clearToken,
   login,
   ensureLogin,
   finishLogin,
-  setUser
+  setUser, getProfileVersion, setSource
 }

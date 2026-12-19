@@ -4,6 +4,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const workCover = require('../../utils/work-cover')
+const nextRanking = require('../../utils/ranking')
 
 const WORKS_PAGE = 20
 
@@ -22,7 +23,7 @@ Page({
     expanded: false,
     visibleWorks: [],
     worksTotal: 0,
-    worksPage: 1,
+    worksMore: false,
     worksLoading: false,
     error: '',
     icons: { gift: icons.gift.orange, medal: icons.medal.olive, film: icons.film.olive, flower: icons.flower.orange }
@@ -94,7 +95,7 @@ Page({
           },
           winners, certificate: null, works: list, visibleWorks: this.data.expanded ? list : list.slice(0, 4),
           worksTotal: works.total,
-          worksPage: 1,
+          worksMore: works.items.length === WORKS_PAGE && works.total > works.items.length,
           worksLoading: false
         })
       })
@@ -110,21 +111,22 @@ Page({
     this.setData({expanded, visibleWorks: expanded ? this.data.works : this.data.works.slice(0, 4)})
   },
   loadMoreWorks() {
-    const { works, worksTotal, worksPage, worksLoading, id } = this.data
-    if (worksLoading || works.length >= worksTotal) return
+    const { works, worksMore, worksLoading, id } = this.data
+    if (worksLoading || !worksMore) return
     const seq = this.worksSeq = (this.worksSeq || 0) + 1
     this.setData({ worksLoading: true })
-    api
-      .get(`/events/${id}/submissions`, { page: worksPage + 1, page_size: WORKS_PAGE })
+    const read = async (offset, size) => {
+      const result = await api.get(`/events/${id}/submissions`, { page: offset / size + 1, page_size: size })
+      return { ...result, more: result.items.length === size && offset + size < result.total }
+    }
+    return nextRanking(works, WORKS_PAGE, read, () => seq === this.worksSeq)
       .then((res) => {
-        if (seq !== this.worksSeq) return
-        const seen = {}
-        works.forEach((w) => (seen[w.id] = true))
-        const list = works.concat(res.items.filter(w => !seen[w.id]).map(w => workRow(w, this.data.event.cover_url)))
+        if (!res || seq !== this.worksSeq) return
+        const list = res.rows.map(w => workRow(w, this.data.event.cover_url))
         this.setData({
           works: list, visibleWorks: this.data.expanded ? list : list.slice(0, 4),
           worksTotal: res.total,
-          worksPage: worksPage + 1,
+          worksMore: res.more,
           worksLoading: false
         })
       })
@@ -149,12 +151,12 @@ Page({
 
   onShareAppMessage() {
     const event = this.data.event || {}
-    return {
+    return share.card({
       title: event.share_template
         ? share.shareTitle(event.share_template, { event: event.title })
         : `${event.title || '龄花里赛事'}｜${event.desc || '用一条视频参加身边的比赛'}`,
-      path: share.withFrom(`/pages/event-detail/event-detail?id=${this.data.id}`),
+      path: `/pages/event-detail/event-detail?id=${this.data.id}`,
       imageUrl: event.cover_url
-    }
+    })
   }
 })

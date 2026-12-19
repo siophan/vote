@@ -12,8 +12,8 @@ from app.config import UPLOADS_DIR
 from app.rules import asset_url
 from app.errors import bad_request, not_found
 from app.models import Event, Product, Season, SeasonReservation, User, SeasonEntry, AppSetting
-from app.services.seasons import configured_event, season_covers, season_cutoff, default_honor
 from app.services.presenters import aware
+from app.services.seasons import configured_event, season_covers, validate_deadlines, default_honor
 
 router = APIRouter(prefix="/admin/programme", dependencies=[Depends(get_current_admin)])
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -78,6 +78,13 @@ def save_period(db, obj, data):
         raise bad_request("历史赛期不能改为草稿")
     if obj.publication == "published" and data.publication == "draft":
         raise bad_request("已发布的赛期请归档")
+    if obj.id and (obj.starts_on != data.starts_on or obj.ends_on != data.ends_on):
+        # Event editors also hold this season lock. Removed entries no longer
+        # inherit dates and must not prevent edits to the remaining contests.
+        deadlines = select(Event.registration_ends_at, Event.voting_ends_at).join(SeasonEntry).where(
+            Event.season_id == obj.id)
+        for registration, voting in db.execute(deadlines):
+            validate_deadlines(registration, voting, data)
     return persist(db, obj, data.model_dump(exclude={'cover'}), season_cover=data.cover)
 
 
@@ -154,7 +161,7 @@ def choose_home_gifts(key: int, data: HomeGifts, db: DB, admin: CurrentAdmin):
 def reservations(key: int, db: DB):
     row(db, Season, key)
     return [dict(r) for r in db.execute(select(User.id, User.nickname, User.city).join(SeasonReservation)
-            .where(SeasonReservation.season_id == key).order_by(User.id)).mappings()]
+            .where(SeasonReservation.season_id == key, User.deleted_at.is_(None)).order_by(User.id)).mappings()]
 
 
 def save_event(db, obj, data):
@@ -178,11 +185,18 @@ def save_event(db, obj, data):
         p = row(db, Product, data.reward_product_id)
         if not p.active or not p.storefront or p.cash_price or p.kind != "goods":
             raise bad_request("请选择已上架的商城实物兑换规格")
-    cutoff = season_cutoff(period) if period else None
-    registration = fields.get("registration_ends_at", obj.registration_ends_at) or cutoff
-    voting = fields.get("voting_ends_at", obj.voting_ends_at) or cutoff
-    if registration and voting and {"registration_ends_at", "voting_ends_at"} & fields.keys() and aware(registration) > aware(voting):
-        raise bad_request("报名截止不能晚于投票截止")
+    if {"registration_ends_at", "voting_ends_at"} & fields.keys():
+        registration = fields.get("registration_ends_at", obj.registration_ends_at)
+        voting = fields.get("voting_ends_at", obj.voting_ends_at)
+        # An existing manual voting stop also caps implicit registration.
+        # Editing the title alone must not require reopening the competition.
+        unchanged_stop = (registration is None and obj.registration_ends_at is None and
+                          voting and obj.voting_ends_at and aware(voting) == aware(obj.voting_ends_at))
+        validate_deadlines(voting if unchanged_stop else registration, voting, period)
+        # SQLite drops offsets. Persist the same UTC instant on both backends.
+        for key in ("registration_ends_at", "voting_ends_at"):
+            if fields.get(key) is not None:
+                fields[key] = aware(fields[key])
     if obj.reward_product_id and "reward_product_id" in data.model_fields_set and data.reward_product_id is None:
         obj.reward_text = ""
     if {"subtitle", "category"} & data.model_fields_set:

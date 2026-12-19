@@ -12,6 +12,7 @@ from app.errors import bad_request, not_found
 from app.models import Product, ServiceBooking, ServiceItem, Submission, User
 from app.rules import asset_url
 from app.services.common import insert_ignore
+from app.services.ledger import lock_user
 
 router = APIRouter(tags=["services"])
 Kind = Literal["kit", "course", "recipe", "trip", "live", "academy", "diet", "retreat"]
@@ -73,6 +74,11 @@ def display_image(item):
     return image
 
 
+def booked_places(db, item_id):
+    return db.scalar(select(func.sum(ServiceBooking.party_size)).join(User)
+                     .where(ServiceBooking.item_id == item_id, User.deleted_at.is_(None))) or 0
+
+
 def public_item(db, item, booking=None):
     c = Content.model_validate(item.content)
     data = c.model_dump(mode="json")
@@ -82,7 +88,7 @@ def public_item(db, item, booking=None):
     elif c.starts_at and c.starts_at <= now and (c.state == "upcoming" or item.kind in BOOKING_CLOSES_AT_START):
         data["state"] = "ended"  # A scheduled time alone cannot confirm a broadcast; a group that left takes no one.
     if item.kind in GROUP_KINDS and c.capacity:
-        taken = db.scalar(select(func.sum(ServiceBooking.party_size)).where(ServiceBooking.item_id == item.id)) or 0
+        taken = booked_places(db, item.id)
         data["remaining"] = max(0, c.capacity - taken)
     if item.kind == "kit":
         p = db.get(Product, item.product_id) if item.product_id else None
@@ -151,6 +157,8 @@ def book(item_id: int, data: BookingInput, db: DB, user: CurrentUser):
         raise not_found("该服务已下架")
     if item.kind not in {"course", "trip", "live", "academy", "retreat"}:
         raise bad_request("该服务不接受报名")
+    if lock_user(db, user.id).deleted_at:
+        raise bad_request("账号已注销，无法预约")
     row = public_item(db, item)
     required = "upcoming" if item.kind == "live" else "open"
     if row["state"] != required or (item.kind not in {"trip", "retreat"} and data.party_size != 1):
@@ -197,7 +205,8 @@ def service_options(db: DB, admin: CurrentAdmin):
 @router.get("/admin/services")
 def admin_items(db: DB, admin: CurrentAdmin, kind: Kind | None = None):
     totals = (select(ServiceBooking.item_id, func.sum(ServiceBooking.party_size).label("people"))
-              .where(ServiceBooking.party_size > 0).group_by(ServiceBooking.item_id).subquery())
+              .join(User).where(User.deleted_at.is_(None), ServiceBooking.party_size > 0)
+              .group_by(ServiceBooking.item_id).subquery())
     stmt = select(ServiceItem, totals.c.people).outerjoin(totals, totals.c.item_id == ServiceItem.id)
     if kind:
         stmt = stmt.where(ServiceItem.kind == kind)
@@ -212,7 +221,7 @@ def retreat_bookings(db: DB, admin: CurrentAdmin):
     stmt = (select(ServiceBooking, User.nickname, User.city)
             .join(ServiceItem, ServiceItem.id == ServiceBooking.item_id)
             .join(User, User.id == ServiceBooking.user_id)
-            .where(ServiceItem.kind.in_(GROUP_KINDS), ServiceBooking.party_size > 0)
+            .where(ServiceItem.kind.in_(GROUP_KINDS), ServiceBooking.party_size > 0, User.deleted_at.is_(None))
             .order_by(ServiceBooking.created_at.desc(), ServiceBooking.item_id, ServiceBooking.user_id))
     return [dict(item_id=b.item_id, user_id=b.user_id, nickname=nickname, city=city,
                  party_size=b.party_size, created_at=b.created_at) for b, nickname, city in db.execute(stmt)]
@@ -262,7 +271,7 @@ def save(db, item, data):
         if not valid:
             raise bad_request("请填写有效的 HTTPS 视频直链")
     if data.kind in GROUP_KINDS and item.id and c.capacity:
-        taken=db.scalar(select(func.sum(ServiceBooking.party_size)).where(ServiceBooking.item_id==item.id)) or 0
+        taken = booked_places(db, item.id)
         if c.capacity < taken:
             raise bad_request("团期人数上限不能小于已报名人数")
     if data.kind == "kit":
@@ -314,5 +323,6 @@ def edit(item_id: int, data: ItemInput, db: DB, admin: CurrentAdmin):
 @router.get("/admin/services/{item_id}/bookings")
 def registrations(item_id: int, db: DB, admin: CurrentAdmin):
     rows = db.execute(select(ServiceBooking, User.nickname).join(User, User.id == ServiceBooking.user_id)
-                      .where(ServiceBooking.item_id == item_id, ServiceBooking.party_size > 0).order_by(ServiceBooking.created_at))
+                      .where(ServiceBooking.item_id == item_id, ServiceBooking.party_size > 0,
+                             User.deleted_at.is_(None)).order_by(ServiceBooking.created_at))
     return [dict(user_id=b.user_id, nickname=name, party_size=b.party_size, created_at=b.created_at) for b, name in rows]

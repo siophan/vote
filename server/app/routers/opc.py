@@ -8,18 +8,22 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select
+from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.deps import CurrentAdmin, CurrentUser, DB
 from app.errors import bad_request, not_found
-from app.models import AppSetting, CommissionLedger, MonthlyTier, Promoter, User, UserAttribution, utcnow
-from app.routers import opc_applications
+from app.models import AppSetting, CommissionBill, CommissionLedger, MonthlyTier, Promoter, User, UserAttribution, utcnow
+from app.models import CommissionPosting
+from app.routers import opc_applications, promotion, settlements
+from app.services.promotion import resolve_entries, capture_first, ticket, share_source
+from app.schemas import PromotionEntry
+from app.services.invitations import finish_signup_invitation
 from app.services.orders import lock_order
 from app.services.opc import (
     BEIJING,
     distribution, tier_table as build_tiers,
-    bind_user_attribution,
+    _aware,
     clear_self_attributions,
     generate_promoter_code,
     get_effective_tier,
@@ -31,6 +35,8 @@ from app.services.opc import (
 
 router = APIRouter(tags=["opc"])
 router.include_router(opc_applications.router)
+router.include_router(promotion.router)
+router.include_router(settlements.router)
 
 
 class PromoterCreateIn(BaseModel):
@@ -49,7 +55,11 @@ class PromoterUpdateIn(BaseModel):
 
 
 class BindPromoterIn(BaseModel):
-    invite_code: str = Field(min_length=1, max_length=32)
+    signup_ticket: str | None = Field(default=None, max_length=512)
+    personal_from: int | None = Field(default=None, gt=0, le=2147483647)
+    entries: list[PromotionEntry] = Field(default_factory=list, max_length=16)
+    invite_code: str | None = Field(default=None, min_length=1, max_length=32)
+    source: str | None = Field(default=None, max_length=32)
 
 
 class SettleMonthIn(BaseModel):
@@ -57,25 +67,43 @@ class SettleMonthIn(BaseModel):
     stat_month: str | None = Field(default=None, max_length=16)
 
 
-def _promoter_dict(db: Session, p: Promoter) -> dict:
+def _visible_ledger(p):
+    field = CommissionLedger.manager_id if p.type == "OPC_MANAGER" else CommissionLedger.channel_id
+    bill_id = (CommissionPosting.manager_bill_id if p.type == "OPC_MANAGER"
+               else CommissionPosting.channel_bill_id)
+    # Posted sales belong to the original payee. Only unposted and legacy
+    # ledgers use the assignment time as a visibility boundary.
+    first = (select(bill_id).where(CommissionPosting.order_id == CommissionLedger.order_id)
+             .order_by(CommissionPosting.period).limit(1).correlate(CommissionLedger).scalar_subquery())
+    owned = select(CommissionBill.id).where(CommissionBill.owner_user_id == p.user_id,
+                                            CommissionBill.promoter_id == p.id)
+    fallback = first.is_(None)
+    if p.owner_since:
+        fallback = and_(fallback, CommissionLedger.created_at >= p.owner_since)
+    return and_(field == p.id, or_(fallback, first.in_(owned)))
+
+
+def _promoter_dict(db: Session, p: Promoter, *, member=False) -> dict:
     cur_month = month_str(utcnow())
     now = utcnow()
     eff_tier = get_effective_tier(db, p.id, now) if p.type == "OPC_MANAGER" else None
     cur_gmv = promoter_month_gmv(db, p.id, cur_month) if p.type == "OPC_MANAGER" else Decimal("0.00")
     attr_count = db.scalar(
-        select(func.count(UserAttribution.user_id)).where(UserAttribution.owner_promoter_id == p.id)
+        select(func.count(UserAttribution.user_id)).where(UserAttribution.owner_promoter_id == p.id, UserAttribution.valid_until >= now)
     ) or 0
 
     if p.type == "OPC_MANAGER":
         settled_sum = db.scalar(
             select(func.coalesce(func.sum(CommissionLedger.manager_amt), 0)).where(
-                CommissionLedger.manager_id == p.id, CommissionLedger.status == "settled"
+                _visible_ledger(p) if member else CommissionLedger.manager_id == p.id,
+                CommissionLedger.status == "settled"
             )
         ) or Decimal("0.00")
     else:
         settled_sum = db.scalar(
             select(func.coalesce(func.sum(CommissionLedger.channel_amt), 0)).where(
-                CommissionLedger.channel_id == p.id, CommissionLedger.status == "settled"
+                _visible_ledger(p) if member else CommissionLedger.channel_id == p.id,
+                CommissionLedger.status == "settled"
             )
         ) or Decimal("0.00")
 
@@ -103,6 +131,8 @@ def _promoter_dict(db: Session, p: Promoter) -> dict:
         "current_month_gmv": f"{cur_gmv:.2f}",
         "projected_next_tier": resolve_tier(cur_gmv, rules) if p.type == "OPC_MANAGER" else None,
         "attributed_users": int(attr_count),
+        "pending_users": promotion.pending_count(db, p.id),
+        "promotion_source": ticket(p.id) if p.status == "ACTIVE" else None,
         "settled_commission": f"{Decimal(str(settled_sum)):.2f}",
         "created_at": p.created_at.isoformat() if p.created_at else None,
     }
@@ -111,7 +141,16 @@ def _promoter_dict(db: Session, p: Promoter) -> dict:
 def _ledger_list(db, rows):
     keys = [f"opc-order:{row.order_id}" for row in rows]
     versions = dict(db.execute(select(AppSetting.key, AppSetting.value).where(AppSetting.key.in_(keys))).all())
-    return [dict(_ledger_dict(row), revision=versions.get(key, 0)) for key, row in zip(keys, rows)]
+    from app.models import OrderFinance
+    from app.services.settlements import state
+    from app.models import Order
+    pairs = db.execute(select(OrderFinance, Order).join(Order, Order.id == OrderFinance.order_id)
+                       .where(OrderFinance.order_id.in_([r.order_id for r in rows]))).all()
+    now = utcnow()
+    states = {f.order_id: state(db, order, f, now) for f, order in pairs}
+    return [dict(_ledger_dict(row), revision=versions.get(key, 0),
+                 status=states.get(row.order_id, row.status), monthly=row.order_id in states)
+            for key, row in zip(keys, rows)]
 
 
 def _ledger_dict(row: CommissionLedger) -> dict:
@@ -147,14 +186,10 @@ def my_opc_dashboard(user: CurrentUser, db: DB) -> dict:
     channel = next((p for p in promoters if p.type == "CHANNEL_CENTER"), None)
 
     recent_ledgers: list[dict] = []
-    promoter_ids = [p.id for p in promoters]
-    if promoter_ids:
+    if promoters:
         rows = db.scalars(
             select(CommissionLedger)
-            .where(
-                (CommissionLedger.manager_id.in_(promoter_ids))
-                | (CommissionLedger.channel_id.in_(promoter_ids))
-            )
+            .where(or_(*(_visible_ledger(p) for p in promoters)))
             .order_by(desc(CommissionLedger.id))
             .limit(30)
         ).all()
@@ -176,9 +211,11 @@ def my_opc_dashboard(user: CurrentUser, db: DB) -> dict:
         "applications": opc_applications.dashboard_applications(db, user.id),
         "is_manager": manager is not None,
         "is_channel_center": channel is not None,
-        "manager": _promoter_dict(db, manager) if manager else None,
-        "channel_center": _promoter_dict(db, channel) if channel else None,
+        "manager": _promoter_dict(db, manager, member=True) if manager else None,
+        "channel_center": _promoter_dict(db, channel, member=True) if channel else None,
         "ledgers": recent_ledgers,
+        "statement_roles": db.scalars(select(CommissionBill.role).where(
+            CommissionBill.owner_user_id == user.id).distinct()).all(),
         "tier_table": tier_table,
         "rules_summary": {
             "revision": policy["revision"],
@@ -192,24 +229,25 @@ def my_opc_dashboard(user: CurrentUser, db: DB) -> dict:
 
 @router.post("/opc/bind")
 def bind_my_attribution(data: BindPromoterIn, user: CurrentUser, db: DB) -> dict:
-    """小程序用户通过主理人/渠道专属码绑定归属（未绑定或已过期时生效）.
-
-    仍在有效期内归属其他推广者时不改绑，返回 409；再次绑定同一个码照常成功."""
-    attr = bind_user_attribution(db, user.id, data.invite_code)
-    db.commit()
-    if attr is None:
+    """Record commercial intent only. Login and manual binding share one policy."""
+    targets, sender = resolve_entries(db, data.entries, data.source, data.invite_code)
+    if data.signup_ticket:
+        # Completing an invitation is independent of any existing commercial owner.
+        finish_signup_invitation(db, user.id, data.signup_ticket, data.personal_from or sender)
+        if not targets:
+            return dict(bound=False, state="invitation", share_source=share_source(db, user))
+    promoter, state = capture_first(db, user.id, targets)
+    if not state:
         raise bad_request("专属码无效或不可绑定")
-    until = attr.valid_until
-    until_day = (until if until.tzinfo else until.replace(tzinfo=UTC)).astimezone(BEIJING).date().isoformat()
-    target = db.scalar(select(Promoter.id).where(Promoter.invite_code == data.invite_code.strip()))
-    if attr.owner_promoter_id != target:
-        raise HTTPException(status_code=409, detail=f"你已归属其他服务者，有效期至 {until_day}")
-    return {
-        "bound": True,
-        "owner_promoter_id": attr.owner_promoter_id,
-        "valid_until": until.isoformat(),
-        "message": f"绑定成功，归属有效期至 {until_day}",
-    }
+    if state == "conflict":
+        raise HTTPException(409, "已有其他有效推广来源，不能重复绑定")
+    attr = db.get(UserAttribution, user.id) if state == "active" else None
+    result = dict(bound=bool(attr), state=state, owner_promoter_id=promoter.id,
+                  valid_until=_aware(attr.valid_until).isoformat() if attr else None,
+                  share_source=share_source(db, user),
+                  message="已绑定此服务者" if attr else "已记录来源，首笔现金订单支付后生效")
+    db.commit()
+    return result
 
 
 # ── Admin operator endpoints ──────────────────────────────────────────────────
@@ -231,14 +269,12 @@ def admin_list_promoters(
 def admin_create_promoter(data: PromoterCreateIn, _: CurrentAdmin, db: DB) -> dict:
     if data.user_id is not None:
         opc_applications.check_new_role(db, data.user_id, data.type)
-    if data.channel_center_id is not None:
-        ch = db.get(Promoter, data.channel_center_id)
-        if ch is None or ch.type != "CHANNEL_CENTER":
-            raise bad_request("所属渠道服务中心无效")
+    opc_applications.validate_channel(db, data.type, data.user_id, data.channel_center_id)
     code = (data.invite_code or "").strip() or generate_promoter_code(
         "OPC" if data.type == "OPC_MANAGER" else "CHN"
     )
-    if db.scalar(select(Promoter.id).where(Promoter.invite_code == code)) is not None:
+    if (db.scalar(select(Promoter.id).where(Promoter.invite_code == code)) is not None
+            or db.scalar(select(User.id).where(User.invite_code == code)) is not None):
         raise bad_request("专属邀请码已存在")
     p = Promoter(
         name=data.name.strip(),
@@ -259,19 +295,34 @@ def admin_update_promoter(promoter_id: int, data: PromoterUpdateIn, _: CurrentAd
     p = db.get(Promoter, promoter_id)
     if p is None:
         raise not_found("推广者不存在")
+    # Take the member lock before the role lock, as in the application flow.
+    if data.user_id is not None and data.user_id != p.user_id:
+        opc_applications.check_new_role(db, data.user_id, p.type)
+    previous_user = p.user_id
+    p = db.get(Promoter, promoter_id, with_for_update=True, populate_existing=True)
+    if previous_user != p.user_id:
+        raise HTTPException(409, "推广角色已变更，请刷新")
+    changing_user = data.user_id is not None and data.user_id != p.user_id
+    final_user = data.user_id if changing_user else p.user_id
+    final_channel = data.channel_center_id if data.channel_center_id is not None else p.channel_center_id
+    if changing_user or data.channel_center_id is not None or data.status == "ACTIVE":
+        opc_applications.validate_channel(db, p.type, final_user, final_channel, promoter_id=p.id)
     if data.name is not None:
         p.name = data.name.strip()
     if data.status is not None:
         p.status = data.status
-    if data.user_id is not None and data.user_id != p.user_id:
-        opc_applications.check_new_role(db, data.user_id, p.type)
-        p.user_id = data.user_id
-        clear_self_attributions(db, p, data.user_id)
-    if data.channel_center_id is not None and p.type == "OPC_MANAGER":
-        ch = db.get(Promoter, data.channel_center_id)
-        if ch is None or ch.type != "CHANNEL_CENTER":
-            raise bad_request("所属渠道服务中心无效")
-        p.channel_center_id = data.channel_center_id
+    p.channel_center_id = final_channel
+    if changing_user:
+        p.user_id = final_user
+        p.owner_since = utcnow()
+    if changing_user or data.channel_center_id is not None:
+        db.flush()
+        if changing_user:
+            clear_self_attributions(db, p, final_user)
+        if final_channel:
+            center = db.get(Promoter, final_channel)
+            if center.user_id:
+                clear_self_attributions(db, center, center.user_id)
     owner = db.get(User, p.user_id) if p.user_id else None
     if p.status == "ACTIVE" and owner is not None and owner.deleted_at is not None:
         db.rollback()
@@ -332,6 +383,9 @@ def admin_release_held_ledger(ledger_id: int, _: CurrentAdmin, db: DB) -> dict:
         select(CommissionLedger).where(CommissionLedger.id == ledger_id)
         .with_for_update().execution_options(populate_existing=True)
     ).one()
+    from app.models import OrderFinance
+    if db.get(OrderFinance, row.order_id):
+        raise bad_request("新订单需通过月结，不能提前释放")
     if row.status != "pending_hold":
         raise bad_request("仅支持释放暂挂状态流水")
     row.status = "settled"

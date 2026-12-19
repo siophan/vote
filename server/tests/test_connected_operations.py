@@ -120,6 +120,10 @@ def test_policy_versions(client,db):
     assert client.put(path,headers=ADMIN,json=cfg).status_code==400
     assert resolve_tier(41000,cfg["content"])==2
     assert calc_commission(100,"MANAGER",2,cfg["content"]).manager_amt == Decimal("35")
+    channel = client.post(API+"/admin/opc/promoters", headers=ADMIN,
+                          json=dict(type="CHANNEL_CENTER", name="渠道")).json()
+    assert client.post(API+"/opc/bind", headers=login(client, "user_a"),
+                       json={"source":channel["promotion_source"]}).status_code == 200
     _,h,_ = _paid(client,db)
     assert client.get(API+"/me/opc",headers=h).json()["rules_summary"]["platform_rate"]=="38%"
     previous = client.get(path+"/versions",headers=ADMIN).json()[0]

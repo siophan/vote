@@ -30,14 +30,14 @@
   <template is="chapter" data="{{number: 2, title: '怎么攒小红花'}}"/>
   <view class="panel">
     <block wx:if="{{rules}}">
-      <template is="earning" data="{{title: '新人礼包', detail: '受邀新用户首次投稿审核通过后获得', amount: rules.invite.invitee_first}}"/>
+      <template wx:if="{{rules.invite.invitee_first}}" is="earning" data="{{title: '新人礼包', detail: '受邀新用户首次投稿审核通过后获得', amount: rules.invite.invitee_first}}"/>
       <template is="earning" data="{{title: '每日签到', detail: '每天登录后首次进入小程序自动签到', amount: rules.checkin.amount, unit: '/天'}}"/>
       <template wx:if="{{rules.like.liker_amount && rules.like.liker_every}}" is="earning" data="{{title: '为作品点赞', detail: '每 ' + rules.like.liker_every + ' 次有效点赞奖励一次，每日上限 ' + rules.like.liker_daily_cap + ' 朵', amount: rules.like.liker_amount}}"/>
       <template wx:if="{{rules.like.owner}}" is="earning" data="{{title: '作品获赞', detail: '作品收到有效点赞，受单作品奖励上限限制', amount: rules.like.owner}}"/>
       <template wx:if="{{rules.share.amount}}" is="earning" data="{{title: '分享带来点赞', detail: '分享带来有效点赞时按规则发放，受单作品奖励上限限制', amount: rules.share.amount}}"/>
       <template is="earning" data="{{title: '连续创作', detail: '每连续创作 ' + rules.streak.cycle_days + ' 天额外奖励', amount: rules.streak.cycle_bonus}}"/>
       <template is="earning" data="{{title: '投稿参赛', detail: '视频审核通过后获得；每日最多 ' + rules.upload.daily_limit + ' 条', amount: rules.upload.amount, unit: '/条'}}"/>
-      <template is="earning" data="{{title: '邀请伙伴', detail: '好友首次投稿审核通过后获得', amount: rules.invite.inviter, unit: '/人'}}"/>
+      <template is="earning" data="{{title: '邀请伙伴', detail: '好友首件作品审核通过，每天最多奖励 3 人，推广服务码不发邀请奖', amount: rules.invite.inviter, unit: '/人'}}"/>
     </block>
     <view wx:elif="{{rulesError}}" class="message" bindtap="loadRules" aria-role="button">规则加载失败，点击重试</view>
     <view wx:else class="message">正在加载规则…</view>

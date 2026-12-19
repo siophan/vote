@@ -400,7 +400,7 @@ def test_invalidate_invitation_endpoint(client, db):
     new_h = {"Authorization": f"Bearer {r.json()['token']}"}
     new_id = r.json()["user"]["id"]
     approve(client, submit(client, new_h).json()["id"])
-    assert balance(client, inviter) == 20 and balance(client, new_h) == 20  # upload 10 + invitee 10
+    assert balance(client, inviter) == 10 and balance(client, new_h) == 10  # V2 direct inviter + ordinary upload
 
     page = client.get(f"{API}/invitations", params={"inviter_id": inviter_id}, headers=ADMIN).json()
     assert page["total"] == 1

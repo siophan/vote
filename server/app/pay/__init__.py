@@ -33,6 +33,21 @@ class PayError(Exception):
         self.code = code
 
 
+def refund_matches(data: dict, trade_no: str, refund_no: str, amount: int, total: int) -> bool:
+    """Compare merchant amounts, not the payer's discounted amount."""
+    values = data.get("amount")
+    return (data.get("out_trade_no") == trade_no and data.get("out_refund_no") == refund_no
+            and isinstance(values, dict) and type(values.get("refund")) is int
+            and type(values.get("total")) is int and values["refund"] == amount
+            and values["total"] == total and values.get("currency", "CNY") == "CNY")
+
+
+class RefundMismatch(PayError):
+    def __init__(self, response: dict):
+        super().__init__("refund response does not match the request")
+        self.response = response
+
+
 class NotifyError(Exception):
     """A callback failed signature verification or decryption."""
 
@@ -57,7 +72,7 @@ class PayClient(Protocol):
 
     def close(self, out_trade_no: str) -> None: ...
 
-    def refund(self, out_trade_no: str, out_refund_no: str, amount: int) -> str: ...
+    def refund(self, out_trade_no: str, out_refund_no: str, amount: int, *, total: int | None = None) -> str: ...
 
     def parse_notify(self, headers: Mapping[str, str], body: bytes) -> dict: ...
 

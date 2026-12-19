@@ -6,11 +6,11 @@
     </view>
   </view>
   <view wx:if="{{loadError}}" class="r-form-tip" bindtap="loadEvents">{{loadError}} · 点击重试</view>
-  <picker wx:if="{{!eventLocked && seasons.length}}" range="{{seasons}}" range-key="title" bindchange="onPeriod">
+  <picker disabled="{{submitting}}" wx:if="{{!eventLocked && seasons.length}}" range="{{seasons}}" range-key="title" bindchange="onPeriod">
     <view class="r-form-tip">参赛赛期　{{period.title}} ›</view>
   </picker>
   <view wx:if="{{period && !events.length}}" class="r-form-tip">本期暂无参赛项目</view>
-  <picker wx:if="{{events.length}}" disabled="{{eventLocked}}" range="{{events}}" range-key="title" bindchange="onPick">
+  <picker wx:if="{{events.length}}" disabled="{{submitting || eventLocked}}" range="{{events}}" range-key="title" bindchange="onPick">
     <view class="entry-hero">
       <image src="{{entryBackdrop}}" mode="aspectFill" data-src="{{entryBackdrop}}" binderror="onBackdropError"/>
       <view class="entry-copy">
@@ -75,26 +75,42 @@
       <text class="r-req">*</text>
       <text class="r-cpr" bindtap="paste">一键粘贴</text>
     </view>
-    <textarea class="r-inp r-link" maxlength="1000" value="{{videoUrl}}" bindinput="onUrl" placeholder-class="link-placeholder" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
+    <textarea disabled="{{submitting}}" class="r-inp r-link" maxlength="1000" value="{{videoUrl}}" bindinput="onUrl" placeholder-class="link-placeholder" placeholder="https://channels.weixin.qq.com/video/AbCdEf123456…"/>
     <view class="r-err" wx:if="{{linkError}}">{{linkError}}</view>
   </view>
   <view class="r-fld" wx:else>
     <view class="r-lb">您的视频号昵称
       <text class="r-req">*</text>
     </view>
-    <input class="r-inp" value="{{finderNickname}}" maxlength="40" bindinput="onFinderNickname" placeholder-class="entry-placeholder" placeholder="例：杭州王阿姨爱生活"/>
+    <input disabled="{{submitting}}" class="r-inp" value="{{finderNickname}}" maxlength="40" bindinput="onFinderNickname" placeholder-class="entry-placeholder" placeholder="例：杭州王阿姨爱生活"/>
   </view>
 
   <view class="r-fld">
     <view class="r-lb">给作品起个名字
       <text class="r-req">*</text>
     </view>
-    <input class="r-inp" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder-class="entry-placeholder" placeholder="例：我和孙女的冬日全家福…"/>
+    <input disabled="{{submitting}}" class="r-inp" value="{{title}}" maxlength="40" bindinput="onTitle" placeholder-class="entry-placeholder" placeholder="例：我和孙女的冬日全家福…"/>
+  </view>
+
+  <view class="r-fld" wx:if="{{!submitted}}">
+    <view class="r-lb">作品封面<text class="cover-optional">选填</text></view>
+    <view class="cover-panel">
+      <image wx:if="{{coverPath}}" class="cover-preview" src="{{coverPath}}" mode="aspectFill" bindtap="previewCover" aria-label="预览作品封面"/>
+      <view class="cover-choices">
+        <button class="cover-action" bindtap="chooseCover" data-kind="image" disabled="{{submitting || pickingCover}}">{{coverPath ? '换张照片' : '选择照片'}}</button>
+        <button class="cover-action" bindtap="chooseCover" data-kind="video" disabled="{{submitting || pickingCover}}">从视频取封面</button>
+      </view>
+      <view class="cover-note">
+        <text>{{coverPath ? '仅上传封面图片，审核通过后展示' : '可选视频截图或相册里的视频，只上传封面。不选则使用默认图。'}}</text>
+        <button wx:if="{{coverPath}}" class="cover-remove" disabled="{{submitting || pickingCover}}" bindtap="clearCover">移除</button>
+      </view>
+      <view wx:if="{{coverError}}" class="r-err">{{coverError}}</view>
+    </view>
   </view>
 
   <view class="r-fld">
     <view class="r-lb">参赛组别</view>
-    <picker range="{{groups}}" value="{{groupIndex}}" disabled="{{groups.length < 2}}" bindchange="onGroup">
+    <picker range="{{groups}}" value="{{groupIndex}}" disabled="{{submitting || groups.length < 2}}" bindchange="onGroup">
       <view class="r-inp">{{entryGroup || '请选择组别'}}{{groups.length > 1 ? '　›' : ''}}</view>
     </picker>
   </view>
@@ -114,7 +130,7 @@
     <navigator class="r-a11y" url="/pages/works/works">查看我的作品 ›</navigator>
   </block>
   <block wx:else>
-    <button class="r-submit" disabled="{{!selected || !entryGroup}}" loading="{{submitting}}" bindtap="submit">提交报名</button>
+    <button class="r-submit" disabled="{{!selected || !entryGroup || submitting || pickingCover}}" loading="{{submitting}}" bindtap="submit">{{submitting ? '正在提交' : '提交报名'}}</button>
     <view class="mode-link" data-mode="{{submitMode === 'link' ? 'platform_find' : 'link'}}" bindtap="switchMode">{{submitMode === 'link' ? '不会复制链接？让平台帮找 ›' : '改用视频号链接 ›'}}</view>
   </block>
 

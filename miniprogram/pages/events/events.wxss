@@ -27,13 +27,23 @@
 .reg-go { background:#e8692a; color:white; border-radius:99px; padding:8px 12px; }
 .reg-note { padding:10px 12px; margin-top:9px; color:#706448; font-size:12px; line-height:1.55; }
 .r-ranklist { padding:5px 13px; }
-.r-rk { display:flex; align-items:center; gap:10px; padding:13px 0; min-height:60px; border-bottom:1px dashed #e9dfd2; }
+.r-rk { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:15px 0; min-height:76px; border-bottom:1px dashed #e9dfd2; }
 .r-rk:last-child { border-bottom:0; }
-.r-rk .r-n { flex:none; width:25px; height:25px; border-radius:6px; text-align:center; line-height:25px; background:#df692c; color:white; font-weight:800; }
-.r-rk:nth-child(2) .r-n { background:#98a2ab; }
-.r-rk:nth-child(3) .r-n { background:#a57c54; }
-.r-who { font-size:13px; font-weight:750; flex:1; min-width:0; }
-.r-small { display:block; margin-top:2px; color:#796e62; font-size:11px; font-weight:400; }
+.r-rk .r-n { flex:none; min-width:32px; padding:0 4px; border-radius:7px; text-align:center; font-size:18px; line-height:32px; background:#c44e1e; color:white; font-weight:800; }
+.r-rk:nth-child(2) .r-n { background:#64717c; }
+.r-rk:nth-child(3) .r-n { background:#90643e; }
+.r-who { flex:1 1 8em; min-width:0; font-size:18px; line-height:1.45; font-weight:700; overflow-wrap:anywhere; }
+.r-small { margin-top:4px; color:#64574b; font-size:15px; line-height:1.5; font-weight:500; }
+.r-rk .r-like { flex:none; margin-left:auto; white-space:nowrap; color:#a4441c; font-size:17px; }
+.r-rk .r-svg { width:1.1em; height:1.1em; }
+.rank-large .r-who { font-size:21px; }
+.rank-large .r-small { font-size:18px; }
+.rank-large .r-like { font-size:20px; }
+.rank-large .r-n { min-width:36px; line-height:36px; font-size:21px; }
+@media (max-width: 350px) {
+  .r-ranklist { padding:5px 9px; }
+  .r-rk { column-gap:7px; }
+}
 .r-upd { font-size:12px; font-weight:700; color:#a44d29; }
 .r-i { display:inline-block; width:6px; height:6px; background:#31895b; border-radius:50%; margin-right:4px; }
 .schedule-summary { color:#716554; font-size:12px; margin:-4px 4px 10px; }

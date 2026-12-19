@@ -25,7 +25,10 @@ function hasPendingSupport(product) {
 // Keep the same confirmation across timeouts and page reloads. A new confirmed
 // donation gets a new ID only after the old one has a definite result.
 async function support(product) {
+  const token = auth.getToken()
+  if (!token) throw new Error('请先登录后再支持')
   const user = getApp().globalData.user || await api.get('/me')
+  if (token !== auth.getToken()) throw new Error('登录账号已变更，请重新确认')
   const key = pendingKey(user.id, product.id)
   const pending = wx.getStorageSync(key)
   const body = pending || {
@@ -36,6 +39,7 @@ async function support(product) {
     ? '上次支持结果待确认。重试同一笔 ' + body.expected_price + ' 朵的支持，已成功的不会重复扣花。'
     : '将使用 ' + product.price + ' 朵小红花，支持后不可撤销。'
   if (!await ui.confirm('支持「' + product.name + '」', text, pending ? '重试上笔' : '确认支持')) return false
+  if (token !== auth.getToken()) throw new Error('登录账号已变更，请重新确认')
   if (!pending) wx.setStorageSync(key, body)
   try {
     await api.post('/orders', body, { retry: false })
@@ -140,7 +144,6 @@ Page({
     return api
       .get('/me')
       .then((user) => {
-        getApp().globalData.user = user
         this.setBalance(user.flower_balance)
       })
       .catch(() => {})

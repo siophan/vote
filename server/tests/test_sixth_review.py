@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.models import AdminAudit, UserAttribution, utcnow
+from app.models import AdminAudit, PromotionSource, UserAttribution, utcnow
 from app.services.invitations import deleted_openid_prefix
 from app.services.opc import bind_user_attribution
 from tests.conftest import ADMIN, login
@@ -28,7 +28,7 @@ def test_concurrent_bind_same_user(client, db):
         codes = list(pool.map(lambda _: client.post(API + "/opc/bind", json={"invite_code": "OPCRACE1"},
                                                    headers=h).status_code, range(4)))
     assert codes == [200] * 4
-    assert db.get(UserAttribution, _uid(client, h)).owner_promoter_id == a["id"]
+    assert db.get(PromotionSource, _uid(client, h)).promoter_id == a["id"]
 
 
 def test_bind_keeps_valid_and_replaces_expired_attribution(client, db):

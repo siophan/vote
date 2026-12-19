@@ -3,11 +3,13 @@ from datetime import UTC, timedelta
 from typing import Literal
 from uuid import uuid4
 
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.errors import bad_request, not_found
 from app.models import AppSetting, utcnow
+from app.services.ledger import lock_user
 
 PREFIX = "after-sale:"
 OPEN = ("pending", "accepted")
@@ -86,6 +88,9 @@ def apply(db, user, order_id, data):
     order = lock_order(db, order_id)
     if order.user_id != user.id:
         raise not_found("订单不存在")
+    # Serialize with delete_account until it can see the new case or we see deletion.
+    if lock_user(db, user.id).deleted_at is not None:
+        raise HTTPException(status_code=401, detail="请先登录")
     if order.status not in ELIGIBLE or order.product.kind != "goods":
         raise bad_request("当前订单不支持商品售后")
     if window_closed(order):

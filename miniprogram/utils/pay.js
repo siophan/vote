@@ -55,7 +55,16 @@ function payOrder(orderId, payAmountText) {
 }
 
 function paidText(order) {
-  return order && order.status === 'pending_payment' ? '支付结果确认中，请稍后查看订单' : '支付成功'
+  switch (order && order.status) {
+    case 'pending_shipment':
+    case 'shipped':
+    case 'completed': return '支付成功'
+    case 'refunding': return '退款处理中，请稍后查看订单'
+    case 'refunded': return '款项已退回'
+    case 'closed': return '订单已关闭，请核对付款记录'
+    case 'cancelled': return '订单已取消，请核对付款记录'
+    default: return '支付结果确认中，请稍后查看订单'
+  }
 }
 
 module.exports = { payOrder, paidText }

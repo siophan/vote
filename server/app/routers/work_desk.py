@@ -15,7 +15,8 @@ from app.rules import CHINA_TZ, asset_url, normalize_city
 from app.schemas import FeedPatch
 from app.services.presenters import aware, submission_out
 from app.services.seasons import entry_groups
-from app.services.submissions import lock_submission, update_feed_info
+from app.services.images import member_cover_name, work_cover_url
+from app.services.submissions import lock_submission, member_cover_file, update_feed_info
 from app.services.work_control import decision, is_public, public_filter, record, visible_ids, withdraw_prize
 
 router = APIRouter(tags=["work operations"])
@@ -134,7 +135,8 @@ def rows(db, ids, details=False):
                     finder_nickname=w.finder_nickname, status=w.status, risk=w.risk_flag,
                     current=current, online=online, frozen=w.author.frozen or bool(w.author.deleted_at),
                     likes=w.like_count, visits=w.share_count, upload_rewarded=w.upload_rewarded,
-                    interaction=w.interaction_flowers, cover=asset_url(w.cover_url),
+                    interaction=w.interaction_flowers, cover=work_cover_url(w),
+                    member_cover=bool(member_cover_name(w.cover_url)),
                     fallback=asset_url(w.event.cover), has_link=bool(w.video_url), has_token=bool(w.feed_token),
                     is_demo=w.author.is_demo, test=w.author.is_demo or (w.feed_token or "").startswith("token/smoke-") or "/smoke" in (w.video_url or ""),
                     hidden=bool(c and c.hidden), recycled=bool(c and c.recycled), broken=bool(c and c.broken),
@@ -184,6 +186,11 @@ def export(db: DB, actor: CurrentAdmin, f: FiltersIn):
             yield from rows(db, ids[i:i+250])
     return Response(spreadsheet(records(), f.view), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="works.xlsx"', "Cache-Control": "no-store"})
+
+
+@router.get("/admin/work-desk/{key}/cover")
+def preview_cover(key: int, db: DB, actor: CurrentAdmin):
+    return member_cover_file(db.get(S, key))
 
 
 @router.get("/admin/work-desk/{key}")

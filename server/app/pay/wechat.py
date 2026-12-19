@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPubl
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.config import get_settings
-from app.pay import NotifyError, PayError, TradeState
+from app.pay import NotifyError, PayError, RefundMismatch, TradeState, refund_matches
 
 API_BASE = "https://api.mch.weixin.qq.com"
 AUTH_SCHEMA = "WECHATPAY2-SHA256-RSA2048"
@@ -254,8 +254,8 @@ class WechatPayClient:
             if not _order_not_exist(exc):
                 raise
 
-    def refund(self, out_trade_no: str, out_refund_no: str, amount: int) -> str:
-        """Full refund of `amount` cents; returns SUCCESS or PROCESSING."""
+    def refund(self, out_trade_no: str, out_refund_no: str, amount: int, *, total: int | None = None) -> str:
+        """Refund the outstanding balance of `amount` cents; returns SUCCESS or PROCESSING."""
         data = self._request(
             "POST",
             "/v3/refund/domestic/refunds",
@@ -263,12 +263,15 @@ class WechatPayClient:
                 "out_trade_no": out_trade_no,
                 "out_refund_no": out_refund_no,
                 "notify_url": f"{self.notify_base}/refund-notify",
-                "amount": {"refund": amount, "total": amount, "currency": "CNY"},
+                "amount": {"refund": amount, "total": total if total is not None else amount, "currency": "CNY"},
             },
         ) or {}
         status = data.get("status")
         if status not in REFUND_STATUSES:
             raise PayError(f"refund: unexpected status {status!r}")
+        if status == "SUCCESS" and not refund_matches(
+                data, out_trade_no, out_refund_no, amount, total if total is not None else amount):
+            raise RefundMismatch(data)
         return status
 
     def parse_notify(self, headers: Mapping[str, str], body: bytes) -> dict:

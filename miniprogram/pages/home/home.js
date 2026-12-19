@@ -52,9 +52,6 @@ Page({
     if (auth.isLoggedIn()) {
       api
         .get('/me')
-        .then((user) => {
-          getApp().globalData.user = user
-        })
         .catch(() => {})
     }
     if (this._loadedOnce) this.load()
@@ -228,7 +225,7 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: '龄花里｜用一条视频参加身边的比赛', path: share.withFrom('/pages/home/home') }
+    return share.card({ title: '龄花里｜用一条视频参加身边的比赛', path: '/pages/home/home' })
   },
 
   onShareTimeline() {

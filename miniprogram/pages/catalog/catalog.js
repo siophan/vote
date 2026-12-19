@@ -80,6 +80,6 @@ Page({
   },
   onShareAppMessage() {
     const query = this.regular ? '?kind=regular' : (this.data.periodId ? '?season_id='+this.data.periodId : '')
-    return {title:'龄花里赛事目录',path:share.withFrom('/pages/catalog/catalog'+query)}
+    return share.card({title:'龄花里赛事目录',path:'/pages/catalog/catalog'+query})
   }
 })

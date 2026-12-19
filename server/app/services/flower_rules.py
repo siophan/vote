@@ -32,6 +32,7 @@ class StreakRules(BaseModel):
 class InviteRules(BaseModel):
     inviter: int = Amount
     invitee_first: int = Amount
+    daily_limit: int = Field(default=3, ge=1, le=3)
 
 
 class LikeRules(BaseModel):
@@ -70,7 +71,7 @@ DEFAULT_RULES = FlowerRules(
     streak=StreakRules(
         day_bonus={"2": 3, "3": 5, "4": 5, "5": 5, "6": 8, "7": 8}, cycle_days=7, cycle_bonus=20
     ),
-    invite=InviteRules(inviter=20, invitee_first=10),
+    invite=InviteRules(inviter=10, invitee_first=0, daily_limit=3),
     like=LikeRules(owner=1, liker_every=2, liker_amount=1, liker_daily_cap=5, work_cap=100),
     share=ShareRules(amount=1),
     checkin=CheckinRules(amount=2),

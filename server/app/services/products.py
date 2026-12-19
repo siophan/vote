@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.errors import bad_request, not_found
-from app.models import Product
+from app.models import Order, Product
 from app.schemas import ProductAdminIn, ProductAdminPatch
 from app.services.pricing import STOREFRONT_DEDUCT_PERCENT
 
@@ -21,6 +21,10 @@ def validate_product(fields: dict) -> None:
     if fields["kind"] not in KINDS:
         raise bad_request(BAD_KIND)
     price, cash, cap = fields["price"], fields["cash_price"], fields["max_deduct_cash"]
+    if not cash and fields.get("buyer_shipping_cents"):
+        raise bad_request("纯花兑换商品不能收取现金运费")
+    if cash + (fields.get("buyer_shipping_cents") or 0) > 2147483647:
+        raise bad_request(BAD_PRICE)
     if cash and fields.get("list_price") and fields["list_price"] <= cash:
         raise bad_request("划线价须高于现金售价")
     if fields.get("storefront"):
@@ -92,8 +96,14 @@ def update_product(db: Session, product_id: int, patch: ProductAdminPatch) -> Pr
         changes["name"] = changes["name"].strip()
     if "image" in changes:
         changes["image"] = _normalize_image(changes["image"])
-    merged = {c: getattr(product, c) for c in ("kind", "price", "cash_price", "max_deduct_cash", "list_price", "storefront")} | changes
+    merged = {c: getattr(product, c) for c in ("kind", "price", "cash_price", "max_deduct_cash", "list_price", "storefront", "buyer_shipping_cents")} | changes
     validate_product(merged)
+    # Fulfilment and after-sales use the product kind even for completed orders.
+    # This product lock also serializes the check with the first order.
+    if merged["kind"] != product.kind and db.scalar(
+        select(Order.id).where(Order.product_id == product.id).limit(1)
+    ) is not None:
+        raise HTTPException(status_code=409, detail="该商品已有订单，不能更改实物或公益类型，请新建商品")
     if "name" in changes:
         _ensure_name_free(db, changes["name"], exclude_id=product.id)
     for field, value in changes.items():

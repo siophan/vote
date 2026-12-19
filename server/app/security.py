@@ -32,6 +32,22 @@ def decode_token(token: str) -> int | None:
         return None
 
 
+def signup_ticket(user_id: int) -> str:
+    """Allow only the creating login to finish an invitation received in flight."""
+    return jwt.encode({"typ": "signup-invite", "sub": str(user_id),
+                       "exp": datetime.now(UTC) + timedelta(minutes=5)},
+                      get_settings().JWT_SECRET, algorithm=ALGORITHM)
+
+
+def valid_signup_ticket(ticket: str, user_id: int) -> bool:
+    try:
+        claims = jwt.decode(ticket, get_settings().JWT_SECRET, algorithms=[ALGORITHM],
+                            options={"require": ["exp", "sub", "typ"]})
+        return claims["typ"] == "signup-invite" and claims["sub"] == str(user_id)
+    except jwt.PyJWTError:
+        return False
+
+
 # ---------- admin console tokens ----------
 
 

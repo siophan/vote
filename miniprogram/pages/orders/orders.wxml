@@ -39,7 +39,7 @@
       <image class="order-img" src="{{item.product.image_url}}" mode="aspectFill" webp lazy-load />
       <view class="order-info">
         <view class="list-title">{{item.product.name}}</view>
-        <view wx:if="{{item.isCash}}" class="list-sub">× {{item.quantity}} · <text class="price">实付 ¥{{item.payText}}</text><text wx:if="{{item.deduct_flowers > 0}}"> · 抵扣 {{item.deductFlowersText}} 朵</text></view>
+        <view wx:if="{{item.isCash}}" class="list-sub">× {{item.quantity}} · <text class="price">{{item.paymentLabel}} ¥{{item.payText}}</text><text wx:if="{{item.buyer_shipping_cents}}">（含运费 ¥{{item.freightText}}）</text><text wx:if="{{item.refund_cents}}"> · 已退 ¥{{item.refundText}}</text><text wx:if="{{item.deduct_flowers > 0}}"> · 抵扣 {{item.deductFlowersText}} 朵</text></view>
         <view wx:else class="list-sub">× {{item.quantity}} · <text class="price">{{item.totalText}} 朵</text></view>
         <view wx:if="{{item.status === 'pending_payment'}}" class="list-sub left">{{item.minutesLeft > 0 ? '剩 ' + item.minutesLeft + ' 分钟' : '已超时，即将关闭'}}</view>
       </view>

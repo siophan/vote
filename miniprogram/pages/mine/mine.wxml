@@ -80,16 +80,16 @@
       <view class="td-t">点赞所得</view>
       <view class="td-d">今天 <text class="bold">{{today ? today.liker_flowers + '/' + today.liker_cap : '—'}}</text> 朵</view>
     </view>
-    <view class="td-card" bindtap="goInvitePoster">
-      <view class="td-t">邀请伙伴</view>
-      <view class="td-d">每位 <text class="bold">+{{rules ? rules.invite.inviter : 20}}</text> 朵</view>
+    <view class="td-card td-invite" bindtap="goInvitePoster">
+      <view class="td-t">邀友参赛</view>
+      <view class="td-d">好友投稿成功 <text class="bold">+{{rules ? rules.invite.inviter : 10}}</text> 朵</view>
     </view>
   </view>
 
   <!-- 邀请情况金条 -->
   <view class="invite-strip" bindtap="goInvitePoster">
     <text class="invite-flower">✿</text>
-    <text>邀请情况：{{inviteStats.rewarded}} 位朋友已投稿 · {{inviteStats.pending}} 位朋友等待投稿</text>
+    <text>邀请情况：{{inviteStats.rewarded + (inviteStats.capped || 0)}} 位朋友已投稿 · {{inviteStats.pending}} 位朋友等待投稿</text>
   </view>
 
   <!-- 小红花可以去哪里（2×2 宫格） -->

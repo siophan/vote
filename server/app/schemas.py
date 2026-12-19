@@ -25,7 +25,15 @@ class Page(BaseModel, Generic[T]):
 # ---------- requests ----------
 
 
+class PromotionEntry(BaseModel):
+    source: str | None = Field(default=None, max_length=32)
+    invite_code: str | None = Field(default=None, max_length=32)
+
+
 class LoginIn(BaseModel):
+    entries: list[PromotionEntry] = Field(default_factory=list, max_length=16)
+    personal_from: int | None = Field(default=None, gt=0, le=2147483647)
+    source: str | None = Field(default=None, max_length=32)
     code: str = ""
     dev_openid: str | None = None
     from_user_id: int | None = None
@@ -64,6 +72,8 @@ class Address(BaseModel):
 
 
 class ConfirmedQuote(BaseModel):
+    buyer_id: int | None = Field(default=None, strict=True, gt=0)
+    source_version: str | None = Field(default=None, max_length=100)
     cash_total: int
     deduct_cash: int
     deduct_flowers: int
@@ -193,12 +203,14 @@ class UserOut(BaseModel):
     received_like_count: int
     flower_debt: int
     frozen: bool
+    share_source: str | None = None
     invite_code: str | None = None
     created_at: datetime
 
 
 class LoginOut(BaseModel):
     token: str
+    signup_ticket: str | None = None
     user: UserOut
 
 
@@ -296,6 +308,7 @@ class SubmissionDetail(SubmissionOut):
     share_template: str = ""
     event_available: bool
     voting_enabled: bool
+    voting_disabled_reason: str | None = None
     voting_ends_at: datetime | None
 
 
@@ -367,6 +380,8 @@ class QuoteIn(BaseModel):
 
 class QuoteOut(ConfirmedQuote):
     flower_balance: int
+    buyer_shipping_cents: int | None = None
+    pending_promoter: str | None = None
 
 
 class ShopConfigOut(BaseModel):
@@ -390,6 +405,10 @@ class OrderOut(BaseModel):
     deduct_cash: int
     deduct_flowers: int
     pay_amount: int
+    buyer_shipping_cents: int = 0
+    actual_paid_cents: int | None = None
+    refund_cents: int = 0
+    has_finance: bool = False
     expire_at: datetime | None
     paid_at: datetime | None
     completed_at: datetime | None = None
@@ -474,6 +493,7 @@ class ProductAdminIn(BaseModel):
     sort_order: int = 0
     image: str = Field(default="", max_length=500)
     cost_cents: int = Field(default=0, ge=0)
+    buyer_shipping_cents: int = Field(default=0, ge=0, le=10000000)
     shipping_cost_cents: int = Field(default=0, ge=0)
 
 
@@ -500,6 +520,7 @@ class ProductAdminPatch(BaseModel):
     sort_order: int | None = None
     image: str | None = Field(default=None, max_length=500)
     cost_cents: int | None = Field(default=None, ge=0)
+    buyer_shipping_cents: int | None = Field(default=None, ge=0, le=10000000)
     shipping_cost_cents: int | None = Field(default=None, ge=0)
 
 
@@ -509,6 +530,7 @@ class ProductAdminOut(StoreProductOut):
     image: str
     cost_cents: int = 0
     shipping_cost_cents: int = 0
+    buyer_shipping_cents: int = 0
 
 
 class SettingsOut(BaseModel):
@@ -568,6 +590,7 @@ class StreakSummaryOut(BaseModel):
 
 
 class InviteSummaryOut(BaseModel):
+    capped: int = 0
     pending: int
     rewarded: int
 
@@ -626,6 +649,13 @@ class RefundOfflineIn(BaseModel):
 
 
 class FlowerRulesIn(BaseModel):
+    @field_validator("rules")
+    @classmethod
+    def invitation_policy(cls, rules):
+        if (rules.invite.inviter, rules.invite.daily_limit, rules.invite.invitee_first) != (10, 3, 0):
+            raise ValueError("V2 邀请规则为每人 10 朵，每日最多 3 人，无受邀额外奖励")
+        return rules
+
     rules: FlowerRules
     note: str = Field(max_length=200)
 

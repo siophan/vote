@@ -71,7 +71,7 @@
         <view class="sg-ic person"><image src="./icons/person.svg" class="glyph"/></view><view class="sg-t">个人资料</view><view class="sg-s">昵称头像</view>
       </view>
       <view class="sg-item" bindtap="manageAddress">
-        <view class="sg-ic pin"><image src="./icons/pin.svg" class="glyph"/></view><view class="sg-t">地址管理</view><view class="sg-s">收货地址</view>
+        <view class="sg-ic pin"><image src="./icons/pin.svg" class="glyph"/></view><view class="sg-t">收货地址</view><view class="sg-s">{{addressSelected ? '本次已选 · 更换' : '本次登录有效'}}</view>
       </view>
       <view class="sg-item" data-url="/pages/invite-poster/index" bindtap="goAuth">
         <view class="sg-ic invite"><image src="./icons/invite.svg" class="glyph"/></view><view class="sg-t">邀请参赛</view><view class="sg-s">邀好友</view>

@@ -43,7 +43,7 @@
   </view>
 
   <view wx:if="{{!isMine && work.status === 'approved'}}" class="card">
-    <button class="btn btn-primary btn-block" hover-class="btn-hover" disabled="{{liked || votingClosed}}" loading="{{liking}}" bindtap="like">{{liked ? '已点赞' : (votingClosed ? '本赛事已结束点赞' : '点赞支持')}}</button>
+    <button class="btn btn-primary btn-block" hover-class="btn-hover" disabled="{{liked || votingClosed}}" loading="{{liking}}" bindtap="like">{{liked ? '已点赞' : (votingClosed ? (work.voting_disabled_reason || '本赛事已结束点赞') : '点赞支持')}}</button>
   </view>
 
   <button wx:if="{{work.status === 'approved'}}" class="btn btn-outline btn-block share" open-type="share" hover-class="btn-hover">{{votingClosed ? '分享给亲友' : '分享给亲友，请他们点赞'}}</button>

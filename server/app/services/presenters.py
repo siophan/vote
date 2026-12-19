@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.models import Enrollment, Event, FlowerLedger, Order, Product, Submission, User
 from app.rules import ORDER_STATUS_TEXT, REASON_TEXT, asset_url, level_info
+from app.services.images import work_cover_url
 from app.services.levels import member_levels
 from app.services.pricing import deduction_cap
+from app.services.seasons import registration_deadline
 from app.schemas import (
     Address,
     AuthorOut,
@@ -34,7 +36,9 @@ def user_out(db: Session, user: User) -> UserOut:
         select(func.count(), func.sum(Submission.like_count).filter(Submission.status == "approved"))
         .where(Submission.user_id == user.id)
     ).one()
+    from app.services.promotion import share_source
     return UserOut(
+        share_source=share_source(db, user),
         id=user.id,
         nickname=user.nickname,
         avatar_url=user.avatar_url,
@@ -58,6 +62,7 @@ def user_out(db: Session, user: User) -> UserOut:
 
 def event_out(event: Event, enrolled: bool = False, *, flower_enabled: bool = True) -> EventOut:
     prize = event.reward_product
+    deadline = registration_deadline(event)
     available = flower_enabled and prize and prize.active and prize.storefront and not prize.cash_price
     return EventOut(
         id=event.id,
@@ -67,7 +72,7 @@ def event_out(event: Event, enrolled: bool = False, *, flower_enabled: bool = Tr
         badge_url=asset_url(event.badge_image),
         desc=event.desc,
         geo=event.geo,
-        status_text="报名已截止" if event.registration_ends_at and aware(event.registration_ends_at) <= datetime.now(UTC) else event.status_text,
+        status_text="报名已截止" if deadline and deadline <= datetime.now(UTC) else event.status_text,
         emoji=event.emoji,
         icon_key=event.icon_key,
         cover_url=asset_url(event.cover),
@@ -76,7 +81,7 @@ def event_out(event: Event, enrolled: bool = False, *, flower_enabled: bool = Tr
         flower_count=event.like_count,
         like_count=event.like_count,
         voting_ends_at=aware(event.voting_ends_at) if event.voting_ends_at else None,
-        registration_ends_at=aware(event.registration_ends_at) if event.registration_ends_at else None,
+        registration_ends_at=aware(deadline) if deadline else None,
         reward_product_id=prize.id if available else None,
         reward_text=(f"{prize.name} · {prize.price} 朵" if available else ("" if event.reward_product_id or not flower_enabled else event.reward_text)),
         ai_allowed=event.ai_allowed,
@@ -105,7 +110,7 @@ def submission_out(sub: Submission, liked: bool = False, rank: int | None = None
         submit_mode=sub.submit_mode,
         finder_nickname=sub.finder_nickname,
         video_url=sub.video_url or "",
-        cover_url=asset_url(sub.cover_url),
+        cover_url=work_cover_url(sub),
         finder_user_name=sub.finder_user_name,
         feed_id=sub.feed_id,
         feed_token=sub.feed_token,
@@ -171,6 +176,11 @@ def order_out(o: Order) -> OrderOut:
         deduct_cash=o.deduct_cash,
         deduct_flowers=o.deduct_flowers,
         pay_amount=o.pay_amount,
+        has_finance=bool(o.finance),
+        buyer_shipping_cents=o.finance.basis["freight"] if o.finance and o.abnormal_receipt is None else 0,
+        actual_paid_cents=o.pay_amount if o.paid_at else o.abnormal_receipt,
+        refund_cents=(o.abnormal_receipt if o.status == "refunded" and o.abnormal_receipt is not None else
+                      o.finance.refunded if o.finance else o.pay_amount if o.status == "refunded" else 0),
         expire_at=aware(o.expire_at) if o.expire_at else None,
         paid_at=aware(o.paid_at) if o.paid_at else None,
         completed_at=aware(o.completed_at) if o.completed_at else None,

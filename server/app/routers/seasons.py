@@ -6,6 +6,7 @@ from app.errors import bad_request, not_found
 from app.models import AppSetting, Product, Enrollment, Event, Season, SeasonReservation, Submission, User, WorkReferral
 from app.rules import asset_url, china_day
 from app.services.common import insert_ignore
+from app.services.ledger import lock_user
 from app.services.events import enrolled_event_ids, get_event_or_404
 from app.services.presenters import event_out, product_out
 from app.services.storefront import config
@@ -93,11 +94,13 @@ def event_programme(event_id: int, db: DB):
 
 @router.put("/seasons/{season_id}/reservation")
 def reserve(season_id: int, db: DB, user: CurrentUser):
-    season = db.get(Season, season_id)
+    season = db.get(Season, season_id, with_for_update={"read": True})
     if not season or season.publication != "published":
         raise not_found("赛期不存在")
     if china_day() >= season.starts_on:
         raise bad_request("该赛期已开赛，无法预约")
+    if lock_user(db, user.id).deleted_at:
+        raise bad_request("账号已注销，无法预约")
     db.execute(insert_ignore(db, SeasonReservation).values(season_id=season.id, user_id=user.id)
                .on_conflict_do_nothing(index_elements=["season_id", "user_id"]))
     db.commit()

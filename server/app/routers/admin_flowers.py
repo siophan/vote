@@ -40,7 +40,7 @@ from app.services.users import freeze_user
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
 
 LIKE_STATUSES = {"valid", "invalid"}
-INVITATION_STATUSES = {"pending", "rewarded", "invalid"}
+INVITATION_STATUSES = {"pending", "rewarded", "invalid", "capped"}
 INVITATION_NOT_FOUND = "邀请记录不存在"
 
 

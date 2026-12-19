@@ -60,14 +60,13 @@ def test_invite_rewards_on_first_approval(client, db):
     h, new_id = _login_from(client, "new_user", _uid(client, inviter))
     sid = submit(client, h).json()["id"]
     approve(client, sid)
-    assert balance(client, inviter) == 20
-    assert balance(client, h) == 20  # 10 upload + 10 invitee bonus
+    assert balance(client, inviter) == 10
+    assert balance(client, h) == 10  # ordinary submission only
     (inv,) = _invitations(db)
     assert inv.status == "rewarded" and inv.first_submission_id == sid and inv.rewarded_at is not None
     (e,) = _entries(db, "invite_reward")
     assert (e.idem_key, e.ref_type, e.ref_id) == (f"invite:{new_id}", "user", new_id)
-    (b,) = _entries(db, "invitee_bonus")
-    assert (b.idem_key, b.ref_type, b.ref_id, b.delta) == (f"invitee:{new_id}", "submission", sid, 10)
+    assert not _entries(db, "invitee_bonus")
 
 
 def test_invite_second_approval_no_extra(client, db):
@@ -75,8 +74,8 @@ def test_invite_second_approval_no_extra(client, db):
     h, _ = _login_from(client, "new_user", _uid(client, inviter))
     approve(client, submit(client, h).json()["id"])
     approve(client, submit(client, h, event_id=2).json()["id"])
-    assert balance(client, inviter) == 20
-    assert len(_entries(db, "invite_reward")) == 1 and len(_entries(db, "invitee_bonus")) == 1
+    assert balance(client, inviter) == 10
+    assert len(_entries(db, "invite_reward")) == 1 and not _entries(db, "invitee_bonus")
 
 
 def test_invalidate_invitation_claws_back(client, db):
@@ -110,7 +109,9 @@ def test_no_invite_reward_for_a_frozen_or_deleted_invitee(client):
     deleted, _ = _login_from(client, "invitee_deleted", aid)
     sid = submit(client, deleted).json()["id"]
     assert client.delete("/api/v1/me", headers=deleted).status_code == 200
-    approve(client, sid)
+    result = client.post(f"/api/v1/admin/submissions/{sid}/review", headers=ADMIN,
+                         json={"action": "approve", "feed_token": "deleted"})
+    assert result.status_code == 400 and "注销" in result.json()["detail"]
     assert balance(client, a) == 0
 
 

@@ -53,6 +53,7 @@
 .todo-grid, .where-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .td-card, .wh-card { background: #fffdf8; border: 1px solid #e8dfd2; border-radius: 13px; }
 .td-card { text-align: center; padding: 13px 6px; }
+.td-invite { background: #fff7ee; border-color: #e8632c; box-shadow: inset 0 0 0 1px #e8632c; }
 .td-t, .wh-t { font-size: 14.5px; font-weight: 800; }
 .td-d, .wh-d { color: #756957; font-size: 12.5px; margin-top: 6px; line-height: 1.5; }
 .td-d .bold { color: #b84a0e; font-weight: 800; }

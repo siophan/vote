@@ -30,6 +30,9 @@ def address_complete(addr: Address | None) -> bool:
 def create_order(db: Session, user: User, data: OrderIn) -> Order:
     # Lock order: user row first, then product row (same as cancel_order).
     locked = lock_user(db, user.id)
+    # Account deletion may have committed after authentication but before this lock.
+    if locked.deleted_at is not None:
+        raise HTTPException(status_code=401, detail="请先登录")
     # Serialize retries on the account, then resolve the original debit even if sold out.
     idem_key = None
     if data.request_id:

@@ -132,14 +132,24 @@ def application_detail(application_id: int, _: CurrentAdmin, db: DB):
                 invite_code=promoter.invite_code if promoter else None)
 
 
+def validate_channel(db, role, user_id, channel_id, *, promoter_id=None):
+    """Validate the final edge, including a change of the channel account itself."""
+    if role == "CHANNEL_CENTER" and promoter_id and user_id:
+        if db.scalar(select(Promoter.id).where(
+            Promoter.channel_center_id == promoter_id, Promoter.user_id == user_id
+        ).limit(1)):
+            raise bad_request("该账号已是本渠道的主理人，不能兼任所属渠道")
+    if channel_id is None:
+        return
+    channel = db.get(Promoter, channel_id, with_for_update=True, populate_existing=True)
+    if (role != "OPC_MANAGER" or not channel or channel.type != "CHANNEL_CENTER"
+            or channel.status != "ACTIVE" or (user_id is not None and channel.user_id == user_id)):
+        raise bad_request("请选择其他账号下有效的渠道服务中心")
+
+
 def _grant(db: Session, row: OpcApplication, user: User, data: ReviewIn) -> int:
     _check_role(db, user, row.type)
-    if data.channel_center_id:
-        channel = db.scalar(select(Promoter).where(Promoter.id == data.channel_center_id)
-                            .with_for_update())
-        if (row.type != "OPC_MANAGER" or not channel or channel.type != "CHANNEL_CENTER"
-                or channel.status != "ACTIVE" or channel.user_id == user.id):
-            raise bad_request("请选择其他账号下有效的渠道服务中心")
+    validate_channel(db, row.type, user.id, data.channel_center_id)
     prefix = "OPC" if row.type == "OPC_MANAGER" else "CHN"
     for _ in range(5):
         stmt = insert_ignore(db, Promoter).values(

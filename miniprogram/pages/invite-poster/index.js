@@ -96,7 +96,7 @@ Page({
 
   async load() {
     try {
-      const poster = await api.get('/me/invite-poster', null, { auth: true })
+      const poster = await api.get('/me/invite-poster', { env: require('../../config').QR_ENV }, { auth: true })
       const styles = (poster.styles || []).map(prepareStyle)
       this.setData({
         poster,
@@ -242,10 +242,10 @@ Page({
   onShareAppMessage() {
     const { poster, activeStyle } = this.data
     const basePath = '/pages/home/home' + (poster.invite_code ? '?invite_code=' + poster.invite_code : '')
-    return {
+    return share.card({
       title: (activeStyle ? activeStyle.title + '｜' : '') + '花样银龄，和我一起参加龄花里赛事！',
-      path: share.withFrom(basePath),
+      path: basePath,
       imageUrl: activeStyle ? activeStyle.cover : ''
-    }
+    })
   }
 })

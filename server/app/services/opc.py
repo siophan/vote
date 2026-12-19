@@ -22,7 +22,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import and_, func, or_, select, text, true
+from sqlalchemy import and_, case, func, or_, select, text, true
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -44,7 +44,15 @@ CHANNEL_POOL_RATE = Decimal("0.55")
 assert PLATFORM_RATE + RISK_POOL_RATE + CHANNEL_POOL_RATE == Decimal("1.00")
 
 TWOPLACES = Decimal("0.01")
-ATTRIBUTION_DURATION = timedelta(days=365)
+
+
+def anniversary(ts):
+    local = _aware(ts).astimezone(BEIJING)
+    try:
+        return local.replace(year=local.year + 1).astimezone(UTC)
+    except ValueError:  # 29 February
+        return local.replace(year=local.year + 1, day=28).astimezone(UTC)
+
 
 TIER_TABLE: dict[int, dict[str, Decimal | str]] = {
     1: {"label": "一档", "min_gmv": Decimal("0"), "manager_rate": Decimal("0.30"), "channel_rate": Decimal("0.25")},
@@ -205,7 +213,7 @@ def ensure_user_invite_code(db: Session, user: User) -> str:
     for _ in range(10):
         code = generate_user_invite_code(user.id)
         exists = db.scalar(select(User.id).where(User.invite_code == code))
-        if exists is None:
+        if exists is None and not db.scalar(select(Promoter.id).where(Promoter.invite_code == code)):
             user.invite_code = code
             db.flush()
             return code
@@ -225,6 +233,14 @@ def _beneficiary_user_ids(db: Session, promoter: Promoter) -> set[int]:
 def clear_self_attributions(db: Session, promoter: Promoter, user_id: int) -> None:
     """运营给推广者关联会员时，清掉该会员此前绑到这个推广者（或它名下主理人）的归属，
     免得关联后变成自购分润（计提时另有自购校验兜底）。"""
+    from app.models import PromotionSource
+    pending = db.get(PromotionSource, user_id)
+    if pending:
+        candidate = db.get(Promoter, pending.promoter_id)
+        if candidate and (candidate.id == promoter.id or (
+                promoter.type == "CHANNEL_CENTER" and candidate.channel_center_id == promoter.id)):
+            db.delete(pending)
+            db.flush()
     attr = db.get(UserAttribution, user_id)
     if attr is None:
         return
@@ -242,7 +258,7 @@ def bind_user_attribution(
     promoter_code: str,
     now: datetime | None = None,
 ) -> UserAttribution | None:
-    """用户首次通过主理人/渠道专属码注册时锁定归属（12 个月一期）。
+    """首笔现金订单支付成功时锁定归属（12 个月一期）。
 
     已存在有效未过期归属时不覆盖（一单只归一人，看第一次），原样返回已有归属，调用方
     比对 owner_promoter_id 判断是否绑到了这次的码。first_order_at 记的是绑定时间。
@@ -266,7 +282,7 @@ def bind_user_attribution(
     inserted = db.execute(
         insert_ignore(db, UserAttribution).values(
             user_id=user_id, owner_promoter_id=promoter.id, first_order_at=ts,
-            valid_until=ts + ATTRIBUTION_DURATION, last_activity_at=ts,
+            valid_until=anniversary(ts), last_activity_at=ts,
         ).on_conflict_do_nothing(index_elements=["user_id"]).returning(UserAttribution.user_id)
     ).scalar_one_or_none()
     existing = db.scalars(
@@ -278,7 +294,7 @@ def bind_user_attribution(
     # 已过期：允许重新绑定
     existing.owner_promoter_id = promoter.id
     existing.first_order_at = ts
-    existing.valid_until = ts + ATTRIBUTION_DURATION
+    existing.valid_until = anniversary(ts)
     existing.last_activity_at = ts
     db.flush()
     return existing
@@ -293,8 +309,8 @@ def touch_attribution(db: Session, user_id: int, activity_time: datetime | None 
     owner = db.get(Promoter, attr.owner_promoter_id)
     if owner is None or owner.status != "ACTIVE":
         return
-    attr.valid_until = ts + ATTRIBUTION_DURATION
-    attr.last_activity_at = ts
+    attr.valid_until = max(_aware(attr.valid_until), anniversary(ts))
+    attr.last_activity_at = max(_aware(attr.last_activity_at), ts)
     db.flush()
 
 
@@ -372,6 +388,7 @@ def resolve_attribution(
     db: Session,
     user_id: int,
     order_time: datetime,
+    snapshot_order: Order | None = None,
 ) -> tuple[str, Promoter | None, int | None]:
     """判定订单归属来源：返回 (mode, manager_promoter, channel_center_id).
 
@@ -386,7 +403,10 @@ def resolve_attribution(
     ts = _aware(order_time)
     attr = db.get(UserAttribution, user_id)
     # 归属须覆盖下单时刻：绑定（first_order_at）之前下的单不算，过期之后的也不算
-    if attr is None or _aware(attr.first_order_at) > ts or _aware(attr.valid_until) < ts:
+    if snapshot_order is not None and snapshot_order.source_captured_at is not None:
+        if not snapshot_order.source_promoter_id or not attr or attr.owner_promoter_id != snapshot_order.source_promoter_id:
+            return "NATURAL", None, None
+    elif attr is None or _aware(attr.first_order_at) > ts or _aware(attr.valid_until) < ts:
         return "CHANNEL_SELF", None, None
 
     owner = db.get(Promoter, attr.owner_promoter_id)
@@ -399,8 +419,8 @@ def resolve_attribution(
         return "CHANNEL_SELF", None, None
 
     # 活跃归属：复购自动顺延 12 个月
-    attr.valid_until = ts + ATTRIBUTION_DURATION
-    attr.last_activity_at = ts
+    attr.valid_until = max(_aware(attr.valid_until), anniversary(ts))
+    attr.last_activity_at = max(_aware(attr.last_activity_at), ts)
     db.flush()
 
     if owner.type == "OPC_MANAGER":
@@ -426,6 +446,12 @@ def record_order_commission(db: Session, order: Order) -> CommissionLedger | Non
     if existing is not None:
         return existing
 
+    from app.models import OrderFinance
+    from app.services.settlements import refresh
+    finance = db.get(OrderFinance, order.id)
+    if finance:
+        return refresh(db, order, finance)
+
     net_cents = compute_order_net_profit_cents(order)
     order.net_profit_cents = net_cents
     if net_cents <= 0:
@@ -435,7 +461,10 @@ def record_order_commission(db: Session, order: Order) -> CommissionLedger | Non
     policy = distribution(db)
     net_yuan = _q(Decimal(net_cents) / Decimal("100"))
     order_time = _aware(order.created_at or utcnow())
-    mode, manager, channel_id = resolve_attribution(db, order.user_id, order_time)
+    mode, manager, channel_id = resolve_attribution(db, order.user_id, order_time, order)
+    if mode == "NATURAL":
+        db.flush()
+        return None
     # 档位按支付所在月的上月核定结果（与 promoter_month_gmv 按支付时间计入月份一致）
     tier_time = _aware(order.paid_at or order_time)
 
@@ -501,11 +530,18 @@ def reverse_order_commission(
     db: Session,
     order: Order,
     reason: str = "订单退款按原路径逆向冲正",
+    *, refund_amount: int | None = None,
 ) -> CommissionLedger | None:
     """订单退款后按原路径逆向冲正分润流水（幂等）.
 
     调用方持有订单行锁；流水行同样加锁（锁序：订单 → 流水，与人工释放暂挂流水一致），
     免得与并发的人工释放互相覆盖。"""
+    from app.models import OrderFinance
+    from app.services.settlements import record_full_refund
+    finance = db.get(OrderFinance, order.id)
+    if finance:
+        record_full_refund(db, order, finance, reason, refund_amount)
+        return db.scalar(select(CommissionLedger).where(CommissionLedger.order_id == order.id))
     ledger = db.scalars(
         select(CommissionLedger).where(CommissionLedger.order_id == order.id)
         .with_for_update().execution_options(populate_existing=True)
@@ -533,8 +569,14 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
     own_user_id = promoter.user_id if promoter is not None else None
     # 已付订单都有 paid_at（mark_paid 写入）；缺失时退回下单时间，仅为容错
     paid_time = func.coalesce(Order.paid_at, Order.created_at)
+    from app.models import OrderFinance
+    # A refund can include freight. Cap each order independently, not the monthly total.
+    goods = (Order.pay_amount - func.coalesce(OrderFinance.refunded, 0)
+             - func.coalesce(OrderFinance.basis["freight"].as_integer(), 0))
     total_cents = db.scalar(
-        select(func.coalesce(func.sum(Order.pay_amount), 0))
+        select(func.coalesce(func.sum(case((goods > 0, goods), else_=0)), 0))
+        .select_from(Order)
+        .outerjoin(OrderFinance, OrderFinance.order_id == Order.id)
         .outerjoin(CommissionLedger, CommissionLedger.order_id == Order.id)
         .outerjoin(UserAttribution, UserAttribution.user_id == Order.user_id)
         .where(
@@ -542,6 +584,11 @@ def promoter_month_gmv(db: Session, promoter_id: int, stat_month: str) -> Decima
                 CommissionLedger.manager_id == promoter_id,
                 and_(
                     CommissionLedger.id.is_(None),
+                    Order.source_promoter_id == promoter_id,
+                ),
+                and_(
+                    CommissionLedger.id.is_(None),
+                    Order.source_captured_at.is_(None),
                     UserAttribution.owner_promoter_id == promoter_id,
                     Order.created_at >= UserAttribution.first_order_at,
                     Order.created_at <= UserAttribution.valid_until,

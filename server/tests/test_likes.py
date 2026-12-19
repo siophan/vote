@@ -285,15 +285,14 @@ def test_legacy_flowers_endpoint_and_alias(client):
 
 @pytest.mark.skipif(TEST_DATABASE_URL.startswith("sqlite"), reason="row-lock modes need PostgreSQL")
 def test_concurrent_likes_do_not_deadlock(client, db, session_factory, monkeypatch):
-    # INSERT likes takes FOR KEY SHARE on the referenced users / submission
-    # rows; the explicit locks taken afterwards must not conflict with that.
+    # Both likes reach the work lock before either inserts a child row.
     _, sid = _approved(client)
     fan_ids = [_uid(client, login(client, f"fan{i}")) for i in range(2)]
     real_lock = likes_svc.lock_submission
     barrier = threading.Barrier(2, timeout=10)
 
     def gated(s, submission_id):
-        barrier.wait()  # both like rows are inserted before either takes the lock
+        barrier.wait()
         return real_lock(s, submission_id)
 
     monkeypatch.setattr(likes_svc, "lock_submission", gated)

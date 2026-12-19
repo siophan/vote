@@ -12,61 +12,112 @@ App({
   onLaunch(options) {
     // 先暂存分享来源，登录时要带给后端
     share.captureLaunch(options)
-    this.captureInviteCode(options)
-    // 不在启动时登录：游客可以直接浏览，用户在登录页主动点登录才登录。
-    // 老用户已有登录凭证但没缓存用户 id 时，补取一次，分享路径才带得上 from
-    if (auth.isLoggedIn() && !share.getCachedUserId()) {
-      api
-        .get('/me')
-        .then((user) => auth.setUser(user))
-        .catch(() => {})
-    }
+    share.rememberEntry(options)
   },
 
   onShow(options) {
     // 热启动时从新的分享卡片进来，query 里也会带 from（点赞时使用）
     share.captureLaunch(options)
     this.captureInviteCode(options)
+    // A cold start may have a token but no cached profile. Bind first, then read /me.
+    if (auth.isLoggedIn() && !this.globalData.user) {
+      const token = auth.getToken()
+      const task = Promise.resolve(this.recordingSource)
+        .then(() => token === auth.getToken() ? api.get('/me') : null)
+        .catch(() => {})
+        .finally(() => {
+          if (this.restoringProfile === task) this.restoringProfile = null
+        })
+      this.restoringProfile = task
+    }
     this.dailyCheckin()
   },
 
   captureInviteCode(options) {
-    const query = options && options.query || {}
-    let code = query.invite_code
-    if (!code && query.scene) {
-      try {
-        const match = /^i=([A-Za-z0-9_-]{1,24})$/.exec(decodeURIComponent(query.scene))
-        if (match) code = match[1]
-      } catch (_) { return }
+    if (options) share.rememberEntry(options)
+    const token = auth.getToken()
+    if (!token) return
+    if (this.recordingSource && this.recordingToken === token) return this.recordingSource
+    const first = share.readSignup() || share.readEntry()
+    if (!first.entries && !first.signup_ticket) return
+    const drain = async () => {
+      let pending = first
+      while (token === auth.getToken()) {
+        try {
+          const res = await api.post('/opc/bind', pending, {auth: false})
+          if (token !== auth.getToken()) return
+          if (res.state === 'pending') ui.toast(res.message)
+        } catch (err) {
+          // Transient failures leave the original entry available for retry.
+          if (token !== auth.getToken() || ![400, 409].includes(err.statusCode)) return
+          if (err.statusCode === 409) ui.errorToast(err)
+        }
+        if (pending.signup_ticket) share.clearSignup()
+        share.consumeEntry(pending)
+        const next = share.readEntry()
+        if (!next.entries || JSON.stringify(next.entries) === JSON.stringify(pending.entries)) return
+        pending = next
+      }
     }
-    if (code) this.globalData.launchInviteCode = String(code).trim()
+    this.recordingToken = token
+    const task = drain().finally(() => {
+      if (this.recordingSource === task) {
+        this.recordingSource = null
+        this.recordingToken = null
+      }
+    })
+    this.recordingSource = task
+    return task
+  },
+
+  async ensureSource() {
+    const token = auth.getToken()
+    if (!token) throw new Error('请登录后重新确认订单')
+    await this.captureInviteCode()
+    if (token !== auth.getToken()) throw new Error('下单账号已变更')
+    if (share.readSignup() || share.readEntry().entries || this.recordingSource) {
+      throw new Error('服务来源尚未登记成功，请检查网络后重试，本次未下单')
+    }
   },
 
   // 已登录用户每天第一次打开时打卡一次（游客不打卡；登录成功后登录页会再调一次）。
   // 记住北京日期，同一天从后台切回来不再请求、不再提示
   dailyCheckin() {
-    if (!auth.isLoggedIn()) return
+    const token = auth.getToken()
+    if (!token) return
+    const id = this.globalData.user?.id || share.getCachedUserId()
     const today = format.chinaDay()
-    let last = ''
+    let last
     try {
-      last = wx.getStorageSync(auth.CHECKIN_DAY_KEY) || ''
+      last = wx.getStorageSync(auth.CHECKIN_DAY_KEY)
     } catch (e) {}
-    if (last === today || this._checkingIn) return
-    this._checkingIn = true
-    this.checkinPromise = api
+    if (id && last?.id === id && last.day === today) return
+    if (this.checkinToken === token) return this.checkinPromise
+    this.checkinToken = token
+    const task = api
       // auth: false：凭证失效时只清掉登录状态，不自动弹出登录页
       .post('/me/checkin', null, { auth: false })
       .then((res) => {
-        try {
-          wx.setStorageSync(auth.CHECKIN_DAY_KEY, today)
-        } catch (e) {}
-        if (this.globalData.user && res.flower_balance !== undefined) this.globalData.user.flower_balance = res.flower_balance
+        if (token !== auth.getToken()) return
+        const user = this.globalData.user
+        const owner = user?.id || id
+        // 冻结期间也会返回 0，不能据此跳过当天解冻后的打卡。
+        if (owner && res.bonus > 0) {
+          try {
+            wx.setStorageSync(auth.CHECKIN_DAY_KEY, { id: owner, day: today })
+          } catch (e) {}
+        }
+        if (user && res.flower_balance !== undefined) user.flower_balance = res.flower_balance
         if (res.bonus > 0 && require('./utils/accessibility').read().checkin_notice) ui.toast(`今日打卡 +${res.bonus} 朵小红花`)
       })
       .catch(() => {}) // 打卡失败不打扰用户，下次进入再试
-      .then(() => {
-        this._checkingIn = false
-        this.checkinPromise = null
+      .finally(() => {
+        if (this.checkinPromise === task) {
+          this.checkinToken = null
+          this.checkinPromise = null
+        }
       })
+    this.checkinPromise = task
+    return task
   }
 })

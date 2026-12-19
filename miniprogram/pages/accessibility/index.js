@@ -30,14 +30,28 @@ Page({
   },
   onHide() { access.stop() }, onUnload() { access.stop() },
   async logout() {
-    if (await ui.confirm('退出登录','退出后仍可用游客身份浏览。','退出登录')) {
+    const token = auth.getToken()
+    if (this.data.busy || !token) return
+    if (await ui.confirm('退出登录','退出后仍可用游客身份浏览。','退出登录') && token === auth.getToken()) {
       auth.clearToken(); wx.switchTab({ url: '/pages/mine/mine' })
     }
   },
   async remove() {
-    if (this.data.busy || !await ui.confirm('注销账号','注销会清除个人资料，小红花余额和成长值将作废，无法恢复。有未完成的订单时不能注销。','确认注销')) return
+    const token = auth.getToken()
+    if (this.data.busy || !token) return
     this.setData({ busy: true })
-    try { await api.request('/me', { method: 'DELETE', auth: true }); auth.clearToken(); ui.toast('账号已注销'); wx.switchTab({ url: '/pages/mine/mine' }) }
-    catch (e) { ui.errorToast(e) } finally { this.setData({ busy: false }) }
+    try {
+      if (!await ui.confirm('注销账号','注销会清除个人资料，小红花余额和成长值将作废，无法恢复。有未完成的订单时不能注销。','确认注销')) return
+      if (token !== auth.getToken()) return
+      await api.request('/me', { method: 'DELETE', auth: true, retry: false })
+      if (token !== auth.getToken()) return
+      auth.clearToken()
+      ui.toast('账号已注销')
+      wx.switchTab({ url: '/pages/mine/mine' })
+    } catch (e) {
+      ui.errorToast(e)
+    } finally {
+      this.setData({ busy: false, loggedIn: auth.isLoggedIn() })
+    }
   }
 })

@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app import jobs
-from app.models import CommissionLedger, MonthlyTier, Order, Product, UserAttribution, utcnow
+from app.models import PromotionSource, CommissionLedger, MonthlyTier, Order, Product, UserAttribution, utcnow
 from app.services.opc import month_str, prev_month_str, promoter_month_gmv, record_order_commission
 from tests.conftest import ADMIN, login
 
@@ -138,7 +138,8 @@ def test_linking_centre_account_clears_attribution_to_its_managers_only(client, 
     # leaves that attribution alone as well
     assert client.patch(API + f"/admin/opc/promoters/{c['id']}", json={"user_id": z}, headers=ADMIN).status_code == 200
     db.expire_all()
-    assert db.get(UserAttribution, z) is not None
+    assert db.get(PromotionSource, x) is None
+    assert db.get(PromotionSource, z) is not None
 
 
 # ── Fix 3: binding while bound to another promoter is an error ───────────────
@@ -148,11 +149,11 @@ def test_bind_while_bound_to_another_promoter_is_refused(client, db):
     a = _promoter(client, name="A", type="OPC_MANAGER", invite_code="OPCAAAA1")
     _promoter(client, name="B", type="OPC_MANAGER", invite_code="OPCBBBB1")
     r = client.post(API + "/opc/bind", json={"invite_code": "OPCAAAA1"}, headers=h)
-    assert r.status_code == 200 and r.json()["bound"] is True and r.json()["message"].startswith("绑定成功")
+    assert r.status_code == 200 and r.json()["bound"] is False and r.json()["state"] == "pending"
     r = client.post(API + "/opc/bind", json={"invite_code": "OPCBBBB1"}, headers=h)
     assert r.status_code == 409
-    assert r.json()["detail"].startswith("你已归属其他服务者，有效期至 ")
-    assert db.get(UserAttribution, _uid(client, h)).owner_promoter_id == a["id"]
+    assert "不能重复绑定" in r.json()["detail"]
+    assert db.get(PromotionSource, _uid(client, h)).promoter_id == a["id"]
     # the same code again stays a success
     r = client.post(API + "/opc/bind", json={"invite_code": " OPCAAAA1 "}, headers=h)
     assert r.status_code == 200 and r.json()["owner_promoter_id"] == a["id"]
@@ -170,7 +171,11 @@ def test_order_created_before_binding_is_not_attributed(client, db):
     led = record_order_commission(db, o)  # what mark_paid does
     assert led.source_type == "CHANNEL_SELF" and led.manager_id is None and led.manager_amt == Decimal("0.00")
     assert promoter_month_gmv(db, p["id"], month_str(o.created_at)) == Decimal("0.00")
-    later = record_order_commission(db, _paid_order(db, u))
+    from app.services.promotion import snapshot, activate_payment
+    newer = _paid_order(db, u)
+    snapshot(db, newer)
+    activate_payment(db, newer)
+    later = record_order_commission(db, newer)
     assert later.manager_id == p["id"]
 
 
@@ -220,7 +225,11 @@ def test_inactive_channel_centre_not_credited_through_its_managers(client, db):
                         headers=ADMIN).status_code == 200
     db.expire_all()
     l1 = record_order_commission(db, _paid_order(db, u1))
-    l2 = record_order_commission(db, _paid_order(db, u2))
+    from app.services.promotion import snapshot, activate_payment
+    order = _paid_order(db, u2)
+    snapshot(db, order)
+    activate_payment(db, order)
+    l2 = record_order_commission(db, order)
     assert l1.channel_id is None
     assert l2.manager_id == p["id"] and l2.manager_amt == Decimal("300.00") and l2.status == "settled"
     assert l2.channel_id is None and l2.channel_account_label == "平台待分配"

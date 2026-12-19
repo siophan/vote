@@ -1,6 +1,7 @@
 const { campaignPage, player } = require('./common')
 const api = require('../../utils/request')
 const ui = require('../../utils/ui')
+const nextRanking = require('../../utils/ranking')
 
 campaignPage('人气排行榜', {
   ...player,
@@ -19,11 +20,10 @@ campaignPage('人气排行榜', {
     const prev = append ? this.data.rows : []
     this.setData({ active, loading: true, rows: prev })
     try {
-      const params = { offset: prev.length }
-      if (active) params.period = active
-      const result = await api.get('/yangge/works', params)
-      if (ticket !== this.ticket) return
-      const rows = prev.concat(result.items)
+      const read = (offset, limit) => api.get('/yangge/works', active ? { offset, limit, period: active } : { offset, limit })
+      const result = await nextRanking(prev, 30, read, () => ticket === this.ticket)
+      if (!result || ticket !== this.ticket) return
+      const rows = result.rows
       this.setData({ rows, podium: rows.slice(0, 3), more: result.more })
     } finally {
       if (ticket === this.ticket) this.setData({ loading: false })

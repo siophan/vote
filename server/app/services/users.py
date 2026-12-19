@@ -3,7 +3,7 @@ import unicodedata
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import bad_request
@@ -110,16 +110,15 @@ def update_profile(db: Session, user: User, changes: dict) -> None:
 
 def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
                        from_user_id: int | None = None,
-                       invite_code: str | None = None) -> tuple[User, bool]:
-    """Return (user, created). `created` is True only for the request that
-    actually inserted the row."""
-    from app.services.opc import bind_user_attribution, ensure_user_invite_code
+                       invite_code: str | None = None, source: str | None = None,
+                       personal_from: int | None = None, entries=()) -> tuple[User, bool]:
+    """Invitation is only recorded on signup. Commercial source stays pending until first payment."""
+    from app.services.opc import ensure_user_invite_code
+    from app.services.promotion import capture_first, resolve_entries
 
-    resolved_from = from_user_id
-    if resolved_from is None and invite_code:
-        inviter_id = db.scalar(select(User.id).where(User.invite_code == invite_code.strip()))
-        if inviter_id is not None:
-            resolved_from = inviter_id
+    targets, resolved_from = resolve_entries(db, entries, source, invite_code, from_user_id)
+    if personal_from:
+        resolved_from = personal_from
 
     stmt = (
         insert_ignore(db, User)
@@ -134,8 +133,9 @@ def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
         db.commit()
         user = db.get(User, new_id)
         ensure_user_invite_code(db, user)
-        if invite_code:
-            bind_user_attribution(db, user.id, invite_code)
+        if targets:
+            db.flush()
+            capture_first(db, user.id, targets)
         db.commit()
         bind_invitation(db, user, resolved_from)
         return user, True
@@ -144,8 +144,8 @@ def get_or_create_user(db: Session, openid: str, unionid: str | None = None,
     if not user.invite_code:
         ensure_user_invite_code(db, user)
         db.commit()
-    if invite_code:
-        bind_user_attribution(db, user.id, invite_code)
+    if targets:
+        capture_first(db, user.id, targets)
         db.commit()
     return user, False
 
@@ -215,7 +215,7 @@ def delete_account(db: Session, user_id: int) -> User:
     and order rows stay for bookkeeping. The user's works leave every public
     page (public_filter, get_submission) and lose the 视频号 identity and free
     text tied to them; service bookings and season reservations go, freeing
-    their places. Commits. The caller removes the avatar files.
+    their places. Commits. The caller removes the avatar and uploaded covers.
 
     Lock order is submissions -> users, as on the like and review paths, so
     the user's works are locked before the user row."""
@@ -265,9 +265,13 @@ def delete_account(db: Session, user_id: int) -> User:
     user.deleted_at = datetime.now(UTC)
     db.execute(
         update(Submission).where(Submission.user_id == user.id)
-        .values(finder_nickname=None, finder_user_name=None, feed_token=None, description="")
+        .values(finder_nickname=None, finder_user_name=None, feed_token=None, description="",
+                cover_url=case((Submission.cover_url.like(f"upload:submissions/{user.id}-%"), None),
+                               else_=Submission.cover_url))
         .execution_options(synchronize_session=False)
     )
+    from app.models import PromotionSource
+    db.execute(delete(PromotionSource).where(PromotionSource.user_id == user.id))
     db.execute(delete(OpcApplication).where(OpcApplication.user_id == user.id))
     # A deleted account must not keep earning commission or binding new customers
     # with its code: new orders of its customers go to HOLD, as for any inactive

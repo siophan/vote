@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.deps import DB, get_current_admin, CurrentAdmin
-from app.models import WorkControl
+from app.models import Season, WorkControl
 from app.errors import bad_request, not_found
 from app.services.after_sales import PREFIX, OPEN, attach_cases
 from app.models import AdminAccount, AdminAudit, AppSetting, Event, FlowerLedger, Like, Order, Payment, Submission, User
@@ -34,7 +34,7 @@ from app.schemas import (
 from app.services.events import get_event_or_404
 from app.services.ledger import apply_delta, lock_user
 from app.services.users import update_profile
-from app.services.seasons import configured_event
+from app.services.seasons import configured_event, validate_deadlines
 from app.zones import zone_event
 from app.services.payments import (
     REFUND_PROCESSING_STUCK_AFTER,
@@ -100,7 +100,7 @@ def admin_stats(db: DB) -> StatsOut:
 def _refund_abnormal_count():
     """`refunding` orders an operator should look at: the latest refund row failed, ended
     abnormal, or is stuck (`pending` for 10 minutes / `processing` for 72 hours since its last
-    change). The SQL twin of `payments.refund_retryable`."""
+    change). Disputed confirmations also need attention but cannot be retried."""
     now = datetime.now(UTC)
     latest = (
         select(func.max(Payment.id))
@@ -113,7 +113,7 @@ def _refund_abnormal_count():
         .where(
             Order.status == "refunding",
             or_(
-                Payment.status.in_(("failed", "abnormal")),
+                Payment.status.in_(("failed", "abnormal", "mismatch")),
                 and_(Payment.status == "pending", Payment.updated_at <= now - REFUND_STUCK_AFTER),
                 and_(Payment.status == "processing", Payment.updated_at <= now - REFUND_PROCESSING_STUCK_AFTER),
             ),
@@ -235,6 +235,11 @@ def admin_events(db: DB, pg: PG, q: str = "", category: str = "", featured: bool
 def admin_patch_event(event_id: int, data: EventPatch, db: DB) -> EventAdminOut:
     event = get_event_or_404(db, event_id)
     changes = data.model_dump(exclude_unset=True)
+    if "voting_ends_at" in changes:
+        db.refresh(event, with_for_update=True)
+        period = db.get(Season, event.season_id, with_for_update=True) if event.season_id else None
+        # The legacy early-stop action closes implicit registration too.
+        validate_deadlines(event.registration_ends_at or data.voting_ends_at, data.voting_ends_at, period)
     cover = changes.pop("cover_url", None)
     if cover is not None:
         cover = cover.strip()

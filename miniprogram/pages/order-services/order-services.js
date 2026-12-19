@@ -20,21 +20,28 @@ Page({
   },
 
   onShow() {
-    this.setData({ prefs: access.read() })
+    this.setData({ prefs: access.read(), addressSelected: !!auth.getDeliveryAddress() })
     this.loadFaq()
     api.get('/support').then(contact => this.setData({ contact, qrError: false })).catch(ui.errorToast)
     this.loadOrderSummary()
   },
 
   onHide() { access.stop() },
-  onUnload() { access.stop() },
+  onUnload() { this.summaryRequest = null; access.stop() },
 
   async loadOrderSummary() {
-    if (!auth.isLoggedIn()) {
-      return this.setData({ counts: { pending_payment: 0, pending_shipment: 0, shipped: 0, refund: 0 }, recentOrder: null })
+    const request = this.summaryRequest = (this.summaryRequest || 0) + 1
+    const token = auth.getToken()
+    if (this.summaryToken !== token || !token) {
+      this.summaryToken = token
+      this.setData({ counts: { pending_payment: 0, pending_shipment: 0, shipped: 0, refund: 0 },
+        recentOrder: null, addressSelected: !!auth.getDeliveryAddress() })
     }
+    if (!token) return
     try {
       const orders = await api.get('/me/orders', null, { auth: true })
+      if (request !== this.summaryRequest) return
+      if (token !== auth.getToken()) return this.loadOrderSummary()
       const counts = { pending_payment: 0, pending_shipment: 0, shipped: 0, refund: 0 }
       orders.forEach((o) => {
         if (o.status === 'pending_payment') counts.pending_payment++
@@ -47,12 +54,14 @@ Page({
         ? {
             ...active,
             isCash: active.cash_total > 0,
-            payText: format.yuan(active.pay_amount),
+            payText: format.yuan(active.actual_paid_cents == null ? active.pay_amount : active.actual_paid_cents),
             totalText: format.number(active.total_price)
           }
         : null
       this.setData({ counts, recentOrder })
-    } catch (_) {}
+    } catch (_) {
+      if (request === this.summaryRequest && token !== auth.getToken()) return this.loadOrderSummary()
+    }
   },
 
   openOrders(e) {
@@ -72,10 +81,17 @@ Page({
     auth.ensureLogin().then(() => wx.navigateTo({ url })).catch(ui.errorToast)
   },
 
-  manageAddress() {
-    chooseAddress()
-      .then(() => ui.toast('收货地址已更新'))
-      .catch(() => {})
+  async manageAddress() {
+    try {
+      await auth.ensureLogin()
+      const token = auth.getToken()
+      const address = await chooseAddress()
+      if (!auth.setDeliveryAddress(token, address)) return ui.toast('账号已变更，请重新选择地址')
+      this.setData({ addressSelected: true })
+      ui.toast('已设为本次登录的收货地址')
+    } catch (err) {
+      if (err.message && !err.cancelled) ui.errorToast(err)
+    }
   },
 
   viewTracking(e) {
@@ -94,7 +110,9 @@ Page({
 
   async confirmOrder(e) {
     const id = e.currentTarget.dataset.id
+    const token = this.summaryToken
     if (!(await ui.confirm('确认收货', '确认已收到商品吗？', '确认收货'))) return
+    if (!token || token !== auth.getToken()) return this.loadOrderSummary()
     try {
       await api.post(`/orders/${id}/confirm`)
       ui.toast('已确认收货')
@@ -137,8 +155,10 @@ Page({
   },
 
   async logout() {
-    if (!auth.isLoggedIn()) return ui.toast('当前未登录')
+    const token = auth.getToken()
+    if (!token) return ui.toast('当前未登录')
     if (!(await ui.confirm('退出登录', '确定要退出当前账号吗？', '确认退出'))) return
+    if (token !== auth.getToken()) return this.loadOrderSummary()
     auth.logout()
     ui.toast('已退出登录')
     this.loadOrderSummary()

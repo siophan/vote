@@ -58,11 +58,12 @@
     </view>
     <view class="r-upd"><text class="r-i"></text>实时更新</view>
   </view>
-  <view class="r-ranklist">
+  <view class="r-ranklist {{largeRankText ? 'rank-large' : ''}}">
     <navigator class="r-rk" wx:for="{{ranks}}" wx:key="submission_id" url="/pages/work/work?id={{item.submission_id}}">
       <text class="r-n {{index < 3 ? 'r-top' : ''}}">{{item.rank}}</text>
-      <view class="r-who">{{item.author_nickname}}《{{item.title}}》
-        <text class="r-small">{{item.meta}}</text>
+      <view class="r-who">
+        <view>{{item.author_nickname}}《{{item.title}}》</view>
+        <view wx:if="{{item.meta}}" class="r-small">{{item.meta}}</view>
       </view>
       <view class="r-like"><image class="r-svg" src="/components/icon-badge/like.svg" mode="aspectFit" aria-hidden="true"/> {{item.likes}}</view>
     </navigator>
