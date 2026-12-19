@@ -36,7 +36,7 @@ function send(path, method, data) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           if (token && token === auth.getToken()) {
             if (path === '/opc/bind') auth.setSource(res.data.share_source)
-            if (path === '/me' && method !== 'DELETE') auth.setUser(res.data, version)
+            if (path === '/me' && method !== 'DELETE') auth.setUser(res.data, version, method !== 'GET')
             if (path === '/me/center') auth.setUser(res.data.profile, version)
           }
           return resolve(res.data)

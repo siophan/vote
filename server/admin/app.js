@@ -523,8 +523,8 @@
     dlg.innerHTML = `<form method="dialog">
       <h2>核实退款回执 · #${o.id}</h2>
       <p class="hint" style="margin:0">微信返回的退款回执与申请不一致。请先在微信支付商户平台按退款单号 ${esc(refund.out_no)} 查询实际退款金额，切勿重复发起退款。</p>
-      <p class="hint" style="margin:0">本次申请 ${yuan(refund.amount)}。按核实的实际退款金额登记后，订单变为「已退款」并冲回分润，无法撤销。</p>
-      <label>实际退款金额（元）<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <p class="hint" style="margin:0">应退余额 ${yuan(refund.amount)}。仅在确认用户已收到全部余额后登记，实际退款不足时请先在商户平台补退差额。登记后订单变为「已退款」并冲回分润，无法撤销。</p>
+      <label>核实的实际退款合计（元，须等于应退余额）<input name="amount" type="number" min="0.01" step="0.01" required></label>
       <label>核实说明（必填，写明查询结果和凭证）<input name="note" maxlength="200" required></label>
       <p class="error" hidden></p>
       <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn danger" value="save">确认登记</button></div>

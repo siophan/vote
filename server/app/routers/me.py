@@ -160,7 +160,7 @@ def my_submissions(user: CurrentUser, db: DB) -> list[SubmissionOut]:
     subs = db.scalars(
         select(Submission).where(Submission.user_id == user.id).order_by(Submission.id.desc())
     ).unique().all()
-    return [submission_out(s, private=True) for s in subs]
+    return [submission_out(s) for s in subs]
 
 
 @router.get("/orders", response_model=list[OrderOut])

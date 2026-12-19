@@ -823,3 +823,20 @@ test('超过百条的榜单恢复分页时保持唯一，过期请求停止刷�
   assert.equal(final.more, false)
   assert.equal(await nextRanking(rankedRows(100), 20, read, () => false), undefined)
 })
+
+test('保存资料与来源登记同时完成时，采用新资料并保留新来源', async () => {
+  const {app, auth, reply, calls} = start()
+  store.set('lhl_token', 'mock')
+  auth.setUser({id: 12, nickname: '旧昵称', share_source: null})
+  const api = load('utils/request')
+  const saving = api.patch('/me', {nickname: '新昵称'})
+  for (let i = 0; i < 5 && !calls.some(c => c.url.endsWith('/me')); i++) await new Promise(r => setImmediate(r))
+  app.captureInviteCode({query: {src: source}})
+  for (let i = 0; i < 5 && !calls.some(c => c.url.endsWith('/opc/bind')); i++) await new Promise(r => setImmediate(r))
+  reply('/opc/bind', {state: 'pending', share_source: source})
+  await app.recordingSource
+  reply('/me', {id: 12, nickname: '新昵称', share_source: null})
+  await saving
+  assert.equal(app.globalData.user.nickname, '新昵称')
+  assert.equal(app.globalData.user.share_source, source)
+})

@@ -670,17 +670,19 @@ def retry_refund(db: Session, order_id: int) -> Order:
 
 
 def resolve_refund_mismatch(db: Session, order_id: int, amount: int, note: str) -> Order:
-    """An operator verified a disputed refund on the merchant platform. Book the verified
-    amount once. The original receipt stays on the row as evidence."""
+    """An operator verified on the merchant platform that the customer received the whole
+    outstanding balance. Book it once. The original receipt stays on the row as evidence."""
     order = lock_order(db, order_id)
     row = _latest_refund_row(db, order.id) if order.status == "refunding" else None
     if row is None or row.status != "mismatch":
         raise bad_request("仅回执不符的退款可核实关闭")
     from app.models import OrderFinance
     f = db.get(OrderFinance, order.id)
-    limit = (order.pay_amount if order.paid_at else row.amount) - (f.refunded if f else 0)
-    if not 0 < amount <= limit:
-        raise bad_request(f"核实金额须在 0.01 至 {limit / 100:.2f} 元之间")
+    due = (order.pay_amount if order.paid_at else row.amount) - (f.refunded if f else 0)
+    if amount != due:
+        # The order is closed as refunded, so the customer must have the whole balance.
+        # A shortfall is refunded on the merchant platform first, then verified here.
+        raise bad_request(f"应退余额为 {due / 100:.2f} 元。实际退款不足时，请先在商户平台补退差额后再核实")
     evidence = row.notify_raw if isinstance(row.notify_raw, dict) else {}
     row.status = "success"
     row.notify_raw = {**evidence, "resolved": {"amount": amount, "note": note,

@@ -41,11 +41,15 @@ function getDeliveryAddress() {
 
 function getProfileVersion() { return profileVersion }
 
-function setUser(user, version = profileVersion) {
+function setUser(user, version = profileVersion, write = false) {
   const app = getApp()
-  if (version !== profileVersion) {
+  const current = app.globalData.user
+  if (version !== profileVersion && write && current && user && current.id === user.id) {
+    // 保存资料的结果比此前读取的资料新，只保留期间刚确认的分享来源。
+    user = { ...user, share_source: current.share_source }
+  } else if (version !== profileVersion) {
     // 登记重试先返回时，仍用首次 /me 补全身份，但保留刚确认的分享来源。
-    if (app.globalData.user || !sourceBeforeProfile || sourceBeforeProfile.token !== getToken()) return
+    if (current || !sourceBeforeProfile || sourceBeforeProfile.token !== getToken()) return
     user = { ...user, share_source: sourceBeforeProfile.source }
   }
   sourceBeforeProfile = undefined

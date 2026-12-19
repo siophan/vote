@@ -136,17 +136,17 @@ def admin_submissions(db: DB, pg: PG, status: str = "pending", q: str = "") -> P
     # pending: oldest first (review queue); otherwise newest first
     order = Submission.id.asc() if status == "pending" else Submission.id.desc()
     subs, total = _page(db, stmt, pg, order)
-    return Page(items=[submission_out(s, private=True) for s in subs], total=total)
+    return Page(items=[submission_out(s) for s in subs], total=total)
 
 
 @router.post("/submissions/{submission_id}/review", response_model=SubmissionOut)
 def admin_review(submission_id: int, data: ReviewIn, db: DB, actor: CurrentAdmin) -> SubmissionOut:
-    return submission_out(review_submission(db, submission_id, data, actor), private=True)
+    return submission_out(review_submission(db, submission_id, data, actor))
 
 
 @router.patch("/submissions/{submission_id}", response_model=SubmissionOut)
 def admin_patch_submission(submission_id: int, data: FeedPatch, db: DB, actor: CurrentAdmin) -> SubmissionOut:
-    return submission_out(update_feed_info(db, submission_id, data, actor), private=True)
+    return submission_out(update_feed_info(db, submission_id, data, actor))
 
 
 # ---------- orders ----------

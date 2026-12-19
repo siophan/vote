@@ -332,6 +332,27 @@ def admin_update_promoter(promoter_id: int, data: PromoterUpdateIn, _: CurrentAd
     return _promoter_dict(db, p)
 
 
+LEDGER_STATES = ("waiting", "ready", "adjusting", "excluded", "settled", "pending_hold", "reversed")
+
+
+def _ledgers_in_state(db, stmt, status, limit):
+    """Filter by the status operators see. Legacy rows keep their stored status, while
+    monthly orders use the live state, so the SQL narrows each kind and Python confirms."""
+    from app.models import Order, OrderFinance
+    stmt = stmt.outerjoin(OrderFinance, OrderFinance.order_id == CommissionLedger.order_id).outerjoin(
+        Order, Order.id == CommissionLedger.order_id).where(or_(
+            and_(OrderFinance.order_id.is_(None), CommissionLedger.status == status),
+            and_(OrderFinance.order_id.is_not(None), settlements.status_filter(status, utcnow()))))
+    items, offset = [], 0
+    while len(items) < limit:
+        rows = db.scalars(stmt.offset(offset).limit(200)).all()
+        if not rows:
+            break
+        items += [item for item in _ledger_list(db, rows) if item["status"] == status]
+        offset += 200
+    return items[:limit]
+
+
 @router.get("/admin/opc/ledgers")
 def admin_list_ledgers(
     _: CurrentAdmin,
@@ -340,14 +361,15 @@ def admin_list_ledgers(
     promoter_id: int | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict:
-    stmt = select(CommissionLedger).order_by(desc(CommissionLedger.id)).limit(limit)
-    if status in ("settled", "pending_hold", "reversed"):
-        stmt = stmt.where(CommissionLedger.status == status)
+    stmt = select(CommissionLedger).order_by(desc(CommissionLedger.id))
     if promoter_id is not None:
         stmt = stmt.where(
             (CommissionLedger.manager_id == promoter_id) | (CommissionLedger.channel_id == promoter_id)
         )
-    rows = db.scalars(stmt).all()
+    if status in LEDGER_STATES:
+        items = _ledgers_in_state(db, stmt, status, limit)
+    else:
+        items = _ledger_list(db, db.scalars(stmt.limit(limit)).all())
     totals = db.execute(
         select(
             func.coalesce(func.sum(CommissionLedger.net_profit), 0),
@@ -358,7 +380,7 @@ def admin_list_ledgers(
         ).where(CommissionLedger.status == "settled")
     ).one()
     return {
-        "items": _ledger_list(db, rows),
+        "items": items,
         "summary": {
             "net_profit": f"{Decimal(str(totals[0])):.2f}",
             "platform_amt": f"{Decimal(str(totals[1])):.2f}",

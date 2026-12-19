@@ -74,9 +74,8 @@ function opcPanel({main,api,esc,busy,toast}) {
     }
     async function loadLedger(){
       const request=++ticket;
-      const result=await api("/admin/opc/ledgers",{params:{limit:50}});
-      // The API computes live return-window and after-sale states after reading the ledger.
-      if(status.value)result.items=result.items.filter(r=>r.status===status.value);
+      // The API filters by the live status, so older held ledgers stay reachable.
+      const result=await api("/admin/opc/ledgers",{params:{limit:50,status:status.value}});
       if(request!==ticket||!root.isConnected)return;
       $("#opc-summary").innerHTML=metrics.map(([key,label,path])=>`<div class="opc-metric"><div>${icon(path)} ${label}</div><strong>${yuan(result.summary[key])}</strong></div>`).join("");
       $("#opc-ledgers").innerHTML=result.items.length?table(
