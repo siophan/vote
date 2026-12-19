@@ -3,7 +3,7 @@
 from hashlib import sha256
 from typing import Literal
 
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlalchemy import select
 
 from app.services import after_sales, storefront
@@ -18,11 +18,12 @@ from app.schemas import (
     ProductAdminIn,
     ProductAdminOut,
     ProductAdminPatch,
+    RefundMismatchIn,
     RefundOfflineIn,
     SettingsIn,
     SettingsOut,
 )
-from app.services.payments import mark_refund_offline, refund_order, retry_refund
+from app.services.payments import mark_refund_offline, refund_order, resolve_refund_mismatch, retry_refund
 from app.services.presenters import store_product_out
 from app.services.pricing import get_flower_rate, set_flower_rate
 from app.services.products import create_product, update_product
@@ -48,6 +49,14 @@ def admin_refund_retry(order_id: int, db: DB) -> OrderAdminOut:
 @router.post("/orders/{order_id}/refund/mark-offline", response_model=OrderAdminOut)
 def admin_refund_mark_offline(order_id: int, data: RefundOfflineIn, db: DB) -> OrderAdminOut:
     return order_admin_out(mark_refund_offline(db, order_id, data.note))
+
+
+@router.post("/orders/{order_id}/refund/resolve-mismatch", response_model=OrderAdminOut)
+def admin_refund_resolve_mismatch(order_id: int, data: RefundMismatchIn, db: DB, actor: CurrentAdmin) -> OrderAdminOut:
+    # Booking a disputed refund amount is a finance decision.
+    if actor.role != "admin":
+        raise HTTPException(403, "仅管理员可核实退款回执")
+    return order_admin_out(resolve_refund_mismatch(db, order_id, data.amount, data.note))
 
 
 @router.get("/selections")

@@ -460,6 +460,7 @@ class OrderAdminOut(OrderOut):
     # Server-computed operator actions on a `refunding` order's latest refund.
     refund_retryable: bool = False
     refund_offline_allowed: bool = False
+    refund_mismatch: bool = False
     # 发货信息上报
     logistics_type: int | None = None
     express_company: str | None = None
@@ -572,6 +573,8 @@ class AdminLoginOut(BaseModel):
 class CheckinOut(BaseModel):
     bonus: int
     flower_balance: int
+    # False while frozen: the day stays open for a check-in after unfreezing.
+    recorded: bool = True
 
 
 class TodaySummaryOut(BaseModel):
@@ -591,6 +594,7 @@ class StreakSummaryOut(BaseModel):
 
 class InviteSummaryOut(BaseModel):
     capped: int = 0
+    skipped: int = 0
     pending: int
     rewarded: int
 
@@ -646,6 +650,10 @@ class RefundOfflineIn(BaseModel):
     note: str = Field(max_length=200)
 
     _note = field_validator("note")(_required_text)
+
+
+class RefundMismatchIn(RefundOfflineIn):
+    amount: int = Field(strict=True, gt=0, le=2147483647)
 
 
 class FlowerRulesIn(BaseModel):

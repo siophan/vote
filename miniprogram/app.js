@@ -100,9 +100,11 @@ App({
       .then((res) => {
         if (token !== auth.getToken()) return
         const user = this.globalData.user
-        const owner = user?.id || id
-        // 冻结期间也会返回 0，不能据此跳过当天解冻后的打卡。
-        if (owner && res.bonus > 0) {
+        // 冷启动时资料可能在请求期间才恢复，按响应时的用户编号记录。
+        const owner = user?.id || id || share.getCachedUserId()
+        // 冻结期间不登记当天，解冻后当天仍可打卡；其余情况（含已在其他设备打卡）当天不再请求。
+        const recorded = res.recorded === undefined ? res.bonus > 0 : res.recorded
+        if (owner && recorded) {
           try {
             wx.setStorageSync(auth.CHECKIN_DAY_KEY, { id: owner, day: today })
           } catch (e) {}

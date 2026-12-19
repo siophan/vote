@@ -48,15 +48,22 @@ def figures(f, eligible):
     return result | {k: int(getattr(split, k)*100) for k in KEYS}
 
 
-def suspended(db, order, f, *, lock=False):
+def suspended(db, order, f, *, lock=False, cache=None):
+    """`cache` (promoter id -> (status, user id)) serves read-only listings."""
     owners = {order.user_id}
     for pid in (f.basis["manager"], f.basis["channel"]):
         if pid:
-            actor = db.get(Promoter, pid, populate_existing=True, with_for_update=lock)
-            if actor.status != "ACTIVE" or actor.user_id in owners:
+            if cache is not None and pid in cache:
+                status, user_id = cache[pid]
+            else:
+                actor = db.get(Promoter, pid, populate_existing=True, with_for_update=lock)
+                status, user_id = actor.status, actor.user_id
+                if cache is not None:
+                    cache[pid] = status, user_id
+            if status != "ACTIVE" or user_id in owners:
                 return True
-            if actor.user_id is not None:
-                owners.add(actor.user_id)
+            if user_id is not None:
+                owners.add(user_id)
     return False
 
 
@@ -133,7 +140,15 @@ def change(db, oid, data, actor):
     refresh(db, order, f)
 
 
-def state(db, order, f, now):
+def pending_cases(db, order_ids):
+    """Batch form of after_sales.has_pending_case for listings."""
+    keys = {after_sales.PREFIX + str(i): i for i in order_ids}
+    rows = db.scalars(select(AppSetting).where(AppSetting.key.in_(keys))) if keys else ()
+    return {keys[r.key] for r in rows if r.value["status"] in (*after_sales.OPEN, "refunding", "failed")}
+
+
+def state(db, order, f, now, *, pending=None, cache=None):
+    """`pending` (order ids with an open case) and `cache` serve read-only listings."""
     if f.posted_period:
         if f.dirty:
             return "adjusting"
@@ -146,7 +161,8 @@ def state(db, order, f, now):
         return "unpaid"
     if not order.source_promoter_id or amounts(f)["profit"] <= 0:
         return "excluded"
-    if after_sales.has_pending_case(db, order) or suspended(db, order, f):
+    open_case = order.id in pending if pending is not None else after_sales.has_pending_case(db, order)
+    if open_case or suspended(db, order, f, cache=cache):
         return "pending_hold"
     if order.status != "completed" or not order.completed_at or not after_sales.window_closed(order, now):
         return "waiting"

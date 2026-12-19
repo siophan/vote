@@ -135,7 +135,7 @@ def rows(db, ids, details=False):
                     finder_nickname=w.finder_nickname, status=w.status, risk=w.risk_flag,
                     current=current, online=online, frozen=w.author.frozen or bool(w.author.deleted_at),
                     likes=w.like_count, visits=w.share_count, upload_rewarded=w.upload_rewarded,
-                    interaction=w.interaction_flowers, cover=work_cover_url(w),
+                    interaction=w.interaction_flowers, cover=work_cover_url(w, private=True),
                     member_cover=bool(member_cover_name(w.cover_url)),
                     fallback=asset_url(w.event.cover), has_link=bool(w.video_url), has_token=bool(w.feed_token),
                     is_demo=w.author.is_demo, test=w.author.is_demo or (w.feed_token or "").startswith("token/smoke-") or "/smoke" in (w.video_url or ""),
@@ -207,7 +207,7 @@ def detail(key: int, db: DB, actor: CurrentAdmin):
 def edit(key: int, data: FeedPatch, db: DB, actor: CurrentAdmin):
     if data.revision is None:
         raise bad_request("请刷新后操作")
-    return submission_out(update_feed_info(db,key,data,actor))
+    return submission_out(update_feed_info(db,key,data,actor), private=True)
 
 
 class Item(BaseModel):

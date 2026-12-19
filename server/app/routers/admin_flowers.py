@@ -40,7 +40,7 @@ from app.services.users import freeze_user
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_current_admin)])
 
 LIKE_STATUSES = {"valid", "invalid"}
-INVITATION_STATUSES = {"pending", "rewarded", "invalid", "capped"}
+INVITATION_STATUSES = {"pending", "rewarded", "invalid", "capped", "skipped"}
 INVITATION_NOT_FOUND = "邀请记录不存在"
 
 
@@ -126,7 +126,7 @@ def admin_risk_submissions(db: DB, pg: PG) -> Page[RiskSubmissionOut]:
         .group_by(Like.submission_id)
     ).all())
     return Page(
-        items=[RiskSubmissionOut(**submission_out(s).model_dump(), likes_last_hour=recent.get(s.id, 0)) for s in subs],
+        items=[RiskSubmissionOut(**submission_out(s, private=True).model_dump(), likes_last_hour=recent.get(s.id, 0)) for s in subs],
         total=total,
     )
 
@@ -137,7 +137,7 @@ def admin_clear_risk(submission_id: int, db: DB) -> SubmissionOut:
     sub.risk_flag = False
     db.commit()
     db.refresh(sub)
-    return submission_out(sub)
+    return submission_out(sub, private=True)
 
 
 # ---------- users ----------

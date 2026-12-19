@@ -127,7 +127,7 @@ def test_rules_change_applies_to_new_awards(client, db):
     assert r.status_code == 200
     h = login(client, "newbie")
     r = client.post("/api/v1/me/checkin", headers=h)
-    assert r.status_code == 200 and r.json() == {"bonus": 5, "flower_balance": 5}
+    assert r.status_code == 200 and r.json() == {"bonus": 5, "flower_balance": 5, "recorded": True}
     [row] = _entries(db, "checkin", _uid(client, h))
     assert (row.delta, row.rule_version_id) == (5, 2)
 

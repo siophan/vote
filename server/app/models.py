@@ -518,7 +518,7 @@ class Invitation(Base):
 
     invitee_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     inviter_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending / rewarded / capped / invalid
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")  # pending / rewarded / capped / skipped / invalid
     first_submission_id: Mapped[int | None] = mapped_column(ForeignKey("submissions.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     rewarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

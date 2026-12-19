@@ -191,7 +191,7 @@ def test_frozen_checkin_does_not_burn_the_day(client, db):
     uid = _uid(client, h)
     db.get(User, uid).frozen = True
     db.commit()
-    assert client.post(API + "/me/checkin", headers=h).json() == {"bonus": 0, "flower_balance": 0}
+    assert client.post(API + "/me/checkin", headers=h).json() == {"bonus": 0, "flower_balance": 0, "recorded": False}
     assert client.get(API + "/me/flowers/summary", headers=h).json()["today"]["checked_in"] is False
 
     db.get(User, uid).frozen = False  # unfrozen the same day

@@ -160,7 +160,7 @@ def my_submissions(user: CurrentUser, db: DB) -> list[SubmissionOut]:
     subs = db.scalars(
         select(Submission).where(Submission.user_id == user.id).order_by(Submission.id.desc())
     ).unique().all()
-    return [submission_out(s) for s in subs]
+    return [submission_out(s, private=True) for s in subs]
 
 
 @router.get("/orders", response_model=list[OrderOut])
@@ -181,7 +181,7 @@ def my_orders(user: CurrentUser, db: DB) -> list[OrderOut]:
 @router.post("/checkin", response_model=CheckinOut)
 def daily_checkin(user: CurrentUser, db: DB) -> CheckinOut:
     bonus = checkin(db, user)
-    return CheckinOut(bonus=bonus, flower_balance=user.flower_balance)
+    return CheckinOut(bonus=bonus, flower_balance=user.flower_balance, recorded=not user.frozen)
 
 
 @router.get("/flowers/summary", response_model=FlowerSummaryOut)

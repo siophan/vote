@@ -1,7 +1,9 @@
 """Validate and normalize uploaded images before writing any public files."""
+import hmac
 from io import BytesIO
 from pathlib import Path
 import re
+import time
 from urllib.parse import urljoin
 from tempfile import NamedTemporaryFile
 
@@ -17,13 +19,33 @@ def member_cover_name(ref: str | None) -> str | None:
     return match[1] if match else None
 
 
-def work_cover_url(work) -> str | None:
+COVER_LINK_SECONDS = 24 * 3600
+
+
+def cover_signature(work_id: int, name: str, expires: int) -> str:
+    message = f"cover:{work_id}:{name}:{expires}".encode()
+    return hmac.new(get_settings().JWT_SECRET.encode(), message, "sha256").hexdigest()[:32]
+
+
+def valid_cover_link(work_id: int, name: str, expires: int | None, sig: str | None) -> bool:
+    return bool(expires and sig and expires > time.time()
+                and hmac.compare_digest(cover_signature(work_id, name, expires), sig))
+
+
+def work_cover_url(work, *, private: bool = False) -> str | None:
+    """`private` is for the author and operators: a short-lived signed link that also
+    works before approval. Image tags cannot send the bearer token."""
     name = member_cover_name(work.cover_url)
     if not name:
         return asset_url(work.cover_url)
-    if work.status != "approved":
+    path = f"/api/v1/submissions/{work.id}/cover/{name}"
+    if private:
+        # Round to the hour so repeated reads reuse one URL in the image cache.
+        expires = (int(time.time()) // 3600 + 1) * 3600 + COVER_LINK_SECONDS
+        path += f"?exp={expires}&sig={cover_signature(work.id, name, expires)}"
+    elif work.status != "approved":
         return None
-    return urljoin(get_settings().UPLOAD_BASE_URL, f"/api/v1/submissions/{work.id}/cover/{name}")
+    return urljoin(get_settings().UPLOAD_BASE_URL, path)
 
 
 def encode_image(file, *, lossless: bool = False) -> bytes:

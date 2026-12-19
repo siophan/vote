@@ -408,7 +408,8 @@
       } else {
         // The server decides (failed / abnormal / stuck); offline only when WeChat cannot still pay out.
         acts.innerHTML = (o.refund_retryable ? `<button class="btn small" type="button" data-act="retry">重试退款</button>` : "")
-          + (o.refund_offline_allowed ? `<button class="btn small danger" type="button" data-act="offline">标记已线下退款</button>` : "");
+          + (o.refund_offline_allowed ? `<button class="btn small danger" type="button" data-act="offline">标记已线下退款</button>` : "")
+          + (o.refund_mismatch && me?.role === "admin" ? `<button class="btn small danger" type="button" data-act="mismatch">核实退款回执</button>` : "");
       }
       if (o.shipping_report_needed) acts.insertAdjacentHTML("afterbegin", `<button class="btn small" type="button" data-act="report">重新上报发货</button>`);
       acts.addEventListener("click", async (e) => {
@@ -440,6 +441,8 @@
           if (res) done(res.shipping_reported ? `#${o.id} 已上报微信` : `上报失败：${res.shipping_report_error || "请稍后重试"}`, !res.shipping_reported);
         } else if (act === "offline") {
           offlineRefundDialog(o, () => done(`#${o.id} 已标记为线下退款`));
+        } else if (act === "mismatch") {
+          mismatchRefundDialog(o, () => done(`#${o.id} 退款回执已核实`));
         }
       });
       if (acts.children.length) card.append(acts);
@@ -508,6 +511,33 @@
       const note = form.note.value.trim();
       if (!note) { const er = form.querySelector(".error"); er.textContent = "请填写备注"; er.hidden = false; return; }
       const res = await busy(e.submitter, form.querySelector(".error"), () => api(`/admin/orders/${o.id}/refund/mark-offline`, { method: "POST", body: { note } }));
+      if (res) { dlg.close(); onDone(); }
+    });
+    dlg.showModal();
+  }
+
+  function mismatchRefundDialog(o, onDone) {
+    const dlg = $("#dialog");
+    const refund = latestRefund(o);
+    if (!refund) return toast("缺少退款流水，请刷新核对", true);
+    dlg.innerHTML = `<form method="dialog">
+      <h2>核实退款回执 · #${o.id}</h2>
+      <p class="hint" style="margin:0">微信返回的退款回执与申请不一致。请先在微信支付商户平台按退款单号 ${esc(refund.out_no)} 查询实际退款金额，切勿重复发起退款。</p>
+      <p class="hint" style="margin:0">本次申请 ${yuan(refund.amount)}。按核实的实际退款金额登记后，订单变为「已退款」并冲回分润，无法撤销。</p>
+      <label>实际退款金额（元）<input name="amount" type="number" min="0.01" step="0.01" required></label>
+      <label>核实说明（必填，写明查询结果和凭证）<input name="note" maxlength="200" required></label>
+      <p class="error" hidden></p>
+      <div class="foot"><button class="btn ghost" value="cancel" formnovalidate>取消</button><button class="btn danger" value="save">确认登记</button></div>
+    </form>`;
+    const form = dlg.querySelector("form");
+    form.addEventListener("submit", async (e) => {
+      if (e.submitter?.value !== "save") return;
+      e.preventDefault();
+      const er = form.querySelector(".error");
+      const note = form.note.value.trim();
+      const amount = Math.round(Number(form.amount.value) * 100);
+      if (!note || !(amount > 0)) { er.textContent = "请填写实际退款金额和核实说明"; er.hidden = false; return; }
+      const res = await busy(e.submitter, er, () => api(`/admin/orders/${o.id}/refund/resolve-mismatch`, { method: "POST", body: { amount, note } }));
       if (res) { dlg.close(); onDone(); }
     });
     dlg.showModal();
@@ -833,7 +863,7 @@
         <span class="badge ${ledger.debt ? "locked" : "active"}" style="margin-left:8px">欠款 ${ledger.debt} 朵</span>
         <span class="badge ${user.frozen ? "disabled" : "active"}">${user.frozen ? "已冻结" : "正常"}</span></p>
       ${user.frozen && user.frozen_reason ? `<p class="hint" style="margin:4px 0 0">冻结原因：${esc(user.frozen_reason)}</p>` : ""}
-      <p>今日打卡 ${progress.today.checked_in?"已完成":"待完成"} · 投稿奖励 ${progress.today.uploads_rewarded}/${progress.today.upload_limit} · 点赞所得 ${progress.today.liker_flowers}/${progress.today.liker_cap} 朵</p><p>邀请伙伴 ${progress.invites.rewarded} 人已奖励，${progress.invites.capped || 0} 人达上限未奖励，${progress.invites.pending} 人待达标</p>
+      <p>今日打卡 ${progress.today.checked_in?"已完成":"待完成"} · 投稿奖励 ${progress.today.uploads_rewarded}/${progress.today.upload_limit} · 点赞所得 ${progress.today.liker_flowers}/${progress.today.liker_cap} 朵</p><p>邀请伙伴 ${progress.invites.rewarded} 人已奖励，${progress.invites.capped || 0} 人达上限未奖励，${progress.invites.skipped || 0} 人因冻结未奖励，${progress.invites.pending} 人待达标</p>
       <form class="adjust" id="adjust">
         <label>增减数量<input name="delta" type="number" step="1" required placeholder="如 50 或 -20"></label>
         <label>备注（必填，用户可见）<input name="note" maxlength="200" required placeholder="如：线下活动补发"></label>
@@ -937,7 +967,7 @@
     return box;
   }
 
-  const INVITE_TEXT = { capped: "当日已达上限", pending: "待奖励", rewarded: "已奖励", invalid: "已作废" };
+  const INVITE_TEXT = { capped: "当日已达上限", skipped: "邀请人冻结未奖励", pending: "待奖励", rewarded: "已奖励", invalid: "已作废" };
 
   async function loadInvitations(uid, box) {
     const data = await busy(null, null, () => api("/admin/invitations", { params: { inviter_id: uid, page_size: PAGE_SIZE } }));

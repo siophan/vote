@@ -39,8 +39,14 @@ def test_cover_review_and_feed(client, covers, mode):
     path, = covers.iterdir()
     with Image.open(path) as img:
         assert img.format == "WEBP" and img.size == (1600, 800) and not img.getexif()
-    assert w["cover_url"] is None
     url = f"{API}/submissions/{w['id']}/cover/{path.name}"
+    # The author sees a signed link before approval; a tampered or expired one is refused.
+    signed = w["cover_url"].removeprefix("http://assets.test")
+    assert signed.startswith(url + "?exp=") and client.get(signed).content == path.read_bytes()
+    assert client.get(signed[:-1] + ("0" if signed[-1] != "0" else "1")).status_code == 404
+    assert client.get(url + "?exp=1&sig=" + signed.rsplit("sig=", 1)[1]).status_code == 404
+    mine, = client.get(API + "/me/submissions", headers=h).json()
+    assert client.get(mine["cover_url"].removeprefix("http://assets.test")).status_code == 200
     preview = f"{API}/admin/work-desk/{w['id']}/cover"
     assert client.get(url).status_code == 404
     assert client.get(preview).status_code == 401
@@ -48,7 +54,7 @@ def test_cover_review_and_feed(client, covers, mode):
     assert client.get(preview, headers=ADMIN).content == path.read_bytes()
     assert w["title"] == data["title"]
     detail = client.get(f"{API}/admin/work-desk/{w['id']}", headers=ADMIN).json()
-    assert detail["member_cover"] and detail["cover"] is None
+    assert detail["member_cover"] and "sig=" in detail["cover"]
     assert detail["cover_ref"] == "upload:submissions/" + path.name
     assert not client.get(API + "/works/feed").json()
     approve(client, w["id"])

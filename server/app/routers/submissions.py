@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Form, UploadFile
 from pydantic import Json
 from sqlalchemy import func, select, case
 from app.models import WorkControl
-from app.services.images import work_cover_url
+from app.services.images import valid_cover_link, work_cover_url
 from app.services.work_control import blocked_ids, public_filter
 
 from app.deps import DB, CurrentUser, OptionalUser
@@ -59,18 +59,22 @@ def public_works(db: DB, order: Literal["latest", "popular"] = "latest", categor
 
 @router.post("/submissions", response_model=SubmissionOut)
 def post_submission(data: SubmissionIn, db: DB, user: CurrentUser) -> SubmissionOut:
-    return submission_out(create_submission(db, user, data))
+    return submission_out(create_submission(db, user, data), private=True)
 
 
 @router.post("/submissions/with-cover", response_model=SubmissionOut)
 def post_with_cover(data: Annotated[Json[SubmissionIn], Form()], file: UploadFile,
                     db: DB, user: CurrentUser) -> SubmissionOut:
-    return submission_out(create_submission(db, user, data, cover=file.file))
+    return submission_out(create_submission(db, user, data, cover=file.file), private=True)
 
 
 @router.get("/submissions/{submission_id}/cover/{filename}")
-def public_cover(submission_id: int, filename: str, db: DB):
-    work = db.scalar(select(Submission).where(Submission.id == submission_id, *public_filter()))
+def public_cover(submission_id: int, filename: str, db: DB, exp: int | None = None, sig: str | None = None):
+    if valid_cover_link(submission_id, filename, exp, sig):
+        # Signed for the author or an operator: any review state, never a deleted author's file.
+        work = db.get(Submission, submission_id)
+    else:
+        work = db.scalar(select(Submission).where(Submission.id == submission_id, *public_filter()))
     return member_cover_file(work, filename)
 
 
@@ -87,7 +91,8 @@ def get_submission(submission_id: int, db: DB, user: OptionalUser) -> Submission
     event_available, reason = voting_state(db, sub, datetime.now(UTC))
     if suppressed or sub.status != "approved":
         event_available, reason = event_available and not suppressed, "该作品暂不能点赞"
-    work = submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]))
+    work = submission_out(sub, liked=sub.id in liked_ids(db, user, [sub.id]),
+                          private=bool(user and user.id == sub.user_id))
     return SubmissionDetail(**work.model_dump(), share_template=sub.event.share_template or "", event_available=event_available,
                             voting_enabled=reason is None, voting_disabled_reason=reason,
                             voting_ends_at=voting_cutoff(sub.event))

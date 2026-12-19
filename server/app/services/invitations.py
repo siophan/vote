@@ -12,7 +12,7 @@ from app.config import get_settings
 from app.models import FlowerLedger, Invitation, Submission, User
 from app.services.common import insert_ignore
 from app.services.flower_rules import current_rules
-from app.services.flowers import award, claw_back
+from app.services.flowers import award, claw_back, find_award
 from app.services.ledger import lock_user, lock_users
 
 
@@ -103,13 +103,19 @@ def reward_first_approval(db: Session, sub: Submission) -> None:
     if used >= rules.invite.daily_limit:
         inv.status = "capped"
     else:
+        key = f"invite:{inv.invitee_id}"
         entry = award(
             db, inviter, rules.invite.inviter, "invite_reward",
-            idem_key=f"invite:{inv.invitee_id}", ref_type="user", ref_id=inv.invitee_id,
+            idem_key=key, ref_type="user", ref_id=inv.invitee_id,
             rule_version_id=version_id,
         )
-        inv.status = "rewarded" if entry else "invalid"
-        inv.rewarded_at = now if entry else None
+        paid = entry or find_award(db, key)
+        if paid:
+            inv.status, inv.rewarded_at = "rewarded", now if entry else paid.created_at
+        else:
+            # Nothing was paid (the inviter is frozen). This is not an operator
+            # invalidation, so keep it distinguishable and still voidable.
+            inv.status = "skipped"
     db.flush()
 
 

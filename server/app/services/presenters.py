@@ -96,7 +96,8 @@ def event_out(event: Event, enrolled: bool = False, *, flower_enabled: bool = Tr
     )
 
 
-def submission_out(sub: Submission, liked: bool = False, rank: int | None = None) -> SubmissionOut:
+def submission_out(sub: Submission, liked: bool = False, rank: int | None = None, *,
+                   private: bool = False) -> SubmissionOut:
     a = sub.author
     return SubmissionOut(
         is_demo=a.is_demo,
@@ -110,7 +111,7 @@ def submission_out(sub: Submission, liked: bool = False, rank: int | None = None
         submit_mode=sub.submit_mode,
         finder_nickname=sub.finder_nickname,
         video_url=sub.video_url or "",
-        cover_url=work_cover_url(sub),
+        cover_url=work_cover_url(sub, private=private),
         finder_user_name=sub.finder_user_name,
         feed_id=sub.feed_id,
         feed_token=sub.feed_token,

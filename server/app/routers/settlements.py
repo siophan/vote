@@ -12,7 +12,7 @@ from app.deps import CurrentAdmin, CurrentUser, DB
 from app.errors import bad_request, not_found
 from app.models import (CommissionBill as Bill, CommissionPosting as Posting, FinanceChange,
                         Order, OrderFinance, Promoter, User, utcnow)
-from app.services import opc, settlements as svc
+from app.services import after_sales, opc, settlements as svc
 from app.services.work_export import spreadsheet
 
 router = APIRouter(tags=["opc"])
@@ -56,15 +56,21 @@ def rates(b):
     return 0, rules["pool"] if b["channel"] else 0
 
 
-def info(db, order, f, now):
+def info(db, order, f, now, *, pending=None, cache=None):
     b = f.basis
     mr, cr = rates(b)
-    status = svc.state(db, order, f, now)
+    status = svc.state(db, order, f, now, pending=pending, cache=cache)
     end = opc._aware(order.completed_at) + timedelta(days=7) if order.completed_at else None
     item = dict(id=order.id, status=status, label=LABELS[status], period=f.posted_period, return_end=end,
                 manager_rate=mr, channel_rate=cr, paid_at=order.paid_at, order_status=order.status,
                 **{k:v for k,v in b.items() if k != "rules"},
                 **svc.figures(f, bool(order.source_promoter_id and order.paid_at and order.status != "refunded")))
+    if order.paid_at and not order.source_promoter_id and (b["manager"] or b["channel"]):
+        # The source was rejected at payment. Keep the candidate in the snapshot for
+        # audit only, and never present the order under that promoter.
+        item.update(manager=None, channel=None, manager_name="", channel_name="", tier=None,
+                    manager_rate=0, channel_rate=0, candidate_manager=b["manager"],
+                    candidate_channel=b["channel"])
     if order.abnormal_receipt is not None:
         # An abnormal transaction never shipped. Do not count the quoted sale,
         # shipping or cost as realized revenue or expenses in the export.
@@ -78,18 +84,51 @@ def info(db, order, f, now):
     return item
 
 
+def status_filter(status, now):
+    """A SQL superset of svc.state() for one status, so listings skip impossible rows.
+    The exact status is still computed in Python."""
+    posted = OrderFinance.posted_period.is_not(None)
+    unposted = OrderFinance.posted_period.is_(None)
+    ended = Order.status.in_(("refunded", "closed", "cancelled"))
+    live = ~Order.status.in_(("refunded", "closed", "cancelled", "refunding"))
+    paid = Order.paid_at.is_not(None)
+    sourced = paid & Order.source_promoter_id.is_not(None) & live
+    return {
+        "adjusting": posted & OrderFinance.dirty.is_(True),
+        "settled": posted & OrderFinance.dirty.is_(False) & (Order.status != "refunded"),
+        "reversed": (posted & OrderFinance.dirty.is_(False)) | (unposted & ended),
+        "pending_hold": unposted & ((Order.status == "refunding") | sourced),
+        "unpaid": unposted & Order.paid_at.is_(None) & live,
+        "excluded": unposted & paid & live,
+        "waiting": unposted & sourced,
+        "ready": unposted & sourced & (Order.status == "completed") & Order.completed_at.is_not(None)
+                 & (Order.completed_at < now - timedelta(days=after_sales.AFTER_SALE_DAYS)),
+    }.get(status)
+
+
 def records(db, status, order_id, pid):
     query = select(Order, OrderFinance).join(OrderFinance, Order.id == OrderFinance.order_id)
+    now = utcnow()
+    if status:
+        condition = status_filter(status, now)
+        if condition is None:
+            return
+        query = query.where(condition)
     if order_id:
         query = query.where(Order.id == order_id)
     if pid:
-        query = query.where((OrderFinance.basis["manager"].as_integer() == pid) |
+        # An order whose source was dropped at payment belongs to nobody.
+        query = query.where(Order.source_promoter_id.is_not(None) | Order.paid_at.is_(None),
+                            (OrderFinance.basis["manager"].as_integer() == pid) |
                             (OrderFinance.basis["channel"].as_integer() == pid))
-    now = utcnow()
-    for order, f in db.execute(query.order_by(Order.id.desc()).execution_options(yield_per=150)):
-        item = info(db, order, f, now)
-        if not status or item["status"] == status:
-            yield item
+    cache = {}
+    result = db.execute(query.order_by(Order.id.desc()).execution_options(yield_per=150))
+    for rows in result.partitions():
+        pending = svc.pending_cases(db, [order.id for order, _ in rows])
+        for order, f in rows:
+            item = info(db, order, f, now, pending=pending, cache=cache)
+            if not status or item["status"] == status:
+                yield item
 
 
 @router.get(ADMIN + "/orders")

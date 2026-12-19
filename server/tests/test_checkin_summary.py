@@ -34,8 +34,8 @@ def _checkin_rows(db, uid):
 def test_checkin_once_per_day(client, db):
     h = login(client)
     first = _checkin(client, h)
-    assert first == {"bonus": 2, "flower_balance": 2}
-    assert _checkin(client, h) == {"bonus": 0, "flower_balance": 2}
+    assert first == {"bonus": 2, "flower_balance": 2, "recorded": True}
+    assert _checkin(client, h) == {"bonus": 0, "flower_balance": 2, "recorded": True}
     rows = _checkin_rows(db, _uid(client, h))
     assert len(rows) == 1 and rows[0].delta == 2 and rows[0].idem_key == f"checkin:{_uid(client, h)}:{china_day()}"
     items = client.get("/api/v1/flowers/ledger", headers=h).json()["items"]
@@ -57,7 +57,7 @@ def test_frozen_checkin_zero(client, db):
     u = db.get(User, _uid(client, h))
     u.frozen = True
     db.commit()
-    assert _checkin(client, h) == {"bonus": 0, "flower_balance": 0}
+    assert _checkin(client, h) == {"bonus": 0, "flower_balance": 0, "recorded": False}
     assert _checkin_rows(db, u.id) == []
 
 
@@ -75,7 +75,7 @@ def test_summary_shape_and_values(client, monkeypatch):
         "balance": 0, "debt": 0,
         "today": {"checked_in": False, "uploads_rewarded": 0, "upload_limit": 3, "liker_flowers": 0, "liker_cap": 5},
         "streak": {"days": 0, "cycle_day": 0, "next_bonus": 0, "today_counted": False},
-        "invites": {"pending": 0, "rewarded": 0, "capped": 0},
+        "invites": {"pending": 0, "rewarded": 0, "capped": 0, "skipped": 0},
     }
     _checkin(client, h)
     mine = submit(client, h, event_id=1).json()["id"]
@@ -124,7 +124,7 @@ def test_my_invitations(client):
     assert set(by_id[ids["kid_b"]]["invitee"]) == {"id", "nickname", "avatar_url"}
     assert by_id[ids["kid_b"]]["created_at"]
     s = client.get("/api/v1/me/flowers/summary", headers=inviter).json()
-    assert s["invites"] == {"pending": 1, "rewarded": 1, "capped": 0}
+    assert s["invites"] == {"pending": 1, "rewarded": 1, "capped": 0, "skipped": 0}
     assert client.get("/api/v1/me/invitations", headers=kid_a).json() == {"items": [], "total": 0}
     assert client.get("/api/v1/me/invitations").status_code == 401
 

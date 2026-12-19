@@ -123,7 +123,8 @@ def create_cash_order(
     )
     from app.services.promotion import snapshot
     version = snapshot(db, order)
-    if (expected.source_version if expected else None) != version:
+    # A legacy client never saw a source, so only a confirmed quote can be stale.
+    if expected is not None and expected.source_version != version:
         raise HTTPException(409, "服务来源已变动，请重新确认")
     product.stock = product.stock - 1
     db.add(order)
@@ -666,6 +667,32 @@ def retry_refund(db: Session, order_id: int) -> Order:
     db.commit()
     return _request_refund(db, client, order_id, out_trade_no, out_refund_no, amount, original,
                            prior_uncertain=prior_uncertain)
+
+
+def resolve_refund_mismatch(db: Session, order_id: int, amount: int, note: str) -> Order:
+    """An operator verified a disputed refund on the merchant platform. Book the verified
+    amount once. The original receipt stays on the row as evidence."""
+    order = lock_order(db, order_id)
+    row = _latest_refund_row(db, order.id) if order.status == "refunding" else None
+    if row is None or row.status != "mismatch":
+        raise bad_request("仅回执不符的退款可核实关闭")
+    from app.models import OrderFinance
+    f = db.get(OrderFinance, order.id)
+    limit = (order.pay_amount if order.paid_at else row.amount) - (f.refunded if f else 0)
+    if not 0 < amount <= limit:
+        raise bad_request(f"核实金额须在 0.01 至 {limit / 100:.2f} 元之间")
+    evidence = row.notify_raw if isinstance(row.notify_raw, dict) else {}
+    row.status = "success"
+    row.notify_raw = {**evidence, "resolved": {"amount": amount, "note": note,
+                                               "at": datetime.now(UTC).isoformat()}}
+    payment_event(db, order, "refunded", f"退款回执已人工核实：{note}")
+    order.status = "refunded"
+    order.refunded_at = datetime.now(UTC)
+    from app.services.opc import reverse_order_commission
+    reverse_order_commission(db, order, reason=f"退款回执核实：{note}", refund_amount=amount)
+    db.commit()
+    db.refresh(order)
+    return order
 
 
 def mark_refund_offline(db: Session, order_id: int, note: str) -> Order:
