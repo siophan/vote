@@ -93,16 +93,17 @@
   </view>
 
   <view class="r-fld" wx:if="{{!submitted}}">
-    <view class="r-lb">作品封面<text class="cover-optional">选填</text></view>
+    <view class="r-lb">作品封面
+      <text class="r-req">*</text>
+    </view>
     <view class="cover-panel">
       <image wx:if="{{coverPath}}" class="cover-preview" src="{{coverPath}}" mode="aspectFill" bindtap="previewCover" aria-label="预览作品封面"/>
       <view class="cover-choices">
+        <button class="cover-action main" bindtap="chooseCover" data-kind="video" disabled="{{submitting || pickingCover}}">{{coverPath ? '换个视频' : '从视频取封面'}}</button>
         <button class="cover-action" bindtap="chooseCover" data-kind="image" disabled="{{submitting || pickingCover}}">{{coverPath ? '换张照片' : '选择照片'}}</button>
-        <button class="cover-action" bindtap="chooseCover" data-kind="video" disabled="{{submitting || pickingCover}}">从视频取封面</button>
       </view>
       <view class="cover-note">
-        <text>{{coverPath ? '仅上传封面图片，审核通过后展示' : '可选视频截图或相册里的视频，只上传封面。不选则使用默认图。'}}</text>
-        <button wx:if="{{coverPath}}" class="cover-remove" disabled="{{submitting || pickingCover}}" bindtap="clearCover">移除</button>
+        <text>{{coverPath ? '仅上传封面图片，审核通过后展示' : '从相册选出这条参赛视频，自动截取封面，只上传封面图片、不上传视频。也可以选一张照片。'}}</text>
       </view>
       <view wx:if="{{coverError}}" class="r-err">{{coverError}}</view>
     </view>

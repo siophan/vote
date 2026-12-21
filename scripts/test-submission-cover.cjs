@@ -59,7 +59,6 @@ test('提交时锁定表单并拦截连点，待审核分享使用原赛事图',
   await submit.selectEvent({ id: 2, title: '乙' })
   mode('platform_find')
   submit.onTitle({ detail: { value: '另一件' } })
-  submit.clearCover()
   assert.equal(posts.length, 1)
   assert.equal(submit.data.submitMode, 'link')
   assert.equal(submit.data.title, '家人')
@@ -73,19 +72,29 @@ test('提交时锁定表单并拦截连点，待审核分享使用原赛事图',
   assert.equal(card.imageUrl, 'event.jpg')
 })
 
-for (const path of ['', 'thumb.jpg']) {
-  test((path ? '带图' : '无图') + '切换账号后不重发投稿', async () => {
-    reset(path)
-    const done = submit.submit()
-    await tick()
-    assert.equal(posts[0].header.Authorization, 'Bearer A')
-    token = 'B'
-    posts[0].success({ statusCode: 401, data: path ? '{}' : {} })
-    await done
-    assert.equal(posts.length, 1)
-    assert.match(messages.at(-1), /确认账号/)
-    assert.equal(submit.data.coverPath, path)
-    assert.equal(submit.data.title, '家人')
+test('切换账号后不重发投稿', async () => {
+  reset()
+  const done = submit.submit()
+  await tick()
+  assert.equal(posts[0].header.Authorization, 'Bearer A')
+  token = 'B'
+  posts[0].success({ statusCode: 401, data: '{}' })
+  await done
+  assert.equal(posts.length, 1)
+  assert.match(messages.at(-1), /确认账号/)
+  assert.equal(submit.data.coverPath, 'thumb.jpg')
+  assert.equal(submit.data.title, '家人')
+})
+
+for (const value of ['link', 'platform_find']) {
+  test('未选封面时不提交，提示从视频取封面：' + value, async () => {
+    reset('')
+    mode(value)
+    await submit.submit()
+    assert.equal(posts.length, 0)
+    assert.equal(messages.at(-1), '请选择作品封面')
+    assert.match(submit.data.coverError, /从视频取封面/)
+    assert.equal(submit.data.submitting, false)
   })
 }
 

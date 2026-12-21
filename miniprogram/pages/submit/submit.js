@@ -171,14 +171,10 @@ Page({
         this.setData({ coverPath: path })
       },
       fail: err => {
-        if (!/cancel/i.test(err.errMsg || '')) this.setData({ coverError: '无法选择封面，请检查相册权限，或不选封面直接投稿' })
+        if (!/cancel/i.test(err.errMsg || '')) this.setData({ coverError: '无法选择封面，请检查相册权限后重试' })
       },
       complete: () => this.setData({ pickingCover: false })
     })
-  },
-
-  clearCover() {
-    if (!this.data.submitting && !this.data.pickingCover) this.setData({ coverPath: '', coverError: '' })
   },
 
   previewCover() {
@@ -217,8 +213,12 @@ Page({
       if (!finderNickname.trim()) return ui.toast('请填写您的视频号昵称')
     }
     if (!title.trim()) return ui.toast('请给作品起个名字')
-
     const { coverPath } = this.data
+    if (!coverPath) {
+      this.setData({ coverError: '请点「从视频取封面」，选出这条参赛视频' })
+      return ui.toast('请选择作品封面')
+    }
+
     this.pasteTicket = null
     this.setData({ submitting: true, coverError: '' })
     try {
@@ -230,14 +230,12 @@ Page({
         video_url: link || null,
         finder_nickname: submitMode === 'platform_find' ? finderNickname.trim() : null
       }
-      const submitted = coverPath
-        ? await api.upload('/submissions/with-cover', coverPath, 'file', { data: JSON.stringify(payload) })
-        : await api.post('/submissions', payload)
+      const submitted = await api.upload('/submissions/with-cover', coverPath, 'file', { data: JSON.stringify(payload) })
       if (!submitted || !submitted.id) throw new Error('未收到投稿结果，请先查看我的作品')
       this.setData({ submitted, title: '', videoUrl: '', finderNickname: '', linkError: '', coverPath: '' })
     } catch (err) {
-      if (coverPath && (err.statusCode === 413 || /图片|封面|上传失败/.test(err.message))) {
-        const coverError = err.statusCode === 413 ? '图片过大，请换一张或移除封面' : err.message
+      if (err.statusCode === 413 || /图片|封面|上传失败/.test(err.message)) {
+        const coverError = err.statusCode === 413 ? '图片过大，请换一张' : err.message
         this.setData({ coverError })
         ui.toast(coverError)
       } else if (submitMode === 'link' && err.statusCode === 400 && /视频/.test(err.message)) this.setData({ linkError: err.message })
