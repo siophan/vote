@@ -20,9 +20,6 @@ Page({
     finderNickname: '',
     title: '',
     videoUrl: '',
-    coverPath: '',
-    coverError: '',
-    pickingCover: false,
     submitting: false,
     linkError: '',
     loadError: '',
@@ -150,37 +147,6 @@ Page({
   onFinderNickname(e) { if (!this.data.submitting) this.setData({ finderNickname: e.detail.value }) },
   onUrl(e) { if (!this.data.submitting) this.setData({ videoUrl: e.detail.value.trim(), linkError: '' }) },
 
-  chooseCover(e) {
-    if (this.data.submitting || this.data.pickingCover) return
-    const video = e.currentTarget.dataset.kind === 'video'
-    if (!wx.chooseMedia) return ui.toast('请升级微信后再选择封面')
-    this.setData({ pickingCover: true, coverError: '' })
-    wx.chooseMedia({
-      count: 1,
-      mediaType: [video ? 'video' : 'image'],
-      sourceType: ['album'],
-      sizeType: [video ? 'original' : 'compressed'],
-      success: ({ tempFiles }) => {
-        const file = tempFiles && tempFiles[0]
-        // Never pass the original video to uploadFile.
-        const path = file && (video ? file.thumbTempFilePath : file.tempFilePath)
-        if (!path) return this.setData({ coverError: '没有取到封面，请从相册选择一张照片' })
-        if (!video && file.size > 8 * 1024 * 1024) {
-          return this.setData({ coverError: '图片超过 8 MB，请换一张' })
-        }
-        this.setData({ coverPath: path })
-      },
-      fail: err => {
-        if (!/cancel/i.test(err.errMsg || '')) this.setData({ coverError: '无法选择封面，请检查相册权限后重试' })
-      },
-      complete: () => this.setData({ pickingCover: false })
-    })
-  },
-
-  previewCover() {
-    if (this.data.coverPath) wx.previewImage({ urls: [this.data.coverPath] })
-  },
-
   paste() {
     if (this.data.submitting || this.data.submitMode !== 'link') return
     const ticket = {}
@@ -201,7 +167,7 @@ Page({
 
   async submit() {
     const { selected, entryGroup, title, videoUrl, submitMode, finderNickname, submitting, season } = this.data
-    if (submitting || this.data.pickingCover || this.data.submitted) return
+    if (submitting || this.data.submitted) return
     if (!selected || !entryGroup) return ui.toast('请选择赛事与组别')
     if (selected.registration_ends_at && Date.parse(selected.registration_ends_at) <= Date.now()) return ui.toast('报名已经截止')
     if (season && season.status !== '进行中') return ui.toast('当前赛期' + season.status)
@@ -213,14 +179,9 @@ Page({
       if (!finderNickname.trim()) return ui.toast('请填写您的视频号昵称')
     }
     if (!title.trim()) return ui.toast('请给作品起个名字')
-    const { coverPath } = this.data
-    if (!coverPath) {
-      this.setData({ coverError: '请点「从视频取封面」，选出这条参赛视频' })
-      return ui.toast('请选择作品封面')
-    }
 
     this.pasteTicket = null
-    this.setData({ submitting: true, coverError: '' })
+    this.setData({ submitting: true })
     try {
       const payload = {
         event_id: selected.id,
@@ -230,15 +191,11 @@ Page({
         video_url: link || null,
         finder_nickname: submitMode === 'platform_find' ? finderNickname.trim() : null
       }
-      const submitted = await api.upload('/submissions/with-cover', coverPath, 'file', { data: JSON.stringify(payload) })
+      const submitted = await api.post('/submissions', payload)
       if (!submitted || !submitted.id) throw new Error('未收到投稿结果，请先查看我的作品')
-      this.setData({ submitted, title: '', videoUrl: '', finderNickname: '', linkError: '', coverPath: '' })
+      this.setData({ submitted, title: '', videoUrl: '', finderNickname: '', linkError: '' })
     } catch (err) {
-      if (err.statusCode === 413 || /图片|封面|上传失败/.test(err.message)) {
-        const coverError = err.statusCode === 413 ? '图片过大，请换一张' : err.message
-        this.setData({ coverError })
-        ui.toast(coverError)
-      } else if (submitMode === 'link' && err.statusCode === 400 && /视频/.test(err.message)) this.setData({ linkError: err.message })
+      if (submitMode === 'link' && err.statusCode === 400 && /视频/.test(err.message)) this.setData({ linkError: err.message })
       else if (!err.cancelled) ui.errorToast(err)
     } finally {
       this.setData({ submitting: false })
@@ -256,7 +213,6 @@ Page({
     const title = selected.share_template
       ? share.shareTitle(selected.share_template, { work: submitted && submitted.title, event: selected.title })
       : '我来参加「' + selected.title + '」啦，欢迎亲友一起来看看'
-    const cover = submitted && submitted.status === 'approved' && submitted.cover_url
-    return share.card({ title, path, imageUrl: cover || selected.cover_url })
+    return share.card({ title, path, imageUrl: selected.cover_url })
   }
 })

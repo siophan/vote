@@ -1,4 +1,4 @@
-// node --test scripts/test-submission-cover.cjs (no WeChat/network)
+// node --test scripts/test-submission.cjs (no WeChat/network)
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const tick = () => new Promise(setImmediate)
@@ -11,8 +11,7 @@ global.wx = {
   showToast: o => messages.push(o.title),
   getClipboardData: o => { clipboard = o },
   navigateTo() {},
-  request: o => posts.push(o),
-  uploadFile: o => posts.push(o)
+  request: o => posts.push(o)
 }
 global.Page = p => {
   page = p
@@ -25,13 +24,13 @@ const work = page
 const auth = require('../miniprogram/utils/auth')
 const mode = value => submit.switchMode({ currentTarget: { dataset: { mode: value } } })
 
-function reset(coverPath = 'thumb.jpg') {
+function reset() {
   token = 'A'
   posts.length = messages.length = 0
   Object.assign(submit.data, {
     selected: { id: 1, title: '甲', cover_url: 'event.jpg' }, entryGroup: 'G',
     title: '家人', submitMode: 'link', videoUrl: 'https://weixin.qq.com/sph/abc',
-    coverPath, finderNickname: '用户', linkError: '', submitted: null
+    finderNickname: '用户', linkError: '', submitted: null
   })
 }
 
@@ -43,8 +42,8 @@ test('平台代找不携带隐藏链接，延迟到达的剪贴板结果不覆�
   clipboard.success({ data: '另一个链接' })
   const done = submit.submit()
   await tick()
-  assert.equal(JSON.parse(posts[0].formData.data).video_url, null)
-  posts[0].success({ statusCode: 400, data: JSON.stringify({ detail: '视频号昵称有误' }) })
+  assert.equal(posts[0].data.video_url, null)
+  posts[0].success({ statusCode: 400, data: { detail: '视频号昵称有误' } })
   await done
   assert.equal(messages.at(-1), '视频号昵称有误')
   mode('link')
@@ -62,10 +61,7 @@ test('提交时锁定表单并拦截连点，待审核分享使用原赛事图',
   assert.equal(posts.length, 1)
   assert.equal(submit.data.submitMode, 'link')
   assert.equal(submit.data.title, '家人')
-  assert.equal(submit.data.coverPath, 'thumb.jpg')
-  posts[0].success({ statusCode: 200, data: JSON.stringify({
-    id: 25, event_id: 1, status: 'pending', cover_url: 'private.jpg'
-  }) })
+  posts[0].success({ statusCode: 200, data: { id: 25, event_id: 1, status: 'pending' } })
   await done
   const card = submit.onShareAppMessage()
   assert.match(card.path, /event-detail\?id=1&work=25/)
@@ -78,25 +74,12 @@ test('切换账号后不重发投稿', async () => {
   await tick()
   assert.equal(posts[0].header.Authorization, 'Bearer A')
   token = 'B'
-  posts[0].success({ statusCode: 401, data: '{}' })
+  posts[0].success({ statusCode: 401, data: {} })
   await done
   assert.equal(posts.length, 1)
   assert.match(messages.at(-1), /确认账号/)
-  assert.equal(submit.data.coverPath, 'thumb.jpg')
   assert.equal(submit.data.title, '家人')
 })
-
-for (const value of ['link', 'platform_find']) {
-  test('未选封面时不提交，提示从视频取封面：' + value, async () => {
-    reset('')
-    mode(value)
-    await submit.submit()
-    assert.equal(posts.length, 0)
-    assert.equal(messages.at(-1), '请选择作品封面')
-    assert.match(submit.data.coverError, /从视频取封面/)
-    assert.equal(submit.data.submitting, false)
-  })
-}
 
 test('游客首次登录可以正常提交', async () => {
   reset()
@@ -108,7 +91,7 @@ test('游客首次登录可以正常提交', async () => {
   auth.finishLogin(true)
   await tick()
   assert.equal(posts[0].header.Authorization, 'Bearer C')
-  posts[0].success({ statusCode: 200, data: '{"id":26,"event_id":1}' })
+  posts[0].success({ statusCode: 200, data: { id: 26, event_id: 1 } })
   await done
   assert.equal(submit.data.submitted.id, 26)
 })
