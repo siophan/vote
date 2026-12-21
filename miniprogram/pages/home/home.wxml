@@ -60,16 +60,16 @@
     <swiper-item wx:for="{{fresh}}" wx:key="id">
       <view class="r-vc">
         <navigator class="r-im" url="/pages/work/work?id={{item.id}}">
-          <!-- 有可用的视频号 feed_token 时由播放组件显示视频本身的封面，报错时退回图片。
-               组件自带的大播放键在正中且改不了样式：把组件拉高上移，让它落在卡片外，
-               再盖一层透明点击层，点卡片照旧进作品页 -->
+          <!-- 视频封面保留组件的居中播放键，透明层让整张卡片都能进入作品页。 -->
           <block wx:if="{{item.feed_token}}">
             <channel-video class="r-video" feed-token="{{item.feed_token}}" object-fit="cover" data-index="{{index}}" binderror="onFreshVideoError"/>
             <view class="r-tap"></view>
           </block>
-          <image wx:else src="{{item.cover}}" mode="aspectFill"/>
+          <block wx:else>
+            <image src="{{item.cover}}" mode="aspectFill"/>
+            <text class="r-play">▶</text>
+          </block>
           <text wx:if="{{index === 0}}" class="r-new">NEW</text>
-          <text class="r-play">▶</text>
         </navigator>
         <navigator class="r-bd" url="/pages/work/work?id={{item.id}}">
           <view class="r-t">{{item.title}}</view>

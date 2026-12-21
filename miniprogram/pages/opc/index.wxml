@@ -110,8 +110,8 @@
       <view class="h2" wx:elif="{{application && application.status === 'rejected'}}">申请已驳回 · 请修改后重新提交</view>
       <view class="h2" wx:else>当前账号尚未开通{{tab === 'channel' ? '渠道服务中心' : 'OPC 社区主理人'}}身份</view>
       <view wx:if="{{application}}" class="application-link" bindtap="progress">查看申请进度{{application.status === 'rejected' ? '与驳回原因' : ''}} ›</view>
-      <view class="desc" wx:else>申请成为龄花里社区主理人或渠道服务商，请在下方<text class="apply-entry" bindtap="apply">提交申请</text>，等待平台审核。</view>
-      <view class="desc">有主理人或渠道服务码，可在下方登记。首笔现金订单支付后生效，归属期 12 个月。</view>
+      <view class="desc" wx:else>申请成为龄花里{{tab === 'channel' ? '渠道服务商' : '社区主理人'}}，请在下方<text class="apply-entry" bindtap="apply">提交申请</text>，等待平台审核。</view>
+      <view class="desc">有{{tab === 'channel' ? '渠道' : '主理人'}}服务码，可在下方登记。首笔现金订单支付后生效，归属期 12 个月。</view>
       <view class="row">
         <view class="inp">
           <input class="code-input" value="{{bindCode}}" focus="{{codeFocus}}" bindblur="blurCode" bindinput="onBindInput" bindconfirm="submitBind" placeholder="请输入专属服务码" placeholder-style="color:#A99C8E" />
