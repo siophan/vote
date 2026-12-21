@@ -195,6 +195,15 @@ Page({
     wx.nextTick(() => wx.pageScrollTo({ selector: '#featured-events', offsetTop: this.headerOffset, duration: 260 }))
   },
 
+  // Bad or expired tokens make the player fail: show that card's picture instead.
+  onFreshVideoError(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const item = this.data.fresh[index]
+    if (!item || !item.feed_token) return
+    console.warn('[fresh channel-video] error', item.id, e.detail)
+    this.setData({ ['fresh[' + index + '].feed_token']: null })
+  },
+
   onFreshChange(e) {
     this.setData({ freshIndex: e.detail.current })
   },

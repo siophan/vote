@@ -58,13 +58,17 @@
     display-multiple-items="{{fresh.length > 1 ? 2 : 1}}" current="{{freshIndex}}" bindchange="onFreshChange"
     autoplay="{{fresh.length > 2}}" circular="{{fresh.length > 2}}" interval="3000" duration="500">
     <swiper-item wx:for="{{fresh}}" wx:key="id">
-      <navigator class="r-vc" url="/pages/work/work?id={{item.id}}">
-        <view class="r-im">
+      <view class="r-vc">
+        <!-- 有可用的视频号 feed_token 时由播放组件显示视频本身的封面；报错时退回图片 -->
+        <view wx:if="{{item.feed_token}}" class="r-im">
+          <channel-video class="r-video" feed-token="{{item.feed_token}}" object-fit="cover" data-index="{{index}}" binderror="onFreshVideoError"/>
+        </view>
+        <navigator wx:else class="r-im" url="/pages/work/work?id={{item.id}}">
           <image src="{{item.cover}}" mode="aspectFill"/>
           <text wx:if="{{index === 0}}" class="r-new">NEW</text>
           <text class="r-play">▶</text>
-        </view>
-        <view class="r-bd">
+        </navigator>
+        <navigator class="r-bd" url="/pages/work/work?id={{item.id}}">
           <view class="r-t">{{item.title}}</view>
           <view class="r-d">
             <view class="r-meta-l">
@@ -73,8 +77,8 @@
             </view>
             <text class="r-heart">♡ {{item.likes}}</text>
           </view>
-        </view>
-      </navigator>
+        </navigator>
+      </view>
     </swiper-item>
   </swiper>
   <view wx:elif="{{!feedLoading}}" class="r-empty">{{feedError ? '作品暂时无法加载，下拉重试' : '暂无已审核作品'}}</view>

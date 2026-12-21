@@ -28,7 +28,8 @@ from app.services.flower_rules import current_rules
 from app.services.seasons import voting_cutoff
 from app.services.likes import like_submission, liked_ids, rankable, voting_state
 from app.services.presenters import aware, ledger_out, submission_out
-from app.services.submissions import SUBMISSION_NOT_FOUND, create_submission, member_cover_file
+from app.services.submissions import (SUBMISSION_NOT_FOUND, create_submission, member_cover_file,
+                                      playable_feed_token)
 
 FLOWERS_RETIRED = "送花已升级为点赞，请更新小程序到最新版本"
 
@@ -52,7 +53,8 @@ def public_works(db: DB, order: Literal["latest", "popular"] = "latest", categor
     return [
         {"id": work.id, "title": work.title, "nickname": work.author.nickname, "shares": work.share_count,
          "created_at": aware(work.created_at), "event": work.event.title, "cover_url": (cover := work_cover_url(work)),
-         "cover": cover or asset_url(work.event.cover), "likes": work.like_count}
+         "cover": cover or asset_url(work.event.cover), "likes": work.like_count,
+         "feed_token": playable_feed_token(work.feed_token)}
         for work in works
     ]
 

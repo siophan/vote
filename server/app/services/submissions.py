@@ -77,6 +77,18 @@ def ensure_feed_info(sub: Submission) -> None:
 FEED_TOKEN_PREFIX = "token/"
 
 
+def looks_like_link(payload: str) -> bool:
+    lowered = payload.lower()
+    return "://" in lowered or lowered.startswith(("http", "weixin.qq.com", "channels.weixin.qq.com"))
+
+
+def playable_feed_token(token: str | None) -> str | None:
+    """The stored token if <channel-video> can try it; older rows hold pasted share links."""
+    if not token or looks_like_link(token.removeprefix(FEED_TOKEN_PREFIX)):
+        return None
+    return token
+
+
 def normalize_feed_token(value: str) -> str | None:
     """<channel-video feed-token> only accepts the token with its "token/" prefix
     (without it the player fails with 1416106), but operators often paste just
@@ -87,6 +99,8 @@ def normalize_feed_token(value: str) -> str | None:
     payload = value.removeprefix(FEED_TOKEN_PREFIX).strip()
     if not payload or payload.startswith(FEED_TOKEN_PREFIX) or any(c.isspace() for c in payload):
         raise bad_request("请填写有效的视频播放凭证")
+    if looks_like_link(payload):
+        raise bad_request("这里要填视频号「在小程序中引用该视频」复制的播放凭证，不是视频链接")
     token = FEED_TOKEN_PREFIX + payload
     if len(token) > 1000:
         raise bad_request("视频播放凭证过长")
