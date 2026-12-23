@@ -5,7 +5,7 @@
   const API = "/api/v1";
   const TOKEN_KEY = "lhl_admin_session";
   const PAGE_SIZE = 20;
-  const REJECT_REASONS = ["视频链接打不开", "非本人作品", "内容与赛事不符", "重复投稿", "画面或声音不清晰"];
+  const REJECT_REASONS = ["视频链接打不开", "非本人作品", "内容与赛事不符", "重复投稿", "画面或声音不清晰", "图片组合生成视频", "AI 生成内容"];
   const $ = (sel, root = document) => root.querySelector(sel);
   const main = $("#main");
   /** Loaders await the network; the page may have been replaced by then. */
