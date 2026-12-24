@@ -9,6 +9,7 @@ from sqlalchemy import and_, case, func, or_, select
 from app.admin_roles import ROLE_TABS
 from app.deps import CurrentAdmin, DB
 from app.errors import bad_request, not_found
+from app.models import PlaybackError
 from app.models import Event, Season, Submission as S, User, WorkControl as C, WorkPrize as P, utcnow, ZoneEntry
 from app.routers.common import Pagination
 from app.rules import CHINA_TZ, asset_url, normalize_city
@@ -30,7 +31,7 @@ ONLINE = and_(*public_filter())
 
 class Filters(BaseModel):
     q: str = Field(default="", max_length=120)
-    status: Literal["all", "pending", "approved", "rejected", "hidden", "flag", "bin",
+    status: Literal["all", "pending", "approved", "rejected", "hidden", "flag", "bin", "playback",
                     "online", "home", "popular", "won", "draft", "published", "unissued", "issued"] = "all"
     scope: Literal["all", "current", "history", "regular"] = "all"
     season: int | None = None
@@ -92,7 +93,9 @@ def base(f):
 
 
 def conditions():
+    recent = select(PlaybackError.work_id).where(PlaybackError.reported_at >= utcnow() - timedelta(days=1))
     return dict(all=~BIN, pending=and_(~BIN, S.status=="pending"), approved=and_(~BIN, S.status=="approved"),
+                playback=and_(~BIN, S.id.in_(recent)),
                 rejected=and_(~BIN, S.status=="rejected"), hidden=and_(~BIN, HIDDEN), flag=and_(~BIN, FLAG),
                 bin=BIN, online=ONLINE, home=and_(ONLINE,C.homepage), popular=and_(ONLINE,C.popular),
                 won=P.work_id.is_not(None), draft=and_(P.work_id.is_not(None),P.published_at.is_(None)),
@@ -200,6 +203,11 @@ def detail(key: int, db: DB, actor: CurrentAdmin):
         raise not_found("作品不存在")
     if "awards" not in ROLE_TABS.get(actor.role, []):
         result[0].pop("receipt", None)
+    reports = select(PlaybackError).where(PlaybackError.work_id == key).order_by(PlaybackError.reported_at.desc())
+    result[0]["playback_errors"] = [
+        dict(at=aware(r.reported_at), environment=r.environment, platform=r.platform, code=r.code,
+             app_version=r.app_version, wechat_version=r.wechat_version) for r in db.scalars(reports)
+    ]
     return result[0]
 
 

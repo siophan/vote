@@ -1,10 +1,11 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, UploadFile
-from pydantic import Json
+from fastapi import APIRouter, Depends, Form, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, Json
 from sqlalchemy import func, select, case
-from app.models import WorkControl
+from app.models import PlaybackError, WorkControl
+from app.services.common import insert_ignore
 from app.services.images import work_cover_url
 from app.services.work_control import blocked_ids, public_filter
 
@@ -93,6 +94,37 @@ def get_submission(submission_id: int, db: DB, user: OptionalUser) -> Submission
     return SubmissionDetail(**work.model_dump(), share_template=sub.event.share_template or "", event_available=event_available,
                             voting_enabled=reason is None, voting_disabled_reason=reason,
                             voting_ends_at=voting_cutoff(sub.event))
+
+
+Version = Annotated[str, Field(max_length=24, pattern=r"^(?:[0-9]{1,5}(?:\.[0-9]{1,5}){1,3})?$")]
+
+
+class PlaybackReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    environment: Literal["release", "trial", "develop", "unknown"]
+    platform: Literal["ios", "android", "ohos", "windows", "mac", "devtools", "other"]
+    code: str = Field(pattern=r"^(?:-?[0-9]{1,10}|unknown|missing_token)$")
+    wechat_version: Version = ""
+    app_version: Version = ""
+
+
+@router.post("/submissions/{submission_id}/playback-error", status_code=204)
+def report_playback_error(submission_id: int, data: PlaybackReport, db: DB) -> Response:
+    # Guests can watch too. Never persist viewer identity, raw messages or playback tokens.
+    visible = db.scalar(select(Submission.id).join(User, Submission.user_id == User.id).where(
+        Submission.id == submission_id, Submission.status == "approved",
+        User.deleted_at.is_(None), Submission.id.not_in(blocked_ids())))
+    if visible is None:
+        raise not_found(SUBMISSION_NOT_FOUND)
+    now = datetime.now(UTC)
+    values = dict(code=data.code, reported_at=now, wechat_version=data.wechat_version, app_version=data.app_version)
+    stmt = insert_ignore(db, PlaybackError).values(
+        work_id=submission_id, environment=data.environment, platform=data.platform, **values)
+    db.execute(stmt.on_conflict_do_update(
+        index_elements=["work_id", "environment", "platform"], set_=values,
+        where=PlaybackError.reported_at < now - timedelta(seconds=10)))
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/submissions/{submission_id}/like", response_model=LikeOut)

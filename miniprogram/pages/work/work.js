@@ -4,6 +4,7 @@ const format = require('../../utils/format')
 const ui = require('../../utils/ui')
 const share = require('../../utils/share')
 const auth = require('../../utils/auth')
+const { errorCode, reportPlaybackError } = require('../../utils/playback-error')
 
 // <channel-video> 只认带 "token/" 前缀的 feed-token（不带会报 fail 1416106）；后端已统一加前缀，这里再兜底
 function withTokenPrefix(token) {
@@ -52,6 +53,7 @@ Page({
     return Promise.all([api.get(`/submissions/${this.data.id}`), me])
       .then(([work, me]) => {
         work = Object.assign({}, work, { feed_token: withTokenPrefix(work.feed_token) })
+        if (!work.feed_token) reportPlaybackError(work, 'missing_token')
         this.setData({
           work,
           isMine: !!(me && work.author && work.author.id === me.id),
@@ -96,14 +98,16 @@ Page({
     })
   },
 
-  // 播放器报错就退回占位块；开发版 / 体验版把原因显示出来，方便核对 token
+  // 一次播放失败只上报一次，体验版和开发版额外显示错误码。
   onVideoError(e) {
-    const detail = (e && e.detail) || {}
-    console.error('[channel-video] error', detail)
+    const work = this.data.work
+    if (!work || !work.feed_token) return
+    const code = errorCode(e && e.detail)
     this.setData({
       'work.feed_token': null,
-      videoError: detail.errMsg || detail.message || JSON.stringify(detail)
+      videoError: code === 'unknown' ? '微信未返回错误码' : '微信错误码 ' + code
     })
+    reportPlaybackError(work, code)
   },
 
   like() {

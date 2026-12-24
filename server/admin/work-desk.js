@@ -7,7 +7,7 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
     awards:"按作品设置奖项、荣誉证书和奖品，公示后显示在小程序赛事详情。",
     stats:"按赛事汇总，人数在每场内去重。统计包含下架作品，不含回收站。"
   };
-  const labels = {all:"全部", pending:"待审核", approved:"已通过", rejected:"已驳回", hidden:"已下架", flag:"异常复核",
+  const labels = {all:"全部", pending:"待审核", approved:"已通过", rejected:"已驳回", hidden:"已下架", flag:"异常复核", playback:"播放报错（24小时）",
     online:"公开展示", bin:"回收站", home:"首页推荐", popular:"热门推荐", won:"已设奖", draft:"未公示", published:"公示中", unissued:"待发放", issued:"已发放"};
   const commands = {show:"上架",hide:"下架",recycle:"移入回收站",restore:"恢复",home:"首页推荐",unhome:"取消首页推荐",
     popular:"热门推荐",unpopular:"取消热门推荐",broken:"标记播放异常",fixed:"解除播放异常",tag:"设置分类"};
@@ -27,13 +27,26 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
   };
   const awardTag = p => !p ? "未设奖" : !p.published_at ? "未公示" : p.issued_at ? "已发放" : p.prize ? "待发放" : "公示中";
   const idRef = w=>({id:w.id,revision:w.revision});
+  function playbackSection(reports) {
+    if (!reports?.length) return "";
+    const env = {release:"正式版",trial:"体验版",develop:"开发版",unknown:"版本未知"};
+    const os = {ios:"iOS",android:"Android",ohos:"鸿蒙",windows:"Windows",mac:"macOS",devtools:"开发者工具",other:"其他平台"};
+    return `<section class="wd-group"><h3>播放异常记录</h3>
+      <p class="hint">按小程序环境和设备平台保留最近一次上报，仅供排查。</p>
+      ${reports.map(r=>{
+        const reason = r.code==="missing_token"?"缺少播放凭证":r.code==="unknown"?"播放器未返回错误码":"微信错误码 "+r.code;
+        const versions = [env[r.environment],r.app_version,os[r.platform],r.wechat_version && "微信 "+r.wechat_version];
+        return `<div class="wd-history"><b>${esc(reason)}</b>
+          <small>${fmtTime(r.at)} · ${esc(versions.filter(Boolean).join(" · "))}</small></div>`;
+      }).join("")}</section>`;
+  }
   return async function render(view) {
     const root = document.createElement("section");
     root.className = "wd";
     main.replaceChildren(root);
     const isStats=view==="stats", isRank=view==="ranking", isAward=view==="awards", isWorks=view==="works";
     const tabs = isAward ? ["all","won","draft","published","unissued","issued"] : isWorks ?
-      ["all","online","hidden","home","popular","flag","bin"] : ["all","pending","approved","rejected","flag"];
+      ["all","online","hidden","home","popular","flag","playback","bin"] : ["all","pending","approved","rejected","flag","playback"];
     let status = view==="review"?"pending":"all", page=1, items=[], ticket=0, query={};
     const $=key=>root.querySelector(key);
     const select=(key,label,values="")=>`<select aria-label="${label}" name="${key}">${option("",label)}${values}</select>`;
@@ -215,6 +228,7 @@ function createWorkDesk({main, api, esc, busy, toast, copy, pager, fmtTime, safe
           <div class="wd-info">有效赞 ${w.likes}　分享访问 ${w.visits}　互动奖励 ${w.interaction} 朵　投稿奖励${w.upload_rewarded?"已发":"未发"}
             ${allowed("submissions")&&w.status==="approved"?btn("likes","查看点赞明细"):""}</div>
           ${w.reject_reason?`<div class="wd-alert">驳回原因 · ${esc(w.reject_reason)}</div>`:""}
+          ${playbackSection(w.playback_errors)}
           ${isAward?awardForm(w):""}
           ${isWorks?`<section class="wd-group"><h3>展示与分类</h3><div class="actions">${actions.map(k=>btn(k,commands[k],k==="recycle"?"danger":"")).join("")}</div></section>`:""}
           <section class="wd-group"><h3>${w.submit_mode==="platform_find"?"平台代找 · 视频号昵称　"+esc(w.finder_nickname):"视频号链接"}</h3>

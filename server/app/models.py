@@ -253,6 +253,19 @@ class Submission(TimestampMixin, Base):
     event: Mapped[Event] = relationship(lazy="joined", innerjoin=True)
 
 
+class PlaybackError(Base):
+    """Latest client diagnostic per work, WeChat environment and platform."""
+    __tablename__ = "playback_errors"
+
+    work_id: Mapped[int] = mapped_column(ForeignKey("submissions.id", ondelete="CASCADE"), primary_key=True)
+    environment: Mapped[str] = mapped_column(String(12), primary_key=True)
+    platform: Mapped[str] = mapped_column(String(12), primary_key=True)
+    code: Mapped[str] = mapped_column(String(16))
+    wechat_version: Mapped[str] = mapped_column(String(24))
+    app_version: Mapped[str] = mapped_column(String(24))
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class FlowerGift(Base):
     __tablename__ = "flower_gifts"
 
